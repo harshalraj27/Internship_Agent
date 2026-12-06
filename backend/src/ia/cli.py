@@ -135,6 +135,26 @@ def batch_import(batch_id: str) -> None:
         raise typer.Exit(1)
 
 
+@batch_app.command("cancel")
+def batch_cancel(
+    batch_id: str,
+    reason: Annotated[
+        str, typer.Option(help="Why; stored in the audit log")
+    ] = "cancelled by owner",
+) -> None:
+    """Cancel an EXPORTED or PARTIAL batch. Files and rows are kept; it stops being pending."""
+    from ia.core.states import InvalidTransition
+
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            claude_batch.cancel_batch(s, batch_id, reason=reason)
+    except (ValueError, InvalidTransition) as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from None
+    console.print(f"Cancelled batch {batch_id}")
+
+
 @batch_app.command("list")
 def batch_list() -> None:
     cfg = get_config()

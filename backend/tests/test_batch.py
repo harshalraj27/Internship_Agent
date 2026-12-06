@@ -102,6 +102,28 @@ def test_second_failure_needs_human_edit_and_fix_is_accepted(session, cfg):
     assert session.query(AuditLog).filter_by(entity_type="batch_item").count() == 4
 
 
+def test_cancel_keeps_rows_and_blocks_import(session, cfg):
+    b = export(session, cfg, n=1)
+    claude_batch.cancel_batch(session, b.id, reason="demo")
+    assert b.status == "CANCELLED"
+    assert session.query(BatchItem).count() == 1  # nothing deleted
+    log = session.query(AuditLog).filter_by(entity_type="batch", after="CANCELLED").one()
+    assert log.actor == "owner" and "demo" in log.details_json
+    write_outputs(b, [row("T001")])
+    with pytest.raises(ValueError, match="CANCELLED"):
+        claude_batch.import_batch(session, cfg, b.id)
+
+
+def test_imported_batch_cannot_be_cancelled(session, cfg):
+    from ia.core.states import InvalidTransition
+
+    b = export(session, cfg, n=1)
+    write_outputs(b, [row("T001")])
+    claude_batch.import_batch(session, cfg, b.id)
+    with pytest.raises(InvalidTransition):
+        claude_batch.cancel_batch(session, b.id, reason="too late")
+
+
 def test_imported_output_fills_cache_for_router(session, cfg):
     b = export(session, cfg, n=1)
     write_outputs(b, [row("T001")])

@@ -156,6 +156,18 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def cancel_batch(session: Session, batch_id: str, *, reason: str) -> Batch:
+    """Owner cancels a batch. Files and item rows are kept (nothing is deleted); a cancelled
+    batch can no longer be imported and no longer counts as pending."""
+    batch = session.get(Batch, batch_id)
+    if batch is None:
+        raise ValueError(f"unknown batch {batch_id}")
+    states.transition(
+        session, "batch", batch, batch_id, "CANCELLED", actor="owner", details={"reason": reason}
+    )
+    return batch
+
+
 def import_batch(session: Session, cfg: Config, batch_id: str) -> ImportReport:
     batch = session.get(Batch, batch_id)
     if batch is None:

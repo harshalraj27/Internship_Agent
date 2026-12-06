@@ -66,7 +66,7 @@ Nothing below is evidence. These are **pointers** telling Claude Code where to l
 ### 2.3 Projects to index (verify against repos/documents before use)
 1. **Decomposer** (adversarial fact-checking): claim decomposition (rules + Llama-3 8B), MiniLM + FAISS retrieval, ms-marco cross-encoder reranking, roberta-large-mnli stance, relevance-weighted adversarial aggregation (owner's main contribution). Reported Macro-F1 0.49 → 0.62; ablations: no reranking → 0.23, no NLI → 0.06. Verify against repo/report.
 2. **Conditional DDPM for EV charging** (ACN-Data): FiLM-conditioned Transformer denoiser, classifier-free guidance, masked loss, two-level generation. Open problem: conditional neglect. Never claim it is solved.
-3. **Agentic Code Debugger**: FSM orchestration, Docker sandbox, Qwen2.5-Coder via Ollama, ChromaDB memory, telemetry, trajectory collection / LoRA. **v1 numbers (88.89% on 18 programs, 0.04 → 0.66) are historical and must not be used.** Only v2 results (40-task HumanEvalFix sample, hidden validation) from the merged repo, once they exist.
+3. **Agentic Code Debugger**: FSM orchestration, Docker sandbox, Qwen2.5-Coder via Ollama, ChromaDB memory, telemetry, trajectory collection / LoRA. **v1 numbers (88.89% on 18 programs, 0.04 → 0.66) are historical and must not be used.** v2 results now exist (owner-stated 2026-12-06): 30/40 on a 40-task HumanEvalFix sample, Python 85%, C++ 65%, hidden validation. They are usable **only after each number is confirmed against the merged repo** (claim `source_ref` pinned to the commit SHA); until then they are pointers, not claims.
 4. **SLA-Aware LLM Inference Platform**: IN PROGRESS. Described only as in progress, using components present in the repo. Never state results.
 
 Also: competitive programming / C++ (exact ratings from the resume only).
@@ -246,6 +246,10 @@ Sources:
 - **Manual (first-class):** dashboard "Add job" (URL or pasted JD) and `ia add`. Fetch public pages; otherwise accept pasted text. Most real leads (LinkedIn, Unstop, Internshala, friends, campus groups) come in this way; the tool never logs into those sites.
 - **Boards:** Greenhouse `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true`, Lever `api.lever.co/v0/postings/{company}?mode=json`, Ashby `api.ashbyhq.com/posting-api/job-board/{name}` for companies in `config/companies.yaml`. Claude Code proposes an initial list (India offices or roles open to Indian students in the target role families), verifies each token returns data, and the owner edits it.
 
+**First item of Phase 2 (carried from Phase 0, 2026-12-06):** fix the `jd_extract` schema gaps found on real JDs, then bump `prompt_version`:
+- "any one of these" skill lists (e.g. MongoDB 8209134: "Fluent in any one of …") — today all alternatives land in `skills_required`;
+- technologies mentioned but not required (e.g. Cloudflare 8245197: "Technologies include: …") — today there is no field for them.
+
 Pipeline: rules pre-filter (intern/internship + 2027/summer/duration + location) → normalize → dedupe → `jd_extract` (free API) → eligibility rules → scoring → variant pick.
 
 Eligibility (deterministic): ELIGIBLE / INELIGIBLE / UNCERTAIN with per-rule reasons and the quoted JD line.
@@ -253,6 +257,7 @@ Eligibility (deterministic): ELIGIBLE / INELIGIBLE / UNCERTAIN with per-rule rea
 - Outside India with work authorization the owner lacks → INELIGIBLE.
 - Graduation window excluding 2028 → INELIGIBLE. Missing info → UNCERTAIN with what to check.
 - Research internships → excluded from the default shortlist (toggle to show).
+- Export-control / technology-access clauses (e.g. Cloudflare 8245197: "authorization to receive software or technology controlled under these U.S. export laws without sponsorship for an export license") → UNCERTAIN with the exact quote; never ELIGIBLE or INELIGIBLE by rule. `jd_extract` must capture such clauses (they are not work authorization in the current schema).
 
 Scoring (deterministic, weights in `config/scoring.yaml`, default 30/25/20/15/10): skill overlap (JD skills vs confirmed-claim skills via taxonomy), project relevance (skill overlap per project's claims), role alignment (title → role family), experience alignment (required years/level vs internship), preference fit (location, remote). Output: score, matched skills, missing skills, top claims per project, and the **recommended variant** (variant whose role tags and bullet skills best overlap the JD). Explanations are generated from this data with templates, not AI.
 
