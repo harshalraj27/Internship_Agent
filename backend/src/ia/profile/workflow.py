@@ -62,6 +62,7 @@ def sync_project(
     *,
     queue: bool = True,
     client: httpx.Client | None = None,
+    reselect: bool = False,
 ) -> SyncReport:
     projects_mod.sync_db(session, cfg)
     p = projects_mod.get(cfg, project_id)
@@ -69,7 +70,7 @@ def sync_project(
     assert row is not None
     result = None
     if p.repo:
-        result = github.sync_repo(cfg, p.repo, client=client)
+        result = github.sync_repo(cfg, p.repo, client=client, reselect=reselect)
         if row.last_sha and row.last_sha != result.sha:
             claims.mark_project_stale(
                 session, project_id, f"repo moved {row.last_sha[:7]} -> {result.sha[:7]}"

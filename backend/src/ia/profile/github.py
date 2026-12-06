@@ -145,6 +145,7 @@ class SyncResult:
     folder: Path
     manifest: dict[str, Any]
     api_calls: int
+    quota_calls: int
     not_modified: bool
     downloaded: int
     reused: int
@@ -241,6 +242,7 @@ class _Api:
     def __init__(self, cfg: Config, client: httpx.Client, etags: dict[str, Any]):
         self.cfg, self.client, self.etags = cfg, client, etags
         self.calls = 0
+        self.not_modified = 0  # 304 answers: GitHub does not count them against the quota
 
     def get(self, path: str) -> tuple[int, Any]:
         """GET an API path with If-None-Match. Returns (status, json or cached json)."""
@@ -251,6 +253,7 @@ class _Api:
         r = self.client.get(API + path, headers=headers)
         self.calls += 1
         if r.status_code == 304 and cached:
+            self.not_modified += 1
             return 304, cached["body"]
         if r.status_code in (403, 429) and (
             r.headers.get("x-ratelimit-remaining") == "0" or r.status_code == 429
@@ -280,7 +283,11 @@ def _save_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def sync_repo(cfg: Config, repo: str, *, client: httpx.Client | None = None) -> SyncResult:
+def sync_repo(
+    cfg: Config, repo: str, *, client: httpx.Client | None = None, reselect: bool = False
+) -> SyncResult:
+    """Fetch `repo` at the default branch's latest commit. `reselect` re-applies the selection
+    rule to the (ETag-cached) tree of an already cached SHA; cached files are kept."""
     own = client is None
     client = client or httpx.Client(timeout=30.0, follow_redirects=True)
     base = _repo_dir(cfg, repo)
@@ -297,7 +304,8 @@ def sync_repo(cfg: Config, repo: str, *, client: httpx.Client | None = None) -> 
         manifest_path = folder / "manifest.json"
         manifest = _load_json(manifest_path, None)
         not_modified = status == 304 and manifest is not None
-        if manifest is None:
+        if manifest is None or reselect:
+            previous = manifest or {}
             _, tree = api.get(f"/repos/{repo}/git/trees/{sha}?recursive=1")
             if tree.get("truncated"):
                 raise GitHubError(f"{repo}: tree listing truncated by GitHub; repo too large")
@@ -317,6 +325,9 @@ def sync_repo(cfg: Config, repo: str, *, client: httpx.Client | None = None) -> 
                 "selected": sel.selected,
                 "skipped": sel.skipped,
             }
+            for key in ("computed", "extra"):
+                if key in previous:
+                    manifest[key] = previous[key]
         downloaded = reused = 0
         for entry in manifest["selected"]:
             local = folder / "files" / entry["path"]
@@ -349,6 +360,7 @@ def sync_repo(cfg: Config, repo: str, *, client: httpx.Client | None = None) -> 
             folder=folder,
             manifest=manifest,
             api_calls=api.calls,
+            quota_calls=api.calls - api.not_modified,
             not_modified=not_modified,
             downloaded=downloaded,
             reused=reused,

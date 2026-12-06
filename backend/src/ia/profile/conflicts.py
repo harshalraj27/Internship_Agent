@@ -68,9 +68,22 @@ def _sources(session: Session, project_id: str) -> list[tuple[EvidenceSource, st
     return out
 
 
+DETECTOR_KINDS = ("blocked_metric", "historical_metric", "number_mismatch", "test_count")
+
+
 def detect(session: Session, cfg: Config, variant_id: str) -> list[str]:
-    """Run all detectors. Returns keys of newly opened conflicts."""
+    """Run all detectors. Returns keys of newly opened conflicts. An OPEN detector conflict
+    whose condition no longer holds (e.g. the repo changed, or a detector bug was fixed) is
+    marked `withdrawn` with a reason; it is not deleted, and owner-resolved ones are kept."""
     new: list[str] = []
+    seen: set[str] = set()
+
+    def fire(key: str, project_id: str, kind: str, summary: str, details: dict) -> None:
+        row, created = _upsert(session, key, project_id, kind, summary, details)
+        seen.add(row.key)
+        if created:
+            new.append(row.key)
+
     for p in projects_mod.load(cfg):
         row = session.get(Project, p.id)
         srcs = _sources(session, p.id)
@@ -90,16 +103,13 @@ def detect(session: Session, cfg: Config, variant_id: str) -> list[str]:
                         if label == "blocked_metric"
                         else "historical (stored as historical only)"
                     )
-                    c, created = _upsert(
-                        session,
+                    fire(
                         f"{p.id}:{label}:{m}",
                         p.id,
                         label,
                         f"{m} appears in the repo; listed as {what} in projects.yaml",
                         {"metric": m, "sources": hits},
                     )
-                    if created:
-                        new.append(c.key)
         all_text = "\n".join(t for _, t in srcs)
         repo_numbers = validator.numbers(all_text)
         bullets = session.scalars(
@@ -109,23 +119,19 @@ def detect(session: Session, cfg: Config, variant_id: str) -> list[str]:
         )
         for b in bullets:
             for num in sorted(validator.numbers(b.text) - repo_numbers):
-                c, created = _upsert(
-                    session,
+                fire(
                     f"{p.id}:resume_number:{num}",
                     p.id,
                     "number_mismatch",
                     f"resume line L{b.line} has {num}, which no synced repo source contains",
                     {"line": b.line, "text": b.text, "number": num},
                 )
-                if created:
-                    new.append(c.key)
             m = re.search(r"(\d+)-test\b", b.text)
             computed = [t for s, t in srcs if s.kind == "repo_computed"]
             if m and computed:
                 found = re.search(r"^static_count_expanded = (\d+)$", computed[0], re.M)
                 if found and found.group(1) != m.group(1):
-                    c, created = _upsert(
-                        session,
+                    fire(
                         f"{p.id}:test_count",
                         p.id,
                         "test_count",
@@ -133,8 +139,22 @@ def detect(session: Session, cfg: Config, variant_id: str) -> list[str]:
                         f"{found.group(1)}. Proposed wording: ~{m.group(1)}",
                         {"line": b.line, "resume": m.group(1), "computed": found.group(1)},
                     )
-                    if created:
-                        new.append(c.key)
+    for c in session.scalars(
+        select(Conflict).where(Conflict.status == "open", Conflict.kind.in_(DETECTOR_KINDS))
+    ):
+        if c.key not in seen:
+            c.status = "withdrawn"
+            c.resolution_note = "no longer detected on re-run (condition no longer holds)"
+            c.resolved_by, c.resolved_at = "system", utcnow()
+            audit.record(
+                session,
+                actor="system",
+                action="conflict_withdraw",
+                entity_type="conflict",
+                entity_id=c.key,
+                before="open",
+                after="withdrawn",
+            )
     return new
 
 

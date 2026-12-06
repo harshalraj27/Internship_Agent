@@ -15,4 +15,4 @@ variants:
     role_families: [sde, backend]
     derived_from: ml
     allowed_new_lines:
-      - '\small \textbf{Software Engineering | Backend Systems} \ \vspace{1pt}'
+      - '\small \textbf{Software Engineering | Backend Systems} \\ \vspace{1pt}'

@@ -24,6 +24,17 @@ jd_app = typer.Typer(no_args_is_help=True, help="Job-description tools")
 batch_app = typer.Typer(no_args_is_help=True, help="Claude Code batches")
 app.add_typer(jd_app, name="jd")
 app.add_typer(batch_app, name="batch")
+
+
+def _add_profile_commands() -> None:
+    from ia.cli_profile import profile_app, project_app, resume_app
+
+    app.add_typer(project_app, name="project")
+    app.add_typer(resume_app, name="resume")
+    app.add_typer(profile_app, name="profile")
+
+
+_add_profile_commands()
 console = Console()
 
 STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}

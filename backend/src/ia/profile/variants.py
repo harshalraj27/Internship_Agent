@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import logging
 import os
 import re
 import shutil
@@ -27,6 +28,9 @@ from ia.core.hashing import normalize_text, sha256_hex
 from ia.core.models import ResumeVariant, ResumeVersion, VariantBullet, utcnow
 from ia.profile import projects as projects_mod
 from ia.profile import resume_tex
+
+# pypdf warns about optional fontTools for the icon fonts; text extraction is fine without it.
+logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 
 class VariantEntry(BaseModel):

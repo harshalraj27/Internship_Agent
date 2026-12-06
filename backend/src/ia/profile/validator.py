@@ -27,8 +27,15 @@ def ws(s: str) -> str:
     return " ".join(s.split())
 
 
+def _norm_number(m: str) -> str:
+    m = m.replace(",", "")
+    if "." in m:
+        m = m.rstrip("0").rstrip(".")  # 75.0 == 75, 10.0 == 10; 0.62 stays 0.62
+    return m
+
+
 def numbers(text: str) -> set[str]:
-    return {m.replace(",", "") for m in _NUMBER.findall(text)}
+    return {_norm_number(m) for m in _NUMBER.findall(text)}
 
 
 def metric_pattern(metric: str) -> re.Pattern[str]:
