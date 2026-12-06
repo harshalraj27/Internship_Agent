@@ -14,7 +14,7 @@ import yaml
 from pydantic import BaseModel
 
 from ia.core.ai.base import Backend, TaskSpec, check_allowed
-from ia.core.ai.schemas import JdExtractInput, JdExtractOutput
+from ia.core.ai.schemas import JdExtractInput, JdExtractOutput, SkillGroup
 
 
 class NoRulesForTask(Exception):
@@ -38,12 +38,17 @@ def find_skills(text: str, skills: dict[str, list[str]]) -> list[str]:
     return found
 
 
+# Sentence end, but not after "U.S." / "e.g." / "i.e." (the Cloudflare export clause says
+# "U.S. Export Administration Regulations" and must stay one quote).
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)\s+")
+
+
 def _sentences(text: str) -> list[str]:
     parts: list[str] = []
     for line in text.split("\n"):
         line = line.strip(" \t-*•")
         if line:
-            parts.extend(p.strip() for p in re.split(r"(?<=[.!?])\s+", line) if p.strip())
+            parts.extend(p.strip() for p in _SENTENCE_END.split(line) if p.strip())
     return parts
 
 
@@ -72,6 +77,26 @@ _REMOTE_POSITIVE = re.compile(
     re.I,
 )
 _PREFERRED = re.compile(r"\b(preferred|nice to have|bonus|plus)\b", re.I)
+_ONE_OF = re.compile(
+    r"\b(any one of|one of the following|at least one of|one or more of the following)\b", re.I
+)
+_MENTIONED = re.compile(
+    r"\b(technologies include|tech(nology)? stack|our stack( includes)?|tools include|"
+    r"technologies we use|we use)\b",
+    re.I,
+)
+# Export-control / controlled-technology clauses. Shared with the eligibility backstop, which
+# runs it over the raw JD so the UNCERTAIN rule never depends on the extractor noticing.
+EXPORT_CONTROL = re.compile(
+    r"\bexport[- ](control|law|laws|administration|regulations?|licen[cs]es?)\b|"
+    r"\bdeemed export|\bITAR\b|\bEAR\b|\bcontrolled (software|technology)\b|"
+    r"\btechnology controlled\b",
+    re.I,
+)
+
+
+def export_control_sentences(text: str) -> list[str]:
+    return [s for s in _sentences(text) if EXPORT_CONTROL.search(s)]
 
 
 def _work_mode(low: str) -> str:
@@ -91,8 +116,24 @@ def jd_extract(inp: JdExtractInput, skills_path: Path) -> JdExtractOutput:
     skills = load_skills(skills_path)
     sentences = _sentences(text)
 
-    preferred_text = " ".join(s for s in sentences if _PREFERRED.search(s))
-    required_text = " ".join(s for s in sentences if not _PREFERRED.search(s))
+    groups = []
+    for s in sentences:
+        if _ONE_OF.search(s):
+            opts = find_skills(s, skills)
+            if len(opts) >= 2:
+                groups.append(SkillGroup(quote=s, options=opts))
+    mentioned_sents = [s for s in sentences if _MENTIONED.search(s) and not _ONE_OF.search(s)]
+    special = {g.quote for g in groups} | set(mentioned_sents)
+    preferred_text = " ".join(s for s in sentences if _PREFERRED.search(s) and s not in special)
+    required_text = " ".join(s for s in sentences if not _PREFERRED.search(s) and s not in special)
+    required = find_skills(required_text, skills)
+    preferred = [s for s in find_skills(preferred_text, skills) if s not in required]
+    in_groups = {o for g in groups for o in g.options}
+    mentioned = [
+        s
+        for s in find_skills(" ".join(mentioned_sents), skills)
+        if s not in required and s not in preferred and s not in in_groups
+    ]
 
     mode = _work_mode(low)
     grad_years = {int(y) for s in sentences if _GRAD_SENTENCE.search(s) for y in _YEAR.findall(s)}
@@ -108,12 +149,11 @@ def jd_extract(inp: JdExtractInput, skills_path: Path) -> JdExtractOutput:
     return JdExtractOutput(
         is_internship=bool(re.search(r"\bintern(ship)?s?\b", low)),
         role_title=inp.title,
-        skills_required=find_skills(required_text, skills),
-        skills_preferred=[
-            s
-            for s in find_skills(preferred_text, skills)
-            if s not in find_skills(required_text, skills)
-        ],
+        skills_required=[s for s in required if s not in in_groups],
+        skill_groups_one_of=groups,
+        skills_preferred=preferred,
+        skills_mentioned=mentioned,
+        export_control=[s for s in sentences if EXPORT_CONTROL.search(s)],
         graduation_years=sorted(grad_years),
         degree_requirements=[s for s in sentences if _DEGREE.search(s)],
         work_authorization=[s for s in sentences if _AUTH.search(s)],

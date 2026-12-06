@@ -33,11 +33,29 @@ class JdExtractInput(Strict):
         return normalize_text(v).strip()
 
 
+class SkillGroup(Strict):
+    """A requirement satisfied by ANY ONE of its options ("Fluent in any one of: Java, Go...")."""
+
+    quote: str = Field(description="Exact JD quote stating the either/or requirement.")
+    options: list[str] = Field(min_length=2, description="The alternatives, as short skill names.")
+
+
 class JdExtractOutput(Strict):
     is_internship: bool | None = Field(description="True if the posting is an internship.")
     role_title: str | None = Field(description="Role title as written in the JD.")
-    skills_required: list[str] = Field(description="Skills/technologies stated as required.")
+    skills_required: list[str] = Field(
+        description="Skills each required on its own. Never the options of a one-of group."
+    )
+    skill_groups_one_of: list[SkillGroup] = Field(
+        description="Requirements met by any one of several skills (e.g. 'any one of ...')."
+    )
     skills_preferred: list[str] = Field(description="Skills stated as preferred/nice-to-have.")
+    skills_mentioned: list[str] = Field(
+        description="Technologies named but not required (e.g. 'Technologies include: ...')."
+    )
+    export_control: list[str] = Field(
+        description="Exact JD quotes about export-control laws or access to controlled technology."
+    )
     graduation_years: list[int] = Field(
         description="Graduation years the JD explicitly accepts. Empty if not stated."
     )
@@ -63,6 +81,14 @@ Rules:
 - `degree_requirements`, `work_authorization` and `duration_text` must be EXACT substrings
   copied from the JD (verbatim, same spelling and punctuation). They are checked.
 - Skills: short canonical names (e.g. "Python", "PyTorch", "SQL"), no sentences.
+- Either/or requirements ("any one of", "one of the following", "at least one of") go in
+  `skill_groups_one_of` as {quote, options}; their options must NOT appear in
+  `skills_required`. `quote` is an EXACT substring of the JD.
+- Technologies the JD only names ("Technologies include", "our stack", "we use") go in
+  `skills_mentioned`, not in `skills_required`.
+- `export_control`: EXACT quotes of sentences about export-control laws, export licenses, or
+  access to controlled software/technology. These are not work authorization; do not repeat
+  them in `work_authorization`.
 - `graduation_years`: only years the JD explicitly accepts for graduation.
 - Return a single JSON object with exactly the keys of the schema, nothing else.
 """

@@ -18,8 +18,17 @@ GEMINI = "https://gemini.test/v1/chat/completions"
 GOOD = {
     "is_internship": True,
     "role_title": "2027 - Software Engineering Intern, AMER",
-    "skills_required": ["Java", "Python", "Go", "C++", "JavaScript", "Node.js"],
+    "skills_required": [],
+    "skill_groups_one_of": [
+        {
+            "quote": "Fluent in any one of the following programming languages: Java, Python, "
+            "Go, C++, Javascript, Node.js - or a comparable object-oriented programming language.",
+            "options": ["Java", "Python", "Go", "C++", "JavaScript", "Node.js"],
+        }
+    ],
     "skills_preferred": [],
+    "skills_mentioned": [],
+    "export_control": [],
     "graduation_years": [2027, 2028, 2029],
     "degree_requirements": [
         "In the process of receiving a Bachelor’s or Master's degree in Computer Science, "

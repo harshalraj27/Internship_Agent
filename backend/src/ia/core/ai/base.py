@@ -80,11 +80,18 @@ def _jd_quotes_are_exact(inp: BaseModel, out: BaseModel) -> list[str]:
     errors = []
     quotes = [("degree_requirements", q) for q in out.degree_requirements]
     quotes += [("work_authorization", q) for q in out.work_authorization]
+    quotes += [("export_control", q) for q in out.export_control]
+    quotes += [("skill_groups_one_of.quote", g.quote) for g in out.skill_groups_one_of]
     if out.duration_text:
         quotes.append(("duration_text", out.duration_text))
     for field_name, quote in quotes:
         if _ws(quote) not in jd:
             errors.append(f"{field_name}: quote not found verbatim in JD: {quote[:80]!r}")
+    required = {s.lower() for s in out.skills_required}
+    for g in out.skill_groups_one_of:
+        both = sorted(o for o in g.options if o.lower() in required)
+        if both:
+            errors.append(f"skills_required repeats one-of options {both}; keep them in the group")
     return errors
 
 
@@ -102,7 +109,7 @@ REGISTRY: dict[str, TaskSpec] = {
         data_class=DataClass.PUBLIC_JD,
         input_model=schemas.JdExtractInput,
         output_model=schemas.JdExtractOutput,
-        prompt_version="jd-v1",
+        prompt_version="jd-v2",
         instructions=schemas.JD_EXTRACT_INSTRUCTIONS,
         backends=(Backend.FREE_API, Backend.RULES),
         semantic_check=_jd_quotes_are_exact,
