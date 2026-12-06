@@ -87,15 +87,15 @@ $ uv run pytest -q tests/test_claim_validator.py
 Covered cases: a historical 88.89% claim without the qualifier is rejected (accepted only as
 `historical`), blocked 31/40 is rejected even as historical, and an in-progress claim needs
 qualifier `in_progress` and the words "in progress" ("Completed …" fails). `ia profile
-conflicts` lists `agentic-debugger:historical_metric:88.89% | open`. No in-progress project
+conflicts` lists `agentic-debugger:historical_metric:88.89%` (resolved: stays historical/blocked). No in-progress project
 exists yet; the inference platform will be added with `ia project add` (demo in item 6).
 
 ### 3. Conflicts
 ```
 $ uv run ia profile conflicts
-agentic-debugger:historical_metric:88.89%            open       historical_metric
-fact-verification:wording:structural-reranking       open       wording
-research-internship-ddpm:wording:conditional-neglect open       wording
+agentic-debugger:historical_metric:88.89%            resolved   historical_metric (owner: stays historical/blocked)
+fact-verification:wording:structural-reranking       resolved   wording          (owner edited resume: "cross-encoder reranking")
+research-internship-ddpm:wording:conditional-neglect resolved   wording          (owner edited resume: "addressing conditional neglect")
 agentic-debugger:blocked_metric:14/20                resolved   blocked_metric   (owner note: exit-code-only column)
 agentic-debugger:blocked_metric:31/40                resolved   blocked_metric   (owner note: exit-code-only column)
 agentic-debugger:source:128MB                        resolved   source_check     (owner note: README mem_limit="128m", "a 128MB memory ceiling")
@@ -110,12 +110,13 @@ Resolution notes are your words from chat, recorded as owner actions. They are s
 ```
 $ uv run ia resume compile
 ml_genai: compile OK, pages 1, pdf ...\data\candidate\compiled\ml_genai\ml_genai.pdf
-  owner PDF pages 1, word similarity 0.993 (496 vs 497 words)
+  owner PDF pages 1, word similarity 0.9889 (496 vs 497 words)
 backend_sde: compile OK, pages 1, pdf ...\data\candidate\compiled\backend_sde\backend_sde.pdf
 ```
-The only text differences from your PDF are the icon glyphs: `["a","a","a"]` against
-`["linkedin","github","github","github"]`, because XeTeX gives the FontAwesome icons no
-copy-paste text. All wording is identical. Remaining log warnings: two 0.56 pt overfull boxes
+The text differences from your PDF are the two owner-approved edits below (your PDF predates
+them: `addressing`/`cross-encoder` vs `mitigating`/`structural`) and the icon glyphs
+(`a` vs `linkedin`/`github`), because XeTeX gives the FontAwesome icons no copy-paste text.
+Before the edits, similarity was 0.993 with only the icon differences. Remaining log warnings: two 0.56 pt overfull boxes
 (same as before) and the missing FontAwesome ToUnicode maps. The compile-only fix to
 `ml_genai.tex` (CRLF kept, no content change):
 ```diff
@@ -128,6 +129,13 @@ copy-paste text. All wording is identical. Remaining log warnings: two 0.56 pt o
 +\ifdefined\pdfgentounicode
 +  \pdfgentounicode=1
 +\fi
+```
+Owner-approved wording edits (2026-12-07; CRLF kept; `backend_sde` inherits both):
+```diff
+-... requested energy and parking duration while mitigating conditional neglect.}
++... requested energy and parking duration while addressing conditional neglect.}
+-... \textbf{FAISS} dense retrieval followed by structural reranking; ablation studies ...
++... \textbf{FAISS} dense retrieval followed by cross-encoder reranking; ablation studies ...
 ```
 
 ### 5. Evidence endpoint
@@ -196,31 +204,33 @@ GITHUB_TOKEN, `GH_TOKEN` ignored with no subprocess, and the parametrize counter
 ### 9. `backend_sde`
 ```
 $ uv run ia resume check
-ml_genai: pages 1, owner PDF pages 1, text similarity to owner PDF 0.993
+ml_genai: pages 1, owner PDF pages 1, text similarity to owner PDF 0.9889
 backend_sde: pages 1
   reorder-only vs ml_genai: PASS
     allowed new line L80: \small \textbf{Software Engineering | Backend Systems | Machine Learning} \\ \vspace{1pt}
-    markup-only change L200: \textbf{Backend \& Systems:} FastAPI, Docker, Git, GitHub Actions, Linux, Uvicorn, pytest\\
-    markup-only change L202: \textbf{LLM Frameworks:} Llama-3, Qwen2.5, llama.cpp, Ollama, ChromaDB}
+    markup-only change L197: \textbf{Backend \& Systems:} FastAPI, Docker, Git, GitHub Actions, Linux, Uvicorn, pytest\\
+    markup-only change L199: \textbf{LLM Frameworks:} Llama-3, Qwen2.5, llama.cpp, Ollama, ChromaDB}
     not carried over from parent: Machine Learning | Generative AI | Optimization
 ```
-Order: Education → Projects (Agentic Code Debugger) → Research Experience → Projects (Retrieval-
-Augmented Fact Verification) → Achievements → Technical Skills (Languages, Backend & Systems,
-Machine Learning, LLM Frameworks) → Extracurriculars. **Layout note for the owner:** since no new
-wording is allowed, Fact Verification sits under a second "Projects" heading (the parent's own
-`\section{Projects}` line, repeated). See Limitations.
+Order (owner decision, 2026-12-07): Education → Projects (Agentic Code Debugger, then
+Retrieval-Augmented Fact Verification, under one "Projects" heading) → Research Experience →
+Achievements → Technical Skills (Languages, Backend & Systems, Machine Learning, LLM Frameworks)
+→ Extracurriculars. Same 215 lines as the parent; the Research block moves after Projects. Both
+wording edits are inherited (checked in the compiled PDF text).
 
 ### 10. Owner review
-Pending. Batches queued (one task each):
+Pending. Batches queued (one task each) against the edited resume (`ml_genai.tex@be08c1718788`):
 
 | Batch | Scope | Sources | Resume lines |
 |---|---|---|---|
-| B20261206-003 | profile (education, achievements, skills, extracurriculars) | resume | 13 |
-| B20261206-004 | agentic-debugger | resume + 7 repo files (README, configs, computed test count) | 6 |
-| B20261206-005 | fact-verification | resume + 7 repo files (Readme, results digests, configs) | 5 |
-| B20261206-006 | research-internship-ddpm | resume only (self-attested, no results) | 4 |
+| B20261206-007 | profile (education, achievements, skills, extracurriculars) | resume | 13 |
+| B20261206-008 | agentic-debugger | resume + 7 repo files (README, configs, computed test count) | 6 |
+| B20261206-009 | fact-verification | resume + 7 repo files (Readme, results digests, configs) | 5 |
+| B20261206-010 | research-internship-ddpm | resume only (self-attested, no results) | 4 |
 
-Re-queuing an identical task is refused ("identical task already in batch B20261206-004").
+B20261206-003 to -006 were queued first, then cancelled (files and rows kept), because they embed
+the resume from before the wording edits. Re-queuing an identical task is refused ("identical task
+already in batch …").
 
 ### Tests overall
 ```
@@ -232,10 +242,8 @@ Phase 0 had 45; Phase 1 adds 42.
 ## Limitations
 
 - **Coverage and evidence need your review first.** Nothing is CONFIRMED until you act.
-- **The second "Projects" heading in `backend_sde`.** It follows from "Debugger, then Research,
-  then FV" plus "no new wording". Alternatives: (a) keep it; (b) approve a heading such as
-  "Other Projects" as an allowed new line; (c) put FV back under the first Projects heading
-  (Debugger, FV, then Research).
+- **Your own `ml_genai.pdf` predates the wording edits**, so the text comparison shows those two
+  differences until you replace it with a fresh compile.
 - **The test count is static, not a pytest run.** Fixture-driven params are only sized when
   supplied.
 - **Number matching is token-based.** "8k" counts as 8, and model names like "Qwen2.5" are
