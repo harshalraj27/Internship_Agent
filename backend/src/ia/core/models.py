@@ -1,4 +1,6 @@
 """ORM models. Phase 0: ai_calls, ai_cache, batches, batch_items, audit_log.
+Phase 1: projects, evidence_sources, claims, claim_skills, resume_variants, resume_versions,
+variant_bullets, bullet_claims, conflicts.
 
 Schema changes go through Alembic migrations in backend/migrations; keep these in sync.
 """
@@ -108,3 +110,164 @@ class AuditLog(Base):
     before: Mapped[str | None] = mapped_column(String(64))
     after: Mapped[str | None] = mapped_column(String(64))
     details_json: Mapped[str | None] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------- Phase 1: profile
+
+
+class Project(Base):
+    """Mirror of one entry in config/projects.yaml (the YAML is the source of truth)."""
+
+    __tablename__ = "projects"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))  # completed | in_progress | paused | ended
+    kind: Mapped[str] = mapped_column(String(16))  # project | research | experience
+    repo: Mapped[str | None] = mapped_column(String(200))
+    entry_json: Mapped[str] = mapped_column(Text)  # canonical JSON of the YAML entry
+    entry_hash: Mapped[str] = mapped_column(String(64))
+    last_sha: Mapped[str | None] = mapped_column(String(40))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EvidenceSource(Base):
+    """A document a claim can quote: a resume, a repo file pinned to a SHA, a computed fact."""
+
+    __tablename__ = "evidence_sources"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # resume | repo_file | repo_computed | evidence_file
+    kind: Mapped[str] = mapped_column(String(32))
+    ref: Mapped[str] = mapped_column(String(400), unique=True)  # e.g. github:o/n@<sha>:README.md
+    project_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    sha: Mapped[str | None] = mapped_column(String(40))
+    path: Mapped[str] = mapped_column(Text)  # local cached file
+    content_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Claim(Base):
+    __tablename__ = "claims"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # C-AGENTIC-DEBUGGER-003
+    project_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # see core/states.py CLAIM
+    qualifier: Mapped[str | None] = mapped_column(String(16))  # in_progress | historical
+    source_id: Mapped[int] = mapped_column(ForeignKey("evidence_sources.id"))
+    source_ref: Mapped[str] = mapped_column(String(400))  # pinned ref (+ :L<line> for resumes)
+    source_quote: Mapped[str] = mapped_column(Text)
+    batch_id: Mapped[str | None] = mapped_column(String(32))
+    task_id: Mapped[str | None] = mapped_column(String(64))
+    supersedes: Mapped[str | None] = mapped_column(String(64))
+    stale_reason: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_by: Mapped[str | None] = mapped_column(String(32))
+
+
+class ClaimSkill(Base):
+    __tablename__ = "claim_skills"
+
+    claim_id: Mapped[str] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True
+    )
+    skill: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+
+
+class ClaimCaveat(Base):
+    """Owner-marked caveat: `caveat_id` is a limitation that qualifies `target_id` (a result).
+    A claim is a caveat if it has any row here. Caveats are context, never a selling point
+    (SPEC §4.1); Phase 3's email validator reads these links."""
+
+    __tablename__ = "claim_caveats"
+
+    caveat_id: Mapped[str] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True
+    )
+    target_id: Mapped[str] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResumeVariant(Base):
+    __tablename__ = "resume_variants"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    file: Mapped[str] = mapped_column(Text)
+    owner_pdf: Mapped[str | None] = mapped_column(Text)
+    role_families_json: Mapped[str] = mapped_column(Text)
+    derived_from: Mapped[str | None] = mapped_column(String(64))
+    tex_hash: Mapped[str | None] = mapped_column(String(64))
+    flagged: Mapped[bool] = mapped_column(Boolean, default=False)
+    flag_reason: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResumeVersion(Base):
+    """One compile of a variant: hashes, page count, log tail, comparison with the owner PDF."""
+
+    __tablename__ = "resume_versions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    variant_id: Mapped[str] = mapped_column(ForeignKey("resume_variants.id"), index=True)
+    tex_hash: Mapped[str] = mapped_column(String(64))
+    pdf_hash: Mapped[str | None] = mapped_column(String(64))
+    pdf_path: Mapped[str | None] = mapped_column(Text)
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    compile_ok: Mapped[bool] = mapped_column(Boolean)
+    log_tail: Mapped[str | None] = mapped_column(Text)
+    owner_pdf_hash: Mapped[str | None] = mapped_column(String(64))
+    owner_page_count: Mapped[int | None] = mapped_column(Integer)
+    comparison_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VariantBullet(Base):
+    """A claim-bearing line of a variant (bullet, heading, achievement/skill line)."""
+
+    __tablename__ = "variant_bullets"
+    __table_args__ = (UniqueConstraint("variant_id", "line"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    variant_id: Mapped[str] = mapped_column(ForeignKey("resume_variants.id"), index=True)
+    line: Mapped[int] = mapped_column(Integer)
+    section: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    project_id: Mapped[str | None] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    text_hash: Mapped[str] = mapped_column(String(64), index=True)
+
+
+class BulletClaim(Base):
+    """Bullet text (by hash, so it carries across variants) -> claim that backs it."""
+
+    __tablename__ = "bullet_claims"
+
+    text_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    claim_id: Mapped[str] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class Conflict(Base):
+    __tablename__ = "conflicts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)  # stable, for idempotent detection
+    project_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    summary: Mapped[str] = mapped_column(Text)
+    details_json: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))  # open | resolved | withdrawn
+    resolution_note: Mapped[str | None] = mapped_column(Text)
+    resolved_by: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

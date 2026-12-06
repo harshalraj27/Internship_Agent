@@ -15,7 +15,14 @@ from sqlalchemy.orm import Session
 from ia.core.config import Config, ProviderConfig, load_config
 from ia.core.db import session_scope, upgrade_to_head
 
-KEY_VARS = ("GROQ_API_KEY", "GEMINI_API_KEY", "IA_OWNER_ADDRESS", "IA_TEST_SENDER")
+KEY_VARS = (
+    "GROQ_API_KEY",
+    "GEMINI_API_KEY",
+    "IA_OWNER_ADDRESS",
+    "IA_TEST_SENDER",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+)
 
 
 @pytest.fixture

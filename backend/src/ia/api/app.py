@@ -61,4 +61,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def run_doctor(online: bool = False) -> list[DoctorCheck]:
         return [DoctorCheck(**c.as_dict()) for c in doctor.run_all(cfg, online=online)]
 
+    from ia.api.profile import make_router
+
+    app.include_router(make_router(cfg))
     return app

@@ -1,0 +1,18 @@
+# Copy to config/variants.yaml (gitignored). Resume variants in data/candidate/resumes/.
+#   id            unique id
+#   file          .tex file name in data/candidate/resumes/
+#   owner_pdf     optional: the PDF you compiled yourself, for page/text comparison
+#   role_families target role families (used for variant pick in Phase 2)
+#   derived_from  optional: parent variant id. A derived variant may only reorder/trim the
+#                 parent's lines; `allowed_new_lines` lists the only new text (e.g. headline).
+variants:
+  - id: ml
+    file: ml.tex
+    owner_pdf: ml.pdf
+    role_families: [ml, genai]
+  - id: backend
+    file: backend.tex
+    role_families: [sde, backend]
+    derived_from: ml
+    allowed_new_lines:
+      - '\small \textbf{Software Engineering | Backend Systems} \\ \vspace{1pt}'

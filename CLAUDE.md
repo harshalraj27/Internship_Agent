@@ -45,5 +45,10 @@ uv run pytest                           # tests (no live calls)
 uv run pytest -m live                   # live free-API tests, only when asked
 uv run ia doctor                        # environment check
 uv run ia serve                         # API on 127.0.0.1:8000
+uv run ia project list|add|sync <id>    # projects.yaml; sync = pinned repo fetch + extraction batch
+uv run ia resume ingest|compile|check   # variants.yaml; Tectonic compile, reorder-only check
+uv run ia profile review|confirm|coverage|conflicts|evidence   # claim ledger (owner actions)
+uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOSED claims (dry run by default)
+uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000
 ```

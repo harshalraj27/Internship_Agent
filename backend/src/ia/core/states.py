@@ -28,7 +28,21 @@ BATCH_ITEM: dict[str, set[str]] = {
     "NEEDS_HUMAN_EDIT": set(),
 }
 
-MACHINES: dict[str, dict[str, set[str]]] = {"batch": BATCH, "batch_item": BATCH_ITEM}
+# Claims: extraction only ever creates PROPOSED. Only an owner action moves a claim to
+# CONFIRMED or REJECTED. A changed/removed project marks claims STALE (never deleted).
+# An owner edit of a confirmed claim sends it back to PROPOSED for re-confirmation.
+CLAIM: dict[str, set[str]] = {
+    "PROPOSED": {"CONFIRMED", "REJECTED", "STALE"},
+    "CONFIRMED": {"STALE", "REJECTED", "PROPOSED"},
+    "STALE": {"CONFIRMED", "REJECTED"},
+    "REJECTED": {"PROPOSED"},
+}
+
+MACHINES: dict[str, dict[str, set[str]]] = {
+    "batch": BATCH,
+    "batch_item": BATCH_ITEM,
+    "claim": CLAIM,
+}
 
 
 class HasStatus(Protocol):
