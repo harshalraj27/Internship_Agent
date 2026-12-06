@@ -86,6 +86,25 @@ def test_doctor_listed_model_must_also_answer_probe(cfg, monkeypatch):
     assert "providers[1].model" in gemini.fix
 
 
+def test_provider_names_must_be_unique():
+    from pydantic import ValidationError
+
+    from ia.core.config import FreeApiConfig
+
+    p = {"name": "gemini", "base_url": "https://x.test", "key_env": "K", "model": "m"}
+    with pytest.raises(ValidationError, match="unique"):
+        FreeApiConfig(providers=[p, {**p, "model": "m2"}])
+
+
+def test_default_provider_order_from_settings():
+    names = [(p.name, p.model) for p in load_config().free_api.providers]
+    assert names == [
+        ("gemini", "gemini-3.5-flash"),
+        ("gemini-lite", "gemini-3.5-flash-lite"),
+        ("groq", "openai/gpt-oss-120b"),
+    ]
+
+
 def test_doctor_provider_skip_without_key(cfg):
     assert [c.status for c in doctor.check_providers(cfg, online=True)] == ["SKIP", "SKIP"]
 

@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/ia/core/config.py -> parents[4] is the repo root.
@@ -42,6 +42,14 @@ class ProviderConfig(BaseModel):
 
 class FreeApiConfig(BaseModel):
     providers: list[ProviderConfig] = []
+
+    @field_validator("providers")
+    @classmethod
+    def _unique_names(cls, v: list[ProviderConfig]) -> list[ProviderConfig]:
+        names = [p.name for p in v]
+        if len(names) != len(set(names)):
+            raise ValueError(f"free_api.providers names must be unique, got {names}")
+        return v
 
 
 class Secrets(BaseSettings):

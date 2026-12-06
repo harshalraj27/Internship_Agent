@@ -140,7 +140,11 @@ def _check_provider_online(c: httpx.Client, i: int, p, key: str, name: str) -> C
     The probe matters: Gemini keeps retired models in /models but returns 404 when
     called. The probe sends a fixed one-line prompt and nothing else.
     """
-    fix_model = f"Set free_api.providers[{i}].model in config/settings.toml"
+    # Model names go stale (see config/settings.example.toml): pick, set, re-probe.
+    fix_model = (
+        f"Pick a model from {p.name}'s /models list, set free_api.providers[{i}].model "
+        "in config/settings.toml, then rerun `uv run ia doctor` to re-probe"
+    )
     status, models = free_api.list_models(c, p, key)
     if status in (401, 403):
         return Check(
