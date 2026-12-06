@@ -237,7 +237,16 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
           {c.qualifier && ` · ${c.qualifier}`}
           {c.resume_lines.length > 0 && ` · backs resume ${c.resume_lines.map((l) => `L${l}`).join(", ")}`}
           {c.skills.length > 0 && ` · skills: ${c.skills.join(", ")}`}
+          {c.caveats.length > 0 && ` · caveats: ${c.caveats.join(", ")}`}
         </span>
+        {c.caveat_for.length > 0 && (
+          <span
+            className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900"
+            title="Context, never a selling point: never cited alone in an email (SPEC §4.1)"
+          >
+            caveat for {c.caveat_for.join(", ")}
+          </span>
+        )}
         <div className="ml-auto flex gap-2">
           {c.status !== "CONFIRMED" && c.status !== "REJECTED" && (
             <button className="rounded bg-green-700 px-2 py-0.5 text-white disabled:opacity-50" disabled={busy} onClick={() => confirm.mutate()}>

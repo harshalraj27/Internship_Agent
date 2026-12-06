@@ -43,6 +43,8 @@ class ClaimOut(BaseModel):
     notes: str | None
     stale_reason: str | None
     confirmed_at: datetime | None
+    caveat_for: list[str]  # if this claim is a caveat: the result claims it qualifies
+    caveats: list[str]  # caveat claims attached to this claim
 
 
 class EvidenceOut(BaseModel):
@@ -55,6 +57,8 @@ class EvidenceOut(BaseModel):
     source_ref: str
     source_kind: str
     source_quote: str
+    is_caveat: bool
+    caveats: list[str]
 
 
 class ConflictOut(BaseModel):
@@ -119,6 +123,10 @@ class GroupIn(BaseModel):
     group: Literal["self-attested"]
 
 
+class CaveatIn(BaseModel):
+    targets: list[str]
+
+
 def make_router(cfg: Config) -> APIRouter:
     router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -151,6 +159,7 @@ def make_router(cfg: Config) -> APIRouter:
         return out
 
     def _claim_out(s: Session, c: Claim, lines: dict[str, list[int]]) -> ClaimOut:
+        caveat_for, caveats = claims_mod.caveat_links(s)
         src = s.get(EvidenceSource, c.source_id)
         skills = list(s.scalars(select(ClaimSkill.skill).where(ClaimSkill.claim_id == c.id)))
         return ClaimOut(
@@ -169,6 +178,8 @@ def make_router(cfg: Config) -> APIRouter:
             notes=c.notes,
             stale_reason=c.stale_reason,
             confirmed_at=c.confirmed_at,
+            caveat_for=caveat_for.get(c.id, []),
+            caveats=caveats.get(c.id, []),
         )
 
     @router.get("/claims", response_model=list[ClaimOut], operation_id="listClaims")
@@ -228,6 +239,32 @@ def make_router(cfg: Config) -> APIRouter:
     )
     def confirm_group(s: DB, body: GroupIn) -> list[str]:
         return claims_mod.confirm_group(s, body.group)
+
+    @router.post(
+        "/claims/{claim_id}/caveat",
+        response_model=ClaimOut,
+        operation_id="addClaimCaveat",
+        dependencies=[Depends(owner_request)],
+    )
+    def add_caveat(s: DB, claim_id: str, body: CaveatIn) -> ClaimOut:
+        def run() -> Claim:
+            claims_mod.add_caveat(s, claim_id, body.targets)
+            return s.get(Claim, claim_id)
+
+        return _act(s, run)
+
+    @router.post(
+        "/claims/{claim_id}/caveat/remove",
+        response_model=ClaimOut,
+        operation_id="removeClaimCaveat",
+        dependencies=[Depends(owner_request)],
+    )
+    def remove_caveat(s: DB, claim_id: str, body: CaveatIn) -> ClaimOut:
+        def run() -> Claim:
+            claims_mod.remove_caveat(s, claim_id, body.targets)
+            return s.get(Claim, claim_id)
+
+        return _act(s, run)
 
     @router.get("/evidence", response_model=list[EvidenceOut], operation_id="getEvidence")
     def evidence(s: DB, skill: str) -> list[EvidenceOut]:

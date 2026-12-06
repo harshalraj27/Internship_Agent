@@ -49,5 +49,6 @@ uv run ia project list|add|sync <id>    # projects.yaml; sync = pinned repo fetc
 uv run ia resume ingest|compile|check   # variants.yaml; Tectonic compile, reorder-only check
 uv run ia profile review|confirm|coverage|conflicts|evidence   # claim ledger (owner actions)
 uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOSED claims (dry run by default)
+uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000
 ```

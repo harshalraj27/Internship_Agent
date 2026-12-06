@@ -266,11 +266,16 @@ def profile_review(
         t = Table(show_lines=True)
         for col in ("id", "status", "kind", "text", "source / quote", "skills"):
             t.add_column(col, overflow="fold")
+        caveat_for, caveats = claims_mod.caveat_links(s)
         for c in s.scalars(q):
             skills = ", ".join(
                 s.scalars(select(ClaimSkill.skill).where(ClaimSkill.claim_id == c.id))
             )
             label = c.kind + (f" ({c.qualifier})" if c.qualifier else "")
+            if c.id in caveat_for:
+                label += "\nCAVEAT for " + ", ".join(caveat_for[c.id])
+            if c.id in caveats:
+                label += "\ncaveats: " + ", ".join(caveats[c.id])
             t.add_row(c.id, c.status, label, c.text, f"{c.source_ref}\n“{c.source_quote}”", skills)
         console.print(t)
 
@@ -385,6 +390,24 @@ def profile_conflict_resolve(key: str, note: Annotated[str, typer.Option()]) -> 
     with session_scope(cfg) as s:
         conflicts_mod.resolve(s, key, note)
     console.print(f"resolved {key}")
+
+
+@profile_app.command("caveat")
+def profile_caveat(
+    caveat_id: str,
+    on: Annotated[list[str], typer.Option(help="Result claim this caveat qualifies (repeat)")],
+    remove: Annotated[bool, typer.Option(help="Unlink instead of link")] = False,
+) -> None:
+    """Owner action: mark a CONFIRMED claim as a caveat on result claims (or --remove)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            fn = claims_mod.remove_caveat if remove else claims_mod.add_caveat
+            changed = fn(s, caveat_id, on)
+    except claims_mod.LedgerError as e:
+        _fail(str(e))
+    verb = "unlinked from" if remove else "caveat on"
+    console.print(f"{caveat_id} {verb}: {', '.join(changed) or '(no change)'}")
 
 
 @profile_app.command("retag")

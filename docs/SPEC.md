@@ -161,6 +161,7 @@ Claim(id="C-DECOMP-003", text="Built relevance-weighted adversarial evidence agg
 - The owner confirms/edits/rejects in the dashboard Profile page (CLI fallback: `ia profile review`).
 - A metric can only be confirmed if its source contains the number.
 - `in_progress` claims must be rendered as in progress; `historical` claims can't be used in outreach.
+- **Caveat claims** (owner decision, 2026-12-07): a confirmed claim the owner marks as a caveat/limitation (first one: C-AGENTIC-DEBUGGER-010, "results are not comparable with published HumanEvalFix scores…") is context, never a selling point. It is never the only claim behind an email sentence, and it attaches to the result claims it qualifies (the HumanEvalFix 30/40 result). How the mark is stored is decided when it is built (Phase 3).
 - Skills come from confirmed claims and map onto `config/skills.yaml` (canonical names + aliases, e.g. "PyTorch"/"torch").
 
 ### 4.2 Resume variants
@@ -179,6 +180,8 @@ Composition runs only in Claude Code batches. Output per email:
 ```
 Deterministic validator (must pass before a Gmail draft exists):
 - `candidate_fact` cites ≥1 `CONFIRMED`, non-historical claim provided in that task;
+- caveat claims are never cited on their own: a sentence citing one must also cite a non-caveat claim;
+- an email that cites a result claim with an attached caveat (e.g. the HumanEvalFix 30/40) must not compare it to published scores, benchmarks, leaderboards or other models (deterministic phrase/model-name list in config; lexical, so the owner still reads every draft);
 - `opportunity_fact` carries a `jd_quote` that is an exact substring of the stored JD; every number and skill term in the sentence appears in that quote; no first-person accomplishment verbs;
 - `connective` sentences contain no numbers, no skill-taxonomy terms, no first-person accomplishment verbs (built, led, improved, achieved, developed…);
 - every number in the email appears in a cited claim or JD quote;
@@ -286,6 +289,7 @@ Dashboard: **Contacts**, **Approval queue**, **Sent** (history with role, varian
 - [ ] Integration test with a test Gmail account sending only to the owner's own address
 - [ ] Editing a draft after it was shown voids the approval
 - [ ] Simulated timeout after send → no duplicate, state reconciled
+- [ ] Caveat rules (§4.1, §4.3) tested: a caveat-only sentence and a 30/40 sentence compared with published scores or another model both fail validation
 - [ ] Owner sends 5 real emails and reports time per email
 
 ### Phase 4 — Tracking, replies, follow-ups, calendar (3–4 days)

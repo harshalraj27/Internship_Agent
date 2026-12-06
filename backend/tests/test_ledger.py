@@ -228,3 +228,55 @@ def test_api_evidence_returns_confirmed_only_and_guards_owner_actions(pcfg):
     assert {c["id"]: c["resume_lines"] for c in claims}["C-WIDGET-TRACKER-001"] == [24]
     variants_out = client.get("/profile/variants").json()
     assert variants_out[0]["id"] == "main" and len(variants_out[0]["coverage"]) == 7
+
+
+def test_caveat_rules_links_and_audit(pcfg):
+    run_batch(pcfg, "widget-tracker", PROJECT_CLAIMS)
+    res, cav = "C-WIDGET-TRACKER-001", "C-WIDGET-TRACKER-002"
+    with session_scope(pcfg) as s:
+        with pytest.raises(claims_mod.LedgerError, match="only a CONFIRMED"):
+            claims_mod.add_caveat(s, cav, [res])
+        claims_mod.confirm(s, cav)
+    with session_scope(pcfg) as s:
+        with pytest.raises(claims_mod.LedgerError, match="itself"):
+            claims_mod.add_caveat(s, cav, [cav])
+        with pytest.raises(claims_mod.LedgerError, match="unknown claim"):
+            claims_mod.add_caveat(s, cav, ["C-NOPE-001"])
+    with session_scope(pcfg) as s:
+        assert claims_mod.add_caveat(s, cav, [res]) == [res]
+        assert claims_mod.add_caveat(s, cav, [res]) == []  # idempotent
+    with session_scope(pcfg) as s:
+        claims_mod.confirm(s, res)
+    with session_scope(pcfg) as s:
+        with pytest.raises(claims_mod.LedgerError, match="can't also be one"):
+            claims_mod.add_caveat(s, res, [cav])  # no chains / no reverse link
+        assert claims_mod.caveat_links(s) == ({cav: [res]}, {res: [cav]})
+        log = s.scalars(select(AuditLog).where(AuditLog.action == "claim_caveat_add")).all()
+        assert [(a.actor, a.entity_id) for a in log] == [("owner", cav)]
+        assert json.loads(log[0].details_json) == {"targets": [res]}
+        ev = claims_mod.evidence(s, pcfg, "fastapi")
+        assert [(e["claim_id"], e["is_caveat"], e["caveats"]) for e in ev] == [(res, False, [cav])]
+    with session_scope(pcfg) as s:
+        assert claims_mod.remove_caveat(s, cav, [res]) == [res]
+        assert claims_mod.caveat_links(s) == ({}, {})
+
+
+def test_caveat_api_shows_links_and_guards_owner_action(pcfg):
+    run_batch(pcfg, "widget-tracker", PROJECT_CLAIMS)
+    with session_scope(pcfg) as s:
+        claims_mod.confirm(s, "C-WIDGET-TRACKER-002")
+    client = TestClient(create_app(pcfg), base_url="http://127.0.0.1:8000")
+    url = "/profile/claims/C-WIDGET-TRACKER-002/caveat"
+    body = {"targets": ["C-WIDGET-TRACKER-001"]}
+    assert client.post(url, data=body).status_code == 415
+    evil = client.post(url, json=body, headers={"Origin": "http://attacker.example"})
+    assert evil.status_code == 403
+    ok = client.post(url, json=body)
+    assert ok.status_code == 200 and ok.json()["caveat_for"] == ["C-WIDGET-TRACKER-001"]
+    claims = {c["id"]: c for c in client.get("/profile/claims").json()}
+    assert claims["C-WIDGET-TRACKER-001"]["caveats"] == ["C-WIDGET-TRACKER-002"]
+    assert claims["C-WIDGET-TRACKER-001"]["caveat_for"] == []
+    bad = client.post("/profile/claims/C-WIDGET-TRACKER-001/caveat", json={"targets": []})
+    assert bad.status_code == 409  # PROPOSED claim can't be a caveat
+    gone = client.post(url + "/remove", json=body)
+    assert gone.status_code == 200 and gone.json()["caveat_for"] == []

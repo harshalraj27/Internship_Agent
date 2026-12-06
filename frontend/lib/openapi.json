@@ -343,6 +343,110 @@
         }
       }
     },
+    "/profile/claims/{claim_id}/caveat": {
+      "post": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Add Caveat",
+        "operationId": "addClaimCaveat",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaveatIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profile/claims/{claim_id}/caveat/remove": {
+      "post": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Remove Caveat",
+        "operationId": "removeClaimCaveat",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaveatIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/profile/evidence": {
       "get": {
         "tags": [
@@ -467,6 +571,22 @@
   },
   "components": {
     "schemas": {
+      "CaveatIn": {
+        "properties": {
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Targets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "targets"
+        ],
+        "title": "CaveatIn"
+      },
       "ClaimOut": {
         "properties": {
           "id": {
@@ -583,6 +703,20 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "caveat_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Caveat For"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Caveats"
           }
         },
         "type": "object",
@@ -601,7 +735,9 @@
           "batch_id",
           "notes",
           "stale_reason",
-          "confirmed_at"
+          "confirmed_at",
+          "caveat_for",
+          "caveats"
         ],
         "title": "ClaimOut"
       },
@@ -869,6 +1005,17 @@
           "source_quote": {
             "type": "string",
             "title": "Source Quote"
+          },
+          "is_caveat": {
+            "type": "boolean",
+            "title": "Is Caveat"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Caveats"
           }
         },
         "type": "object",
@@ -881,7 +1028,9 @@
           "skill",
           "source_ref",
           "source_kind",
-          "source_quote"
+          "source_quote",
+          "is_caveat",
+          "caveats"
         ],
         "title": "EvidenceOut"
       },

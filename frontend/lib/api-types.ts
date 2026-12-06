@@ -123,6 +123,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profile/claims/{claim_id}/caveat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Caveat */
+        post: operations["addClaimCaveat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profile/claims/{claim_id}/caveat/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Caveat */
+        post: operations["removeClaimCaveat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profile/evidence": {
         parameters: {
             query?: never;
@@ -195,6 +229,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CaveatIn */
+        CaveatIn: {
+            /** Targets */
+            targets: string[];
+        };
         /** ClaimOut */
         ClaimOut: {
             /** Id */
@@ -230,6 +269,10 @@ export interface components {
             stale_reason: string | null;
             /** Confirmed At */
             confirmed_at: string | null;
+            /** Caveat For */
+            caveat_for: string[];
+            /** Caveats */
+            caveats: string[];
         };
         /** ConfirmIn */
         ConfirmIn: {
@@ -321,6 +364,10 @@ export interface components {
             source_kind: string;
             /** Source Quote */
             source_quote: string;
+            /** Is Caveat */
+            is_caveat: boolean;
+            /** Caveats */
+            caveats: string[];
         };
         /** GroupIn */
         GroupIn: {
@@ -631,6 +678,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addClaimCaveat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaveatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    removeClaimCaveat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaveatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
                 };
             };
             /** @description Validation Error */

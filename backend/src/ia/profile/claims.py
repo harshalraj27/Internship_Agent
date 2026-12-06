@@ -33,6 +33,7 @@ from ia.core.hashing import normalize_text, sha256_hex
 from ia.core.models import (
     BulletClaim,
     Claim,
+    ClaimCaveat,
     ClaimSkill,
     EvidenceSource,
     ResumeVariant,
@@ -428,6 +429,85 @@ def retag(session: Session, cfg: Config, *, apply: bool) -> dict[str, list[str]]
     return added
 
 
+def caveat_links(session: Session) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """({caveat_id: [targets it qualifies]}, {target_id: [caveats attached to it]})."""
+    caveat_for: dict[str, list[str]] = {}
+    caveats: dict[str, list[str]] = {}
+    rows = session.execute(
+        select(ClaimCaveat.caveat_id, ClaimCaveat.target_id).order_by(
+            ClaimCaveat.caveat_id, ClaimCaveat.target_id
+        )
+    )
+    for cav, tgt in rows:
+        caveat_for.setdefault(cav, []).append(tgt)
+        caveats.setdefault(tgt, []).append(cav)
+    return caveat_for, caveats
+
+
+def add_caveat(session: Session, caveat_id: str, target_ids: list[str]) -> list[str]:
+    """Owner action: mark `caveat_id` as a caveat on each target. Returns the targets newly
+    linked (re-marking an existing link is a no-op).
+
+    Rules: the caveat is CONFIRMED; targets exist, are not REJECTED and belong to the same
+    project; no self-links and no chains (a caveat is never a target, a target never a caveat).
+    """
+    cav = _get(session, caveat_id)
+    if cav.status != "CONFIRMED":
+        raise LedgerError(f"{caveat_id} is {cav.status}; only a CONFIRMED claim can be a caveat")
+    if not target_ids:
+        raise LedgerError("give at least one target claim")
+    caveat_for, caveats = caveat_links(session)
+    if caveat_id in caveats:
+        raise LedgerError(f"{caveat_id} already has caveats attached; it can't also be one")
+    added = []
+    for tid in dict.fromkeys(target_ids):
+        tgt = _get(session, tid)
+        if tid == caveat_id:
+            raise LedgerError("a claim can't be a caveat on itself")
+        if tgt.status == "REJECTED":
+            raise LedgerError(f"{tid} is REJECTED")
+        if tgt.project_id != cav.project_id:
+            raise LedgerError(f"{tid} is in another project than {caveat_id}")
+        if tid in caveat_for:
+            raise LedgerError(f"{tid} is itself a caveat; caveats don't chain")
+        if tid in caveat_for.get(caveat_id, []):
+            continue
+        session.add(ClaimCaveat(caveat_id=caveat_id, target_id=tid))
+        added.append(tid)
+    if added:
+        audit.record(
+            session,
+            actor="owner",
+            action="claim_caveat_add",
+            entity_type="claim",
+            entity_id=caveat_id,
+            details={"targets": added},
+        )
+    session.flush()
+    return added
+
+
+def remove_caveat(session: Session, caveat_id: str, target_ids: list[str]) -> list[str]:
+    """Owner action: unlink a caveat from targets. Returns the targets actually unlinked."""
+    removed = []
+    for tid in dict.fromkeys(target_ids):
+        row = session.get(ClaimCaveat, (caveat_id, tid))
+        if row is not None:
+            session.delete(row)
+            removed.append(tid)
+    if removed:
+        audit.record(
+            session,
+            actor="owner",
+            action="claim_caveat_remove",
+            entity_type="claim",
+            entity_id=caveat_id,
+            details={"targets": removed},
+        )
+    session.flush()
+    return removed
+
+
 def mark_project_stale(session: Session, project_id: str, reason: str) -> list[str]:
     stale: list[str] = []
     for c in session.scalars(
@@ -517,6 +597,7 @@ def evidence(session: Session, cfg: Config, skill: str) -> list[dict]:
         .where(ClaimSkill.skill == canonical, Claim.status == "CONFIRMED")
         .order_by(Claim.id)
     )
+    caveat_for, caveats = caveat_links(session)
     return [
         {
             "claim_id": c.id,
@@ -528,6 +609,8 @@ def evidence(session: Session, cfg: Config, skill: str) -> list[dict]:
             "source_ref": c.source_ref,
             "source_kind": s.kind,
             "source_quote": c.source_quote,
+            "is_caveat": c.id in caveat_for,
+            "caveats": caveats.get(c.id, []),
         }
         for c, s in session.execute(q)
     ]

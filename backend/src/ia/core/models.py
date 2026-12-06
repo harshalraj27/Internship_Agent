@@ -181,6 +181,22 @@ class ClaimSkill(Base):
     skill: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
 
 
+class ClaimCaveat(Base):
+    """Owner-marked caveat: `caveat_id` is a limitation that qualifies `target_id` (a result).
+    A claim is a caveat if it has any row here. Caveats are context, never a selling point
+    (SPEC §4.1); Phase 3's email validator reads these links."""
+
+    __tablename__ = "claim_caveats"
+
+    caveat_id: Mapped[str] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True
+    )
+    target_id: Mapped[str] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ResumeVariant(Base):
     __tablename__ = "resume_variants"
 

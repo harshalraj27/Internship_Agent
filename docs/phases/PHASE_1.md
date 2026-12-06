@@ -1,7 +1,8 @@
 # Phase 1 — Candidate profile, projects, resume variants
 
-Branch `phase-1` (local only, not pushed). Status: **built; waiting on the owner** for the four
-claim-extraction batches and claim review (checklist items 1, 5 and 10 complete only after that).
+Branch `phase-1` (local only, not pushed). Status: **complete** (2026-12-07). All 10 checklist
+items have evidence below; 58 claims confirmed by the owner, both variants 28/28 covered. One owner
+follow-up is open: the memory-limitation caveat (item 10).
 
 ## What was built
 
@@ -18,15 +19,21 @@ claim-extraction batches and claim review (checklist items 1, 5 and 10 complete 
   `claim_extract` contract (replaces the Phase 0 placeholder) and the truth validator, the CLAIM
   state machine, owner actions, the self-attested group confirm, coverage, the evidence query,
   and conflict detection with resolution notes (decision 006).
-- **DB**: migration `0002` (projects, evidence_sources, claims, claim_skills, resume_variants,
-  resume_versions, variant_bullets, bullet_claims, conflicts).
+- **Caveat claims** (owner decision, 2026-12-07; SPEC §4.1): table `claim_caveats` links a
+  confirmed limitation claim to the result claims it qualifies. Marked by the owner (`ia profile
+  caveat`, audited); shown in review, the claims API, the evidence output and the Profile page.
+  Phase 3's email validator enforces the rules (SPEC §4.3).
+- **Retagging** (`ia profile retag`): adds skill tags to PROPOSED claims after new aliases, only
+  when quote and text both mention the skill (decision 006).
+- **DB**: migrations `0002` (projects, evidence_sources, claims, claim_skills, resume_variants,
+  resume_versions, variant_bullets, bullet_claims, conflicts) and `0003` (claim_caveats).
 - **CLI**: `ia project …`, `ia resume ingest|compile|check`,
-  `ia profile extract|review|confirm|reject|edit|coverage|conflicts|conflict-add|conflict-resolve|evidence`.
+  `ia profile extract|review|confirm|reject|edit|coverage|conflicts|conflict-add|conflict-resolve|evidence|retag|caveat`.
 - **API**: `GET /profile/claims|evidence?skill=|conflicts|variants|projects`;
-  `POST /profile/claims/{id}/confirm|reject`, `PATCH /profile/claims/{id}`,
+  `POST /profile/claims/{id}/confirm|reject|caveat|caveat/remove`, `PATCH /profile/claims/{id}`,
   `POST /profile/claims/confirm-group` (owner actions: JSON only + allowed Origin).
 - **Dashboard**: a Profile page (TanStack Query) with projects, conflicts and their notes, per-variant
-  coverage, and claims grouped by project with confirm, edit and reject.
+  coverage, and claims grouped by project with confirm, edit and reject, and caveat badges.
 - **Resume files**: moved to `data/candidate/resumes/ml_genai.{tex,pdf}` (the `.tex` had a hidden
   `.txt`). `data/Resumes/` is now empty and was left in place.
 
@@ -52,27 +59,43 @@ the parent's lines: each content line (compared after stripping LaTeX) must come
 structural lines may repeat, and only listed lines may be new. Moving a `\\` is markup and
 allowed; changing one word is new content and fails.
 
+**Caveat links.** A limitation is stored as its own confirmed claim, plus links to the results it
+qualifies, instead of a flag on the result. That keeps the limitation quotable and sourced like
+any fact, lets one caveat cover several results (30/40, 17/20, 13/20, 29-of-30), and lets a later
+check ask "does this email cite a result that has a caveat?" with one query. Links can't chain
+and the caveat must already be confirmed, so the graph stays one level deep and owner-approved.
+
 ## Acceptance checklist and evidence
 
 | # | Item | Result |
 |---|---|---|
-| 1 | Every bullet in every variant has ≥1 claim with a line reference | **Pending owner**: 0/28 until batches are processed and claims confirmed |
-| 2 | Debugger v1 metrics historical; in-progress worded as in progress | Done (tests + conflict entry) |
+| 1 | Every bullet in every variant has ≥1 claim with a line reference | Done: 28/28 OK in both variants |
+| 2 | Debugger v1 metrics historical; in-progress worded as in progress | Done, tightened: owner moved v1 metrics to **blocked** (tests + conflict entries) |
 | 3 | Conflicts listed, not auto-resolved | Done |
 | 4 | All variants compile; mismatches with the owner's PDF reported | Done |
-| 5 | `GET /profile/evidence?skill=transformers` → confirmed claims + sources only | Endpoint done and tested; real output pending confirmed claims |
+| 5 | `GET /profile/evidence?skill=transformers` → confirmed claims + sources only | Done: 2 confirmed claims with sources (real data) |
 | 6 | Projects add/list/sync; change/removal → STALE + flags | Done |
 | 7 | Repo fetch pinned to SHA, selective, cached | Done |
 | 8 | Status-based wording rules enforced | Done |
 | 9 | `backend_sde` reorder-only, 1 page | Done |
-| 10 | Claims reviewed and confirmed by the owner | **Pending owner** |
+| 10 | Claims reviewed and confirmed by the owner | Done: 58/58 CONFIRMED by owner (audit), caveat marked; 1 follow-up open |
 
-### 1. Coverage (current state)
+### 1. Coverage
 ```
-$ uv run ia profile coverage
-ml_genai: 0/28 lines OK, 28 unmapped, 0 with unbacked numbers
-backend_sde: 0/28 lines OK, 28 unmapped, 0 with unbacked numbers
+$ uv run ia profile coverage --variant ml_genai
+L94  subheading OK  C-PROFILE-001(C) C-PROFILE-002(C)
+L147 bullet     OK  C-AGENTIC-DEBUGGER-002(C) C-AGENTIC-DEBUGGER-003(C) C-AGENTIC-DEBUGGER-004(C) …
+L155 bullet     OK  C-AGENTIC-DEBUGGER-021(C) C-AGENTIC-DEBUGGER-022(C) C-AGENTIC-DEBUGGER-023(C) …
+L168 bullet     OK  C-FACT-VERIFICATION-004(C) C-FACT-VERIFICATION-005(C)
+L170 bullet     OK  C-FACT-VERIFICATION-005(C) C-FACT-VERIFICATION-007(C)
+…
+ml_genai: 28/28 lines OK, 0 unmapped, 0 with unbacked numbers
+$ uv run ia profile coverage --variant backend_sde
+backend_sde: 28/28 lines OK, 0 unmapped, 0 with unbacked numbers
 ```
+`(C)` = CONFIRMED. Every number on every line (30/40, 75, 85, 65, 128, 8k, 121, 1.5B, 485, 0.49,
+0.62, 0.23, ranks, percentages, years) sits in a confirmed claim backing that line.
+`backend_sde` is covered by the same claims via bullet text hashes (reorder-only).
 28 claim-bearing lines per variant: 4 subheadings, 2 project headings, 12 bullets, 4 achievement,
 4 skill and 2 extracurricular lines. The headline is a label and is not counted. A line is OK only
 with ≥1 CONFIRMED claim **and** every number on it inside a confirmed claim. The coverage logic is
@@ -86,14 +109,26 @@ $ uv run pytest -q tests/test_claim_validator.py
 ```
 Covered cases: a historical 88.89% claim without the qualifier is rejected (accepted only as
 `historical`), blocked 31/40 is rejected even as historical, and an in-progress claim needs
-qualifier `in_progress` and the words "in progress" ("Completed …" fails). `ia profile
-conflicts` lists `agentic-debugger:historical_metric:88.89%` (resolved: stays historical/blocked). No in-progress project
+qualifier `in_progress` and the words "in progress" ("Completed …" fails). No in-progress project
 exists yet; the inference platform will be added with `ia project add` (demo in item 6).
+
+Owner decision (2026-12-07): the v1 numbers are now **blocked**, not historical, so they are
+rejected everywhere, including as `historical`:
+```
+config/projects.yaml (agentic-debugger)
+  historical_metrics: []
+  blocked_metrics: ["31/40", "14/20", "88.89%", "0.04", "0.66"]
+```
+The debugger batch was re-queued with this list (B20261206-008 cancelled → B20261206-011, whose
+task carries the new list). None of the five numbers appears in any of the 58 claims or quotes.
+If 0.04 or 0.66 ever show up in a synced repo, the detector opens a conflict for manual resolution
+(owner chose no automatic resolution).
 
 ### 3. Conflicts
 ```
 $ uv run ia profile conflicts
-agentic-debugger:historical_metric:88.89%            resolved   historical_metric (owner: stays historical/blocked)
+agentic-debugger:blocked_metric:88.89%               resolved   blocked_metric   (owner: "Present in repo as v1 historical result; blocked — never usable in claims, resume, or emails.")
+agentic-debugger:historical_metric:88.89%            resolved   historical_metric (owner: stays historical/blocked; superseded by the blocked entry)
 fact-verification:wording:structural-reranking       resolved   wording          (owner edited resume: "cross-encoder reranking")
 research-internship-ddpm:wording:conditional-neglect resolved   wording          (owner edited resume: "addressing conditional neglect")
 agentic-debugger:blocked_metric:14/20                resolved   blocked_metric   (owner note: exit-code-only column)
@@ -110,13 +145,13 @@ Resolution notes are your words from chat, recorded as owner actions. They are s
 ```
 $ uv run ia resume compile
 ml_genai: compile OK, pages 1, pdf ...\data\candidate\compiled\ml_genai\ml_genai.pdf
-  owner PDF pages 1, word similarity 0.9889 (496 vs 497 words)
+  owner PDF pages 1, word similarity 1.0 (496 vs 496 words)
 backend_sde: compile OK, pages 1, pdf ...\data\candidate\compiled\backend_sde\backend_sde.pdf
 ```
-The text differences from your PDF are the two owner-approved edits below (your PDF predates
-them: `addressing`/`cross-encoder` vs `mitigating`/`structural`) and the icon glyphs
-(`a` vs `linkedin`/`github`), because XeTeX gives the FontAwesome icons no copy-paste text.
-Before the edits, similarity was 0.993 with only the icon differences. Remaining log warnings: two 0.56 pt overfull boxes
+The reference PDF is now the post-edit compile (owner decision; the original is kept as
+`data/candidate/resumes/ml_genai.pre-edit.pdf`). Against the original, similarity was 0.993
+before the wording edits (icon glyphs only: XeTeX gives the FontAwesome icons no copy-paste text)
+and 0.9889 after them. Remaining log warnings: two 0.56 pt overfull boxes
 (same as before) and the missing FontAwesome ToUnicode maps. The compile-only fix to
 `ml_genai.tex` (CRLF kept, no content change):
 ```diff
@@ -139,12 +174,16 @@ Owner-approved wording edits (2026-12-07; CRLF kept; `backend_sde` inherits both
 ```
 
 ### 5. Evidence endpoint
+Real data, API restarted on the new code (`/health`: db_revision 0003 = head):
 ```
-$ curl "http://127.0.0.1:8000/profile/evidence?skill=transformers"
-[]
-$ curl -X POST -d note=x http://127.0.0.1:8000/profile/claims/X/confirm   -> 415
+$ curl "http://127.0.0.1:8000/profile/evidence?skill=transformers"     (fields abridged)
+C-PROFILE-011                  skill       is_caveat=False caveats=[]  resume:ml_genai.tex@be08c1718788:L197
+C-RESEARCH-INTERNSHIP-DDPM-006 experience  is_caveat=False caveats=[]  resume:ml_genai.tex@be08c1718788:L131
+$ curl "http://127.0.0.1:8000/profile/evidence?skill=c%2B%2B"
+6 items, including C-AGENTIC-DEBUGGER-006 metric caveats=['C-AGENTIC-DEBUGGER-010']
 ```
-`[]` is correct for now, since nothing is confirmed yet. Test
+Every item is CONFIRMED and carries `source_ref` + `source_quote`. The DDPM claim is there
+because of the "transformer" alias + retag. Before review the same call returned `[]`. Test
 `test_api_evidence_returns_confirmed_only_and_guards_owner_actions`: PROPOSED → `[]`; after
 confirm → only that claim, with `source_ref …:L24` and its quote; form POST → 415; foreign Origin
 → 403.
@@ -204,7 +243,7 @@ GITHUB_TOKEN, `GH_TOKEN` ignored with no subprocess, and the parametrize counter
 ### 9. `backend_sde`
 ```
 $ uv run ia resume check
-ml_genai: pages 1, owner PDF pages 1, text similarity to owner PDF 0.9889
+ml_genai: pages 1, owner PDF pages 1, text similarity to owner PDF 1.0
 backend_sde: pages 1
   reorder-only vs ml_genai: PASS
     allowed new line L80: \small \textbf{Software Engineering | Backend Systems | Machine Learning} \\ \vspace{1pt}
@@ -219,31 +258,67 @@ Achievements → Technical Skills (Languages, Backend & Systems, Machine Learnin
 wording edits are inherited (checked in the compiled PDF text).
 
 ### 10. Owner review
-Pending. Batches queued (one task each) against the edited resume (`ml_genai.tex@be08c1718788`):
+Batches processed in Claude Code against the edited resume (`ml_genai.tex@be08c1718788`); each
+validated with 0 errors before writing and imported VALID (`uv run ia batch import <id>`):
 
-| Batch | Scope | Sources | Resume lines |
-|---|---|---|---|
-| B20261206-007 | profile (education, achievements, skills, extracurriculars) | resume | 13 |
-| B20261206-008 | agentic-debugger | resume + 7 repo files (README, configs, computed test count) | 6 |
-| B20261206-009 | fact-verification | resume + 7 repo files (Readme, results digests, configs) | 5 |
-| B20261206-010 | research-internship-ddpm | resume only (self-attested, no results) | 4 |
+| Batch | Scope | Sources | Lines | Claims |
+|---|---|---|---|---|
+| B20261206-007 | profile (education, achievements, skills, extracurriculars) | resume | 13 | 15 |
+| B20261206-009 | fact-verification | resume + 7 repo files (Readme, results digests, configs) | 5 | 10 |
+| B20261206-010 | research-internship-ddpm | resume only (self-attested, no results) | 4 | 8 |
+| B20261206-011 | agentic-debugger | resume + 7 repo files (README, configs, computed test count) | 6 | 25 |
 
-B20261206-003 to -006 were queued first, then cancelled (files and rows kept), because they embed
-the resume from before the wording edits. Re-queuing an identical task is refused ("identical task
-already in batch …").
+Cancelled (files and rows kept): -003 to -006 (embedded the pre-edit resume) and -008 (embedded
+the old historical-metrics list). Re-queuing an identical task is refused.
+
+Review and audit trail (`data/ia.db`, `audit_log`):
+```
+claude_batch  claim_propose        58
+system        claim_retag           4   (transformer/diffusion aliases; quote AND text rule)
+owner         transition → CONFIRMED 58   (19:49–20:04 UTC; one per claim, incl. a group confirm)
+owner         claim_confirm_group   1
+owner         claim_caveat_add      1   C-AGENTIC-DEBUGGER-010 → -004, -005, -006, -009
+non-owner transitions to CONFIRMED: 0
+$ GET /profile/claims  → Counter({'CONFIRMED': 58})
+```
+Caveat (owner decision): C-AGENTIC-DEBUGGER-010 ("results are not comparable with published
+HumanEvalFix scores…") is a caveat on the 30/40 (-004), Python 17/20 (-005), C++ 13/20 (-006) and
+"29 of 30 from the first patch" (-009) claims. Rules for Phase 3 are in SPEC §4.1/§4.3: never cited
+alone; an email citing these results must not compare them to published scores or other models.
+
+**Open owner follow-up:** you asked to mark the memory limitation (CLI/API read but never write
+memory) as a caveat on "only verified fixes are stored". Both halves are one claim,
+C-AGENTIC-DEBUGGER-017, and a claim can't be a caveat on itself. Splitting it needs your edit of
+-017 (which sends it back to PROPOSED) plus a new claim for the limitation (claims are only
+created by a batch). Not done.
+
+Screenshots (gitignored, they show personal claims): `data/phase1_evidence/profile_caveat_badge.jpg`
+(the amber "caveat for …" badge on -010) and `data/phase1_evidence/profile_results_with_caveats.jpg`
+(-004/-005/-006 showing "caveats: C-AGENTIC-DEBUGGER-010").
 
 ### Tests overall
 ```
 $ uv run pytest -q
-87 passed, 1 deselected
+91 passed, 1 deselected
+$ uv run ruff check . ; uv run ruff format --check .
+All checks passed! / 53 files already formatted
+$ npx tsc --noEmit ; npm run lint            (frontend, after npm run gen:api)
+no errors
 ```
-Phase 0 had 45; Phase 1 adds 42.
+Phase 0 had 45; Phase 1 adds 46 (incl. retag ×2 and caveats ×2; the health test now expects head 0003).
 
 ## Limitations
 
-- **Coverage and evidence need your review first.** Nothing is CONFIRMED until you act.
-- **Your own `ml_genai.pdf` predates the wording edits**, so the text comparison shows those two
-  differences until you replace it with a fresh compile.
+- **Caveat rules are stored, not enforced yet.** Nothing sends email in Phase 1; the checks that
+  use the links (never cite a caveat alone, no comparison language) are Phase 3 (SPEC §4.3). The
+  comparison check will be a phrase/model-name list, so it is lexical, not semantic.
+- **Caveat links are not re-checked on later changes.** If a linked claim is edited (back to
+  PROPOSED), goes STALE or is rejected, the link stays; Phase 3 should ignore links to claims that
+  aren't CONFIRMED.
+- **Marking caveats is CLI/API only.** The Profile page shows them but has no control to add one.
+- **No command removes a single skill tag.** Retag only adds; a wrong tag is fixed by rejecting
+  the claim. The weakest tag today is python/c++ on the benchmark-composition claim
+  (C-AGENTIC-DEBUGGER-008).
 - **The test count is static, not a pytest run.** Fixture-driven params are only sized when
   supplied.
 - **Number matching is token-based.** "8k" counts as 8, and model names like "Qwen2.5" are
@@ -262,7 +337,8 @@ Phase 0 had 45; Phase 1 adds 42.
 - `docs/decisions/005-github-pinning-and-cache.md`: REST + raw pinned to the SHA, ETags,
   selection rule, digests, `fetch-file`, no `gh`.
 - `docs/decisions/006-claim-validator-and-wording.md`: validator rules, coverage definition,
-  conflicts with `withdrawn`, the owner-action API guard.
+  conflicts with `withdrawn`, the owner-action API guard, retagging.
+- `docs/decisions/007-caveat-claims.md`: caveats as links between claims (not a qualifier).
 - Smaller choices:
   - `GITHUB_TOKEN` was added to `.env.example` as an empty optional placeholder.
   - `data/Resumes/` (now empty) was left in place.
