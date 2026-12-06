@@ -1,0 +1,64 @@
+"""Test fixtures: every test gets its own temp data dir + migrated SQLite DB and no API keys.
+
+Strings in these tests labelled SYNTHETIC are minimal unit-test inputs, not fixtures of
+real job descriptions (real, owner-approved JDs live in tests/fixtures/).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from sqlalchemy.orm import Session
+
+from ia.core.config import Config, ProviderConfig, load_config
+from ia.core.db import session_scope, upgrade_to_head
+
+KEY_VARS = ("GROQ_API_KEY", "GEMINI_API_KEY", "IA_OWNER_ADDRESS", "IA_TEST_SENDER")
+
+
+@pytest.fixture
+def cfg(tmp_path, monkeypatch) -> Config:
+    for var in KEY_VARS:
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("IA_DATA_DIR", str(tmp_path / "data dir with space"))
+    monkeypatch.setenv("IA_ENV_FILE", str(tmp_path / "no.env"))
+    c = load_config()
+    # Fixed test providers so tests don't depend on the owner's settings.toml.
+    c.free_api.providers = [
+        ProviderConfig(
+            name="groq",
+            base_url="https://groq.test/v1",
+            key_env="GROQ_API_KEY",
+            model="g-model",
+            requests_per_minute=6000,
+        ),
+        ProviderConfig(
+            name="gemini",
+            base_url="https://gemini.test/v1",
+            key_env="GEMINI_API_KEY",
+            model="m-model",
+            requests_per_minute=6000,
+        ),
+    ]
+    upgrade_to_head(c)
+    return c
+
+
+@pytest.fixture
+def session(cfg) -> Iterator[Session]:
+    with session_scope(cfg) as s:
+        yield s
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def load_fixture(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+# Real, owner-approved public JDs (see tests/fixtures/README.md).
+JD_001 = load_fixture("jd_public_001.txt")  # MongoDB SWE Intern 2027, US
+JD_002 = load_fixture("jd_public_002.txt")  # Cloudflare SWE Intern 2027, Lisbon

@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Light theme only for now; colors are set with Tailwind classes in layout.tsx. */
+body {
+  font-family: system-ui, "Segoe UI", Arial, sans-serif;
+}

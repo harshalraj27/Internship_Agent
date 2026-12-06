@@ -1,0 +1,50 @@
+# Copy to config/settings.toml (gitignored) to override. If settings.toml is missing,
+# these defaults are used. Nothing personal belongs here; personal values go in .env.
+
+[paths]
+data_dir = "data"            # relative to repo root
+
+[api]
+host = "127.0.0.1"
+port = 8000
+allowed_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+[batch]
+size = 10
+
+# Free API providers, tried in this order; if all fail, the rules backend is used.
+# `name` must be unique (it keys the rate limiter and the ai_calls log).
+#
+# MODEL NAMES GO STALE. A model can stay listed by /models and still 404 when called
+# (seen 2026-12-06: gemini-2.5-flash, groq llama-3.3-70b-versatile). When `ia doctor`
+# reports "listed but a call returned HTTP 404" or "not offered":
+#   1. pick a replacement from the provider's /models list,
+#   2. put it in config/settings.toml (or here for a new default),
+#   3. rerun `uv run ia doctor` -- it re-probes every model with a tiny fixed request.
+# Never hard-code model names in code.
+#
+# Probed OK on 2026-12-06 with a free key: all three models below.
+
+[[free_api.providers]]
+name = "gemini"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+key_env = "GEMINI_API_KEY"
+model = "gemini-3.5-flash"
+requests_per_minute = 8
+timeout_s = 90
+
+[[free_api.providers]]
+name = "gemini-lite"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+key_env = "GEMINI_API_KEY"
+model = "gemini-3.5-flash-lite"
+requests_per_minute = 10
+timeout_s = 90
+
+[[free_api.providers]]
+name = "groq"
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+model = "openai/gpt-oss-120b"
+requests_per_minute = 20
+timeout_s = 60

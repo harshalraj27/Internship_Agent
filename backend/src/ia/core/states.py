@@ -1,0 +1,66 @@
+"""State machines: one allowed-transition table per entity, one function to move between states.
+
+Nothing else in the code assigns `.status` directly; it calls `transition()`, which
+checks the table and writes the audit log. Later phases add their tables here
+(opportunity, outreach, approval...).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+from sqlalchemy.orm import Session
+
+from ia.core import audit
+
+# state -> set of states it may move to
+BATCH: dict[str, set[str]] = {
+    "EXPORTED": {"IMPORTED", "PARTIAL", "CANCELLED"},
+    "PARTIAL": {"IMPORTED", "PARTIAL", "CANCELLED"},  # re-import after fixing rows
+    "IMPORTED": set(),
+    "CANCELLED": set(),
+}
+
+BATCH_ITEM: dict[str, set[str]] = {
+    "PENDING": {"VALID", "INVALID"},
+    "INVALID": {"VALID", "NEEDS_HUMAN_EDIT"},  # one retry, then a human
+    "VALID": set(),
+    "NEEDS_HUMAN_EDIT": set(),
+}
+
+MACHINES: dict[str, dict[str, set[str]]] = {"batch": BATCH, "batch_item": BATCH_ITEM}
+
+
+class HasStatus(Protocol):
+    status: str
+
+
+class InvalidTransition(Exception):
+    pass
+
+
+def transition(
+    session: Session,
+    entity_type: str,
+    obj: HasStatus,
+    entity_id: str,
+    new_status: str,
+    *,
+    actor: str,
+    details: dict[str, Any] | None = None,
+) -> None:
+    table = MACHINES[entity_type]
+    old = obj.status
+    if new_status not in table.get(old, set()):
+        raise InvalidTransition(f"{entity_type} {entity_id}: {old} -> {new_status} not allowed")
+    obj.status = new_status
+    audit.record(
+        session,
+        actor=actor,
+        action="transition",
+        entity_type=entity_type,
+        entity_id=entity_id,
+        before=old,
+        after=new_status,
+        details=details,
+    )

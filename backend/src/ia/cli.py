@@ -1,0 +1,198 @@
+"""`ia` command line. Thin wrappers over the same functions the API uses."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+from sqlalchemy import func, select
+
+from ia.core import doctor as doctor_mod
+from ia.core.ai import claude_batch
+from ia.core.ai.base import Backend
+from ia.core.ai.router import run_task
+from ia.core.config import get_config
+from ia.core.db import session_scope
+from ia.core.models import AiCall, Batch, BatchItem
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Internship Agent CLI")
+jd_app = typer.Typer(no_args_is_help=True, help="Job-description tools")
+batch_app = typer.Typer(no_args_is_help=True, help="Claude Code batches")
+app.add_typer(jd_app, name="jd")
+app.add_typer(batch_app, name="batch")
+console = Console()
+
+STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}
+
+
+@app.command()
+def doctor(offline: Annotated[bool, typer.Option(help="Skip network checks")] = False) -> None:
+    """Check the local environment. Exit code 1 if anything FAILs."""
+    checks = doctor_mod.run_all(get_config(), online=not offline)
+    table = Table(show_lines=False)
+    for col in ("Check", "Status", "Detail", "Fix"):
+        table.add_column(col, overflow="fold")
+    for c in checks:
+        table.add_row(c.name, f"[{STYLE[c.status]}]{c.status}[/]", c.detail, c.fix or "")
+    console.print(table)
+    if any(c.status == "FAIL" for c in checks):
+        raise typer.Exit(1)
+
+
+@app.command()
+def serve(reload: bool = False) -> None:
+    """Run the API on 127.0.0.1:8000 (from config)."""
+    import uvicorn
+
+    cfg = get_config()
+    uvicorn.run(
+        "ia.api.app:create_app", factory=True, host=cfg.api.host, port=cfg.api.port, reload=reload
+    )
+
+
+@app.command()
+def openapi(out: Annotated[Path, typer.Option(help="Where to write openapi.json")]) -> None:
+    """Write the API's OpenAPI schema (the frontend generates its TS types from it)."""
+    from ia.api.app import create_app
+
+    schema = create_app(get_config()).openapi()
+    out.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8", newline="\n")
+    console.print(f"wrote {out}")
+
+
+def _read_jd(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+@jd_app.command("extract")
+def jd_extract(
+    file: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="Plain-text JD")],
+    title: str | None = None,
+    company: str | None = None,
+    rules_only: Annotated[bool, typer.Option(help="Use the rules backend only")] = False,
+) -> None:
+    """Extract requirements from a saved public JD (free API -> rules fallback, cached)."""
+    cfg = get_config()
+    backends = (Backend.RULES,) if rules_only else None
+    with session_scope(cfg) as s:
+        res = run_task(
+            s,
+            cfg,
+            "jd_extract",
+            {"jd_text": _read_jd(file), "title": title, "company": company},
+            backends=backends,
+        )
+    console.print(
+        f"status={res.status} backend={res.backend} provider={res.provider} "
+        f"model={res.model} cache_hit={res.cache_hit}"
+    )
+    if res.output is not None:
+        console.print_json(res.output.model_dump_json())
+
+
+@batch_app.command("export")
+def batch_export(
+    files: Annotated[list[Path], typer.Argument(exists=True, dir_okay=False)],
+    task: str = "jd_extract",
+) -> None:
+    """Export a batch. Phase 0 supports jd_extract over plain-text JD files."""
+    if task != "jd_extract":
+        raise typer.BadParameter("Phase 0 can only export jd_extract batches")
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        batch = claude_batch.export_batch(s, cfg, task, [{"jd_text": _read_jd(f)} for f in files])
+    console.print(f"Exported batch [bold]{batch.id}[/] ({batch.item_count} tasks) -> {batch.dir}")
+    console.print(f"Tell Claude Code:  [bold]process batch {batch.id}[/]")
+
+
+@batch_app.command("import")
+def batch_import(batch_id: str) -> None:
+    """Validate outputs.jsonl for a batch and store valid rows."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        report = claude_batch.import_batch(s, cfg, batch_id)
+    table = Table(title=f"Import {batch_id}")
+    for col in ("line", "task", "result", "item status", "errors"):
+        table.add_column(col, overflow="fold")
+    for r in report.rows:
+        table.add_row(
+            str(r.line),
+            r.task_id or "-",
+            "[green]PASS[/]" if r.ok else "[red]FAIL[/]",
+            r.status or "-",
+            "; ".join(r.errors),
+        )
+    console.print(table)
+    console.print(
+        f"valid={report.valid} invalid={report.invalid} missing={report.missing} "
+        f"batch={report.batch_status}"
+    )
+    if report.invalid:
+        raise typer.Exit(1)
+
+
+@batch_app.command("cancel")
+def batch_cancel(
+    batch_id: str,
+    reason: Annotated[
+        str, typer.Option(help="Why; stored in the audit log")
+    ] = "cancelled by owner",
+) -> None:
+    """Cancel an EXPORTED or PARTIAL batch. Files and rows are kept; it stops being pending."""
+    from ia.core.states import InvalidTransition
+
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            claude_batch.cancel_batch(s, batch_id, reason=reason)
+    except (ValueError, InvalidTransition) as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from None
+    console.print(f"Cancelled batch {batch_id}")
+
+
+@batch_app.command("list")
+def batch_list() -> None:
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        table = Table()
+        for col in ("batch", "task", "status", "items", "valid"):
+            table.add_column(col)
+        for b in s.scalars(select(Batch).order_by(Batch.created_at)):
+            valid = s.scalar(
+                select(func.count()).where(BatchItem.batch_id == b.id, BatchItem.status == "VALID")
+            )
+            table.add_row(b.id, b.task_type, b.status, str(b.item_count), str(valid))
+    console.print(table)
+
+
+@app.command()
+def usage() -> None:
+    """AI usage: calls per backend/status, cache hits, 429s, pending batches."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        rows = s.execute(
+            select(AiCall.backend, AiCall.provider, AiCall.status, func.count()).group_by(
+                AiCall.backend, AiCall.provider, AiCall.status
+            )
+        ).all()
+        pending = s.scalar(select(func.count()).where(Batch.status.in_(["EXPORTED", "PARTIAL"])))
+    table = Table(title="AI usage")
+    for col in ("backend", "provider", "status", "count"):
+        table.add_column(col)
+    for backend, provider, status, n in rows:
+        table.add_row(backend, provider or "-", status, str(n))
+    console.print(table)
+    hits = sum(n for _, _, st, n in rows if st == "cache_hit")
+    r429 = sum(n for _, _, st, n in rows if st == "rate_limited")
+    console.print(
+        json.dumps({"cache_hits": hits, "rate_limited_429": r429, "pending_batches": pending})
+    )
+
+
+if __name__ == "__main__":
+    app()
