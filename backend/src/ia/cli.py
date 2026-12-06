@@ -54,6 +54,16 @@ def serve(reload: bool = False) -> None:
     )
 
 
+@app.command()
+def openapi(out: Annotated[Path, typer.Option(help="Where to write openapi.json")]) -> None:
+    """Write the API's OpenAPI schema (the frontend generates its TS types from it)."""
+    from ia.api.app import create_app
+
+    schema = create_app(get_config()).openapi()
+    out.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8", newline="\n")
+    console.print(f"wrote {out}")
+
+
 def _read_jd(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
