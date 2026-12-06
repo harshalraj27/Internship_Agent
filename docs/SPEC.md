@@ -183,6 +183,7 @@ Deterministic validator (must pass before a Gmail draft exists):
 - caveat claims are never cited on their own: a sentence citing one must also cite a non-caveat claim;
 - an email that cites a result claim with an attached caveat (e.g. the HumanEvalFix 30/40) must not compare it to published scores, benchmarks, leaderboards or other models (deterministic phrase/model-name list in config; lexical, so the owner still reads every draft);
 - `opportunity_fact` carries a `jd_quote` that is an exact substring of the stored JD; every number and skill term in the sentence appears in that quote; no first-person accomplishment verbs;
+- `company_fact` (speculative emails, no JD) carries a `page_quote` that is an exact substring of a stored `company_pages` text, plus that page's id; same number/skill/verb rules as `opportunity_fact`;
 - `connective` sentences contain no numbers, no skill-taxonomy terms, no first-person accomplishment verbs (built, led, improved, achieved, developed…);
 - every number in the email appears in a cited claim or JD quote;
 - company, role, and recipient name match the records; in-progress work is described as in progress;
@@ -253,6 +254,17 @@ Sources:
 - **Manual (first-class):** dashboard "Add job" (URL or pasted JD) and `ia add`. Fetch public pages; otherwise accept pasted text. Most real leads (LinkedIn, Unstop, Internshala, friends, campus groups) come in this way; the tool never logs into those sites.
 - **Boards:** Greenhouse `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true`, Lever `api.lever.co/v0/postings/{company}?mode=json`, Ashby `api.ashbyhq.com/posting-api/job-board/{name}` for companies in `config/companies.yaml`. Claude Code proposes an initial list (India offices or roles open to Indian students in the target role families), verifies each token returns data, and the owner edits it.
 
+**`config/companies.yaml`** (gitignored; example committed; mirrored into `companies` with an entry hash, like `projects.yaml`). Every company is tracked, with or without a current intern posting. Entry: `id`, `name`, optional `ats: {kind: greenhouse|lever|ashby, token}`, optional `careers_url` (checked to load before it is added), optional `size`/`stage` (owner), `public_pages` (URLs proposed by Claude Code after fetching each one, approved by the owner), `notes`, `mode: auto | speculative_only | ignore`. **"Posting open" vs "speculative" is computed on every scout run** (a company is "posting open" when it has ≥1 relevant intern opportunity that is not INELIGIBLE) and is never written back to the YAML; `mode` is the owner's override (`speculative_only` = never fetch a board, rank only as a speculative target; `ignore` = skip).
+
+**Speculative targets (owner decision, 2026-12-07).** A `company_target` is a company with no open relevant intern posting (or `mode: speculative_only`). It has no JD; eligibility is UNCERTAIN by default ("no posting"). Phase 2 covers discovery, signals and ranking only (no email). Hiring-signal score from free data, deterministic, weights in `config/scoring.yaml` (`speculative:`), shown as a breakdown:
+- open relevant **full-time** roles in India on the company's board (role-family title classifier with exclusions: sales, account, customer success, solutions, customer-facing architects, recruiting, HR, marketing — tested on real titles);
+- India presence (board locations);
+- past intern postings seen in our own board snapshots (empty until history accumulates);
+- company size/stage, only if the owner adds it;
+- overlap between taxonomy skills found (rules, no AI) in the company's relevant FT JDs and approved `public_pages`, and the skills of the owner's confirmed claims.
+
+`company_pages` stores each fetched public page (URL, fetched_at, content hash, text) so Phase 3 can quote it exactly.
+
 **First item of Phase 2 (carried from Phase 0, 2026-12-06):** fix the `jd_extract` schema gaps found on real JDs, then bump `prompt_version`:
 - "any one of these" skill lists (e.g. MongoDB 8209134: "Fluent in any one of …") — today all alternatives land in `skills_required`;
 - technologies mentioned but not required (e.g. Cloudflare 8245197: "Technologies include: …") — today there is no field for them.
@@ -268,8 +280,12 @@ Eligibility (deterministic): ELIGIBLE / INELIGIBLE / UNCERTAIN with per-rule rea
 
 Scoring (deterministic, weights in `config/scoring.yaml`, default 30/25/20/15/10): skill overlap (JD skills vs confirmed-claim skills via taxonomy), project relevance (skill overlap per project's claims), role alignment (title → role family), experience alignment (required years/level vs internship), preference fit (location, remote). Output: score, matched skills, missing skills, top claims per project, and the **recommended variant** (variant whose role tags and bullet skills best overlap the JD). Explanations are generated from this data with templates, not AI.
 
-Dashboard: **Opportunities** (all, filters, source, status), **Shortlist** (ranked, reasons, eligibility flags, variant, "shortlist/skip" actions), **Job detail** (JD, extracted requirements, provenance).
+Dashboard: **Opportunities** (all, filters, source, status), **Shortlist** with two tabs — **Open roles** (ranked, reasons, eligibility flags, variant, "shortlist/skip" actions) and **Speculative targets** (ranked by hiring signal, with the breakdown) — **Job detail** (JD, extracted requirements, provenance), **Company detail** (signals, stored pages, board history).
 - [ ] Same job via two sources → one opportunity, two source rows; re-running `ia scout` creates no duplicates and makes no new AI calls for seen JDs
+- [ ] `jd_extract` v2 on the MongoDB and Cloudflare fixtures: "any one of" skills in a group, "technologies include" in `skills_mentioned`, the export clause in `export_control` → UNCERTAIN with the quote
+- [ ] Every company in `companies.yaml` is listed after a scout with its computed flag (posting open / speculative); `mode` overrides it; `careers_url`/`public_pages` were fetched and checked before being added
+- [ ] Role-family classifier tested on real titles from the board probe (customer-facing roles excluded)
+- [ ] Speculative targets ranked with a per-signal breakdown; no email is drafted in Phase 2
 - [ ] Branch-restriction and work-authorization cases covered by tests using real saved JDs
 - [ ] Owner labels 30 real JDs in `eval/labeled_jds.jsonl`; report eligibility accuracy and precision@10 (noted as a small-sample sanity check)
 
@@ -277,13 +293,13 @@ Dashboard: **Opportunities** (all, filters, source, status), **Shortlist** (rank
 Contacts: added by the owner (dashboard form or CSV import) with required `source` ("LinkedIn profile viewed 2026-12-10", "IITR alumni sheet", "email in JD"). The tool never guesses or permutes email addresses and never scrapes LinkedIn.
 
 Flow:
-1. On a shortlisted job, the owner picks a contact and kind (cold / referral / application) → `outreach` row in `AWAITING_AI`.
+1. On a shortlisted job, the owner picks a contact and kind (cold / referral / application) → `outreach` row in `AWAITING_AI`. On a speculative target (Phase 2), the kind is **`speculative`** (no JD): company facts must be `company_fact` sentences quoting a stored `company_pages` text exactly (§4.3); everything else in the validator is the same.
 2. Queued items are grouped into a batch; the owner runs it in Claude Code; import validates (§4.3).
 3. Valid drafts become Gmail drafts (recommended variant attached) and appear in the **Approval queue**: recipient, company/role, subject, full body, attachment preview, the claims cited by each sentence (hover), validator status, and "what happens when you approve: this exact email is sent from <your address> to <recipient>".
 4. The owner can edit in the dashboard (updates the Gmail draft, re-validates) or in Gmail.
 5. **Approve & send:** the backend re-fetches the draft from Gmail, normalizes it (plain text + headers + attachment SHA-256s), compares with the hash shown to the owner, persists `SENDING`, calls `drafts.send`, stores message/thread IDs → `SENT`.
 6. Timeout/unknown error: **never resend**. Reconcile: draft gone + sent message to that recipient with that subject after the attempt time → `SENT`; otherwise `NEEDS_MANUAL_CHECK`.
-7. Daily cap 5 (configurable); no second email to the same contact within 7 days without explicit override; `UNIQUE(opportunity, contact, kind)`.
+7. Daily cap 5 (configurable), shared by all kinds including `speculative`; no second email to the same contact within 7 days without explicit override; `UNIQUE(opportunity, contact, kind)` (for speculative: `UNIQUE(company_target, contact, kind)`).
 
 Dashboard: **Contacts**, **Approval queue**, **Sent** (history with role, variant, message ID, status), **Batches** (pending, with the paste-ready command).
 - [ ] Integration test with a test Gmail account sending only to the owner's own address
@@ -308,7 +324,7 @@ Playwright, **headed**, for Greenhouse/Lever/Ashby: open the verified URL, fill 
 
 Phase 0: `ai_calls`, `ai_cache`, `batches`, `batch_items`, `audit_log`.
 Phase 1: `claims`, `claim_skills`, `resume_variants`, `resume_versions`, `variant_bullets` (bullet text → claim IDs), `evidence_sources`.
-Phase 2: `companies`, `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id).
+Phase 2: `companies` (mirror of `companies.yaml`, entry hash), `board_fetches` (company, ATS, fetched_at, status, job count, snapshot path), `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id), `company_targets` (signals, score, weights version, computed_at), `company_pages` (url, fetched_at, content_hash, text; quotable in Phase 3).
 Phase 3: `contacts` (name, email, role, company_id, source, source_note), `opportunity_contacts`, `outreach` (UNIQUE opportunity/contact/kind), `email_drafts` (versions, validator report, gmail_draft_id), `approvals` (content_hash, approved_at, consumed_at), `email_events`.
 Phase 4: `follow_ups`, `calendar_events`. Phase 5: `applications`, `application_fields`.
 
