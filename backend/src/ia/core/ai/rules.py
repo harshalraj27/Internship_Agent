@@ -52,12 +52,37 @@ _DEGREE = re.compile(
     r"major in|majoring|branch|b\.?tech|bachelor'?s|master'?s|ph\.?d)\b",
     re.I,
 )
+# Bare "citizenship" / "sponsorship" are left out on purpose: real JDs use them in EEO
+# boilerplate and export-licence text (seen in tests/fixtures/jd_public_002.txt).
 _AUTH = re.compile(
-    r"\b(work authori[sz]ation|authori[sz]ed to work|visa|sponsorship|citizen)", re.I
+    r"\b(work authori[sz]ation|authori[sz]ed to work|visas?|immigration|"
+    r"(require|need|offer|provide)s?\s+(visa\s+)?sponsorship|"
+    r"sponsorship\s+(for|of)\s+(an?\s+)?(work\s+|employment\s+)?visa)\b",
+    re.I,
 )
 _DURATION = re.compile(r"\b\d{1,2}\s*(?:-|–|to)?\s*\d{0,2}\s*(?:weeks?|months?)\b", re.I)
-_GRAD = re.compile(r"\b(graduat\w*|class of|batch|expected)\b[^.\n]{0,60}?\b(20[2-3]\d)\b", re.I)
+_GRAD_SENTENCE = re.compile(r"\b(graduat\w*|class of|batch of)\b", re.I)
+_YEAR = re.compile(r"\b(20[2-3]\d)\b")
+_REMOTE_NEGATED = re.compile(r"\b(not|no)\b[^.\n]{0,40}\bremote\b", re.I)
+# "remote" only counts in a work-arrangement phrase; jd_public_002 says "remote teams"
+# about customers, which says nothing about the role.
+_REMOTE_POSITIVE = re.compile(
+    r"\b(fully remote|remote[- ](first|friendly|role|position|internship|work|option|"
+    r"opportunit\w*|eligible)|work(ing)? remotely|(is|be|are) remote)\b|\(remote\)|:\s*remote\b",
+    re.I,
+)
 _PREFERRED = re.compile(r"\b(preferred|nice to have|bonus|plus)\b", re.I)
+
+
+def _work_mode(low: str) -> str:
+    """hybrid > remote (unless only mentioned negatively) > onsite > unknown."""
+    if "hybrid" in low:
+        return "hybrid"
+    if _REMOTE_POSITIVE.search(_REMOTE_NEGATED.sub(" ", low)):
+        return "remote"
+    if _REMOTE_NEGATED.search(low) or re.search(r"\b(on-?site|in office|in-office)\b", low):
+        return "onsite"
+    return "unknown"
 
 
 def jd_extract(inp: JdExtractInput, skills_path: Path) -> JdExtractOutput:
@@ -69,13 +94,8 @@ def jd_extract(inp: JdExtractInput, skills_path: Path) -> JdExtractOutput:
     preferred_text = " ".join(s for s in sentences if _PREFERRED.search(s))
     required_text = " ".join(s for s in sentences if not _PREFERRED.search(s))
 
-    mode = "unknown"
-    if "hybrid" in low:
-        mode = "hybrid"
-    elif re.search(r"\bremote\b", low):
-        mode = "remote"
-    elif re.search(r"\b(on-?site|in office|in-office)\b", low):
-        mode = "onsite"
+    mode = _work_mode(low)
+    grad_years = {int(y) for s in sentences if _GRAD_SENTENCE.search(s) for y in _YEAR.findall(s)}
 
     locations = []
     for line in text.split("\n"):
@@ -94,7 +114,7 @@ def jd_extract(inp: JdExtractInput, skills_path: Path) -> JdExtractOutput:
             for s in find_skills(preferred_text, skills)
             if s not in find_skills(required_text, skills)
         ],
-        graduation_years=sorted({int(m.group(2)) for m in _GRAD.finditer(text)}),
+        graduation_years=sorted(grad_years),
         degree_requirements=[s for s in sentences if _DEGREE.search(s)],
         work_authorization=[s for s in sentences if _AUTH.search(s)],
         locations=locations,

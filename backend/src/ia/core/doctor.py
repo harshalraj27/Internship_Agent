@@ -116,9 +116,9 @@ def check_providers(cfg: Config, online: bool, client: httpx.Client | None = Non
         if not online:
             checks.append(Check(name, OK, f"key present, model {p.model} (not checked offline)"))
             continue
+        c = client or httpx.Client()
         try:
-            with client or httpx.Client() as c:
-                status, models = free_api.list_models(c, p, key)
+            checks.append(_check_provider_online(c, i, p, key, name))
         except httpx.HTTPError as e:
             checks.append(
                 Check(
@@ -128,38 +128,51 @@ def check_providers(cfg: Config, online: bool, client: httpx.Client | None = Non
                     "Check your internet connection, then rerun `uv run ia doctor`",
                 )
             )
-            continue
-        if status in (401, 403):
-            checks.append(
-                Check(
-                    name,
-                    FAIL,
-                    f"key rejected (HTTP {status})",
-                    f"Create a new key and replace {p.key_env} in .env",
-                )
-            )
-        elif status >= 400:
-            checks.append(
-                Check(
-                    name,
-                    WARN,
-                    f"/models returned HTTP {status}",
-                    "Retry later; the provider may be rate limiting",
-                )
-            )
-        elif p.model not in models:
-            sample = ", ".join(sorted(models)[:6])
-            checks.append(
-                Check(
-                    name,
-                    FAIL,
-                    f"model {p.model!r} not offered (e.g. {sample})",
-                    f"Set free_api.providers[{i}].model in config/settings.toml",
-                )
-            )
-        else:
-            checks.append(Check(name, OK, f"key valid, model {p.model} available"))
+        finally:
+            if client is None:
+                c.close()
     return checks
+
+
+def _check_provider_online(c: httpx.Client, i: int, p, key: str, name: str) -> Check:
+    """Two steps: the model must be listed by /models AND answer a tiny probe request.
+
+    The probe matters: Gemini keeps retired models in /models but returns 404 when
+    called. The probe sends a fixed one-line prompt and nothing else.
+    """
+    fix_model = f"Set free_api.providers[{i}].model in config/settings.toml"
+    status, models = free_api.list_models(c, p, key)
+    if status in (401, 403):
+        return Check(
+            name,
+            FAIL,
+            f"key rejected (HTTP {status})",
+            f"Create a new key and replace {p.key_env} in .env",
+        )
+    if status >= 400:
+        return Check(
+            name,
+            WARN,
+            f"/models returned HTTP {status}",
+            "Retry later; the provider may be rate limiting",
+        )
+    if p.model not in models:
+        sample = ", ".join(sorted(models)[:6])
+        return Check(name, FAIL, f"model {p.model!r} not offered (e.g. {sample})", fix_model)
+
+    probe = free_api.probe_model(c, p, key)
+    if probe == 200:
+        return Check(name, OK, f"key valid, model {p.model} answered a probe request")
+    if probe in (429, 503):
+        return Check(
+            name,
+            WARN,
+            f"model {p.model} busy/rate limited (HTTP {probe})",
+            "Retry later; extraction falls back to the next provider meanwhile",
+        )
+    return Check(
+        name, FAIL, f"model {p.model} is listed but a call returned HTTP {probe}", fix_model
+    )
 
 
 def check_gmail(cfg: Config) -> Check:

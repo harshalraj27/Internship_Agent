@@ -26,6 +26,7 @@ timeout_s = 60
 name = "gemini"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 key_env = "GEMINI_API_KEY"
-model = "gemini-2.5-flash"
+# gemini-2.5-flash is still listed by /models but returns 404 for new free keys (2026-12-06).
+model = "gemini-3.5-flash"
 requests_per_minute = 8
 timeout_s = 90

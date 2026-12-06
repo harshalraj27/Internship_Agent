@@ -3,7 +3,7 @@ from ia.core.ai.base import get_spec
 from ia.core.ai.schemas import JdExtractInput, JdExtractOutput
 from ia.core.models import AiCache
 
-from .conftest import SYNTHETIC_JD
+from .conftest import JD_001
 
 SPEC = get_spec("jd_extract")
 
@@ -26,13 +26,13 @@ def _out(**kw) -> JdExtractOutput:
 
 
 def test_crlf_and_lf_inputs_share_a_key():
-    lf = JdExtractInput(jd_text=SYNTHETIC_JD)
-    crlf = JdExtractInput(jd_text=SYNTHETIC_JD.replace("\n", "\r\n"))
+    lf = JdExtractInput(jd_text=JD_001)
+    crlf = JdExtractInput(jd_text=JD_001.replace("\n", "\r\n"))
     assert cache.cache_key(SPEC, lf) == cache.cache_key(SPEC, crlf)
 
 
 def test_key_ignores_backend_and_model(session):
-    inp = JdExtractInput(jd_text=SYNTHETIC_JD)
+    inp = JdExtractInput(jd_text=JD_001)
     cache.put(session, SPEC, inp, _out(), backend="free_api", provider="gemini", model="m")
     hit = cache.get(session, SPEC, inp, allow_provisional=False)
     assert hit is not None and hit.provider == "gemini"
@@ -40,14 +40,14 @@ def test_key_ignores_backend_and_model(session):
 
 
 def test_provisional_hidden_unless_allowed(session):
-    inp = JdExtractInput(jd_text=SYNTHETIC_JD)
+    inp = JdExtractInput(jd_text=JD_001)
     cache.put(session, SPEC, inp, _out(), backend="rules", provisional=True)
     assert cache.get(session, SPEC, inp, allow_provisional=False) is None
     assert cache.get(session, SPEC, inp, allow_provisional=True).provisional
 
 
 def test_real_result_replaces_provisional_but_never_the_reverse(session):
-    inp = JdExtractInput(jd_text=SYNTHETIC_JD)
+    inp = JdExtractInput(jd_text=JD_001)
     cache.put(session, SPEC, inp, _out(), backend="rules", provisional=True)
     cache.put(session, SPEC, inp, _out(skills_required=["SQL"]), backend="free_api")
     cache.put(session, SPEC, inp, _out(skills_required=["Go"]), backend="rules", provisional=True)

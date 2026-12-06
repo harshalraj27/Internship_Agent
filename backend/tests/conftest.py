@@ -7,6 +7,7 @@ real job descriptions (real, owner-approved JDs live in tests/fixtures/).
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session
@@ -51,13 +52,13 @@ def session(cfg) -> Iterator[Session]:
         yield s
 
 
-# SYNTHETIC unit-test JD (not a real posting).
-SYNTHETIC_JD = """Software Engineering Intern - Summer 2027
-Location: Bengaluru, India
-This is a hybrid role. Duration: 10-12 weeks.
-Requirements:
-- Pursuing a degree in Computer Science or a related field, graduating in 2028.
-- Strong Python and SQL skills.
-- You must be authorized to work in India.
-Nice to have: experience with PyTorch.
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def load_fixture(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+# Real, owner-approved public JDs (see tests/fixtures/README.md).
+JD_001 = load_fixture("jd_public_001.txt")  # MongoDB SWE Intern 2027, US
+JD_002 = load_fixture("jd_public_002.txt")  # Cloudflare SWE Intern 2027, Lisbon

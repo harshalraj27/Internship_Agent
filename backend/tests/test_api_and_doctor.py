@@ -69,6 +69,23 @@ def test_doctor_provider_checks(cfg, monkeypatch):
     assert gemini.status == "FAIL" and "providers[1].model" in gemini.fix
 
 
+@respx.mock
+def test_doctor_listed_model_must_also_answer_probe(cfg, monkeypatch):
+    # Real case seen 2026-12-06: a retired Gemini model is still listed by /models but 404s.
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    monkeypatch.setenv("GEMINI_API_KEY", "mk")
+    for host, model in (("groq", "g-model"), ("gemini", "m-model")):
+        respx.get(f"https://{host}.test/v1/models").mock(
+            return_value=httpx.Response(200, json={"data": [{"id": f"models/{model}"}]})
+        )
+    respx.post("https://groq.test/v1/chat/completions").mock(return_value=httpx.Response(200))
+    respx.post("https://gemini.test/v1/chat/completions").mock(return_value=httpx.Response(404))
+    groq, gemini = doctor.check_providers(cfg, online=True)
+    assert groq.status == "OK"
+    assert gemini.status == "FAIL" and "listed but a call returned HTTP 404" in gemini.detail
+    assert "providers[1].model" in gemini.fix
+
+
 def test_doctor_provider_skip_without_key(cfg):
     assert [c.status for c in doctor.check_providers(cfg, online=True)] == ["SKIP", "SKIP"]
 

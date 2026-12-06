@@ -9,13 +9,13 @@ from ia.core.ai import claude_batch
 from ia.core.ai.router import run_task
 from ia.core.models import AuditLog, BatchItem
 
-from .conftest import SYNTHETIC_JD
+from .conftest import JD_001, JD_002
 from .test_free_api import GOOD
 
 
 def export(session, cfg, n=2):
     return claude_batch.export_batch(
-        session, cfg, "jd_extract", [{"jd_text": SYNTHETIC_JD + f"\nRef {i}"} for i in range(n)]
+        session, cfg, "jd_extract", [{"jd_text": jd} for jd in (JD_001, JD_002)[:n]]
     )
 
 
@@ -32,9 +32,12 @@ def test_export_writes_three_files_and_pending_items(session, cfg):
     b = export(session, cfg)
     files = sorted(p.name for p in Path(b.dir).iterdir())
     assert files == ["INSTRUCTIONS.md", "schema.json", "tasks.jsonl"]
-    tasks = [json.loads(line) for line in (Path(b.dir) / "tasks.jsonl").read_text().splitlines()]
+    tasks = [
+        json.loads(line)
+        for line in (Path(b.dir) / "tasks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert [t["task_id"] for t in tasks] == ["T001", "T002"]
-    assert "UNTRUSTED DATA" in (Path(b.dir) / "INSTRUCTIONS.md").read_text()
+    assert "UNTRUSTED DATA" in (Path(b.dir) / "INSTRUCTIONS.md").read_text(encoding="utf-8")
     assert {i.status for i in session.query(BatchItem)} == {"PENDING"}
     assert b.id.startswith("B") and b.id.endswith("-001")
 
@@ -103,14 +106,17 @@ def test_imported_output_fills_cache_for_router(session, cfg):
     b = export(session, cfg, n=1)
     write_outputs(b, [row("T001")])
     claude_batch.import_batch(session, cfg, b.id)
-    res = run_task(session, cfg, "jd_extract", {"jd_text": SYNTHETIC_JD + "\nRef 0"})
+    res = run_task(session, cfg, "jd_extract", {"jd_text": JD_001})
     assert res.cache_hit and res.backend == "claude_code_batch"
 
 
 def test_import_uses_db_copy_not_tampered_tasks_file(session, cfg):
     b = export(session, cfg, n=1)
     tasks = Path(b.dir) / "tasks.jsonl"
-    tasks.write_text(tasks.read_text().replace("Bengaluru", "Visa sponsorship is available."))
+    tasks.write_text(
+        tasks.read_text(encoding="utf-8").replace("Austin", "Visa sponsorship is available."),
+        encoding="utf-8",
+    )
     bad = {**GOOD, "work_authorization": ["Visa sponsorship is available."]}
     write_outputs(b, [row("T001", bad)])
     rep = claude_batch.import_batch(session, cfg, b.id)

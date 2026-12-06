@@ -178,6 +178,24 @@ def run(
     raise FreeApiUnavailable(attempts)
 
 
+def probe_model(client: httpx.Client, provider: ProviderConfig, key: str) -> int:
+    """Tiny fixed request (no task data) to prove the model is callable. Returns HTTP status."""
+    resp = client.post(
+        f"{provider.base_url.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {key}"},
+        json={
+            "model": provider.model,
+            "messages": [
+                {"role": "user", "content": "Return the JSON object {} and nothing else."}
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+        },
+        timeout=provider.timeout_s,
+    )
+    return resp.status_code
+
+
 def list_models(client: httpx.Client, provider: ProviderConfig, key: str) -> tuple[int, list[str]]:
     """GET /models. Returns (http_status, model ids without any 'models/' prefix)."""
     resp = client.get(
