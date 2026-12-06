@@ -30,6 +30,24 @@ uv run ia profile coverage; uv run ia profile conflicts
 uv run ia profile retag              # after adding aliases to config/skills.yaml; add --apply to write
 ```
 
+## Opportunities (Phase 2)
+
+Copy `config/companies.example.yaml` → `config/companies.yaml` (gitignored). Scoring weights and
+the eligibility facts are in `config/scoring.yaml`.
+
+```powershell
+uv run ia scout                      # fetch boards, dedupe, extract JDs (free API), eligibility, score, company flags
+uv run ia opp list                   # ranked open roles (--all shows INELIGIBLE / research / CLOSED)
+uv run ia opp show <id>              # eligibility reasons with JD quotes, score breakdown, sources
+uv run ia opp shortlist <id>; uv run ia opp skip <id>
+uv run ia add --company X --title T --location L --url <public page> | --file jd.txt
+uv run ia targets                    # speculative targets ranked by hiring signal (--flag all)
+uv run ia company list               # companies + last computed flag
+uv run ia company pages <id>; uv run ia company pages-approve <id> [--url U]; uv run ia company pages-reject <id>
+uv run ia company check-urls         # re-check careers_url / public_pages still load
+```
+Dashboard: Opportunities, Shortlist (Open roles | Speculative targets), Job and Company detail.
+
 ## Free-API model names go stale
 
 Providers and models live in `config/settings.example.toml` (defaults) and

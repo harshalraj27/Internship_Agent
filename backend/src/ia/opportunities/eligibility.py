@@ -70,16 +70,21 @@ def evaluate(
 
     # 2. location + work authorization
     locs = " | ".join([location, *(ex.locations if ex else [])])
+    # An export-licence clause is not a work-authorization requirement, even if the extractor
+    # filed it there (seen live: Cloudflare 8245197). Rule 5 makes it UNCERTAIN instead.
+    auth = [
+        q for q in (ex.work_authorization if ex else []) if not jd_rules.EXPORT_CONTROL.search(q)
+    ]
     in_home = roles.is_india(locs) if home_country == "India" else home_country in locs
     if in_home:
         add(Reason("location", "ELIGIBLE", f"located in {home_country}"))
-    elif ex and ex.work_authorization:
+    elif auth:
         add(
             Reason(
                 "work_authorization",
                 "INELIGIBLE",
                 f"outside {home_country} and the JD requires work authorization",
-                ex.work_authorization[0],
+                auth[0],
             )
         )
     elif roles.is_remote_unspecified(locs):
@@ -128,8 +133,9 @@ def evaluate(
         m = _NON_SUMMER.search(title)
         add(Reason("season", "UNCERTAIN", f"title says {m.group(0)}, target is summer", title))
 
-    research = bool(ex and ex.is_research_role) or bool(
-        re.search(r"\bresearch (intern|scien)", title, re.I)
-    )
+    # Title only: the extractor's is_research_role marked "Machine Learning Engineer Intern"
+    # (Coinbase, live run) as research; hiding a real engineering role on a model's guess costs
+    # more than showing a research one.
+    research = bool(re.search(r"\bresearch", title, re.I))
     verdict = max((r.verdict for r in out), key=_ORDER.__getitem__, default="UNCERTAIN")
     return Eligibility(verdict, out, research)

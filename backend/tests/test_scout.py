@@ -306,3 +306,60 @@ def test_scout_stores_eligibility_and_assessment(session, ocfg):
     assert er.verdict == "INELIGIBLE" and er.rules_version == eligibility.RULES_VERSION
     assert ma.variant_id == "main" and ma.weights_version.startswith("w-")
     assert set(json.loads(ma.dims_json)) == set(scoring.DIMENSIONS)
+
+
+# ------------------------------------------------------- regressions from the live scout
+
+
+def test_export_clause_filed_as_work_authorization_stays_uncertain():
+    """Live run: the free API put Cloudflare's export-licence sentence into
+    work_authorization, which made the role INELIGIBLE. It must be UNCERTAIN (SPEC)."""
+    ex = _rules(JD_002, "Software Engineer Intern (2027)")
+    ex = ex.model_copy(update={"work_authorization": [ex.export_control[-1]]})
+    el = eligibility.evaluate(title="Software Engineer Intern (2027)",
+                              location="In-Office | Lisbon, Portugal", jd_text=JD_002, ex=ex,
+                              grad_year=2028)  # fmt: skip
+    assert el.verdict == "UNCERTAIN"
+    assert not any(r.rule == "work_authorization" for r in el.reasons)
+    assert any(r.rule == "export_control" for r in el.reasons)
+
+
+@pytest.mark.parametrize(
+    ("loc", "unspecified"),
+    [
+        ("Remote", True),
+        ("Remote | Anywhere", True),
+        ("Hybrid - San Francisco, CA | US - Remote Zone 1", False),  # Coinbase, live run
+        ("Remote, Canada", False),
+        ("Remote - India", False),
+    ],
+)
+def test_remote_with_a_country_is_not_unspecified(loc, unspecified):
+    from ia.opportunities import roles
+
+    assert roles.is_remote_unspecified(loc) is unspecified
+
+
+def test_research_flag_comes_from_the_title_only():
+    ex = _ex(is_research_role=True)
+    kw = dict(location="Pune", jd_text="", ex=ex, grad_year=2028)
+    assert not eligibility.evaluate(title="Machine Learning Engineer Intern", **kw).is_research
+    assert eligibility.evaluate(title="Research Internship (Winter 2027)", **kw).is_research
+
+
+def test_profile_skills_are_not_a_project(session, ocfg):
+    src = EvidenceSource(kind="test", ref="test:2", path="x", content_hash="h")
+    session.add(src)
+    session.flush()
+    session.add(Claim(id="C-PROFILE-001", project_id=None, kind="skill", text="SYNTHETIC",
+                      status="CONFIRMED", source_id=src.id, source_ref="test:2",
+                      source_quote="SYNTHETIC"))  # fmt: skip
+    session.flush()
+    session.add(ClaimSkill(claim_id="C-PROFILE-001", skill="python"))
+    session.flush()
+    prof = scoring.load_profile(session, ocfg)
+    a = scoring.assess(ex=_ex(skills_required=["Python"]), title="SWE Intern", location="Pune",
+                       jd_text="", family="sde", prof=prof,
+                       settings=scoring.load_settings(ocfg))  # fmt: skip
+    assert a.dims["skill_overlap"]["score"] == 1.0
+    assert a.dims["project_relevance"]["score"] == 0.0

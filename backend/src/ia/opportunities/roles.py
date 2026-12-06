@@ -211,8 +211,14 @@ def is_india(location: str) -> bool:
     return bool(_INDIA.search(location or ""))
 
 
+_REMOTE_ONLY = re.compile(r"^(fully |100% )?(remote|anywhere|worldwide|global)( work)?$", re.I)
+
+
 def is_remote_unspecified(location: str) -> bool:
-    return bool(_REMOTE.search(location or "")) and not is_india(location)
+    """Remote with no country: every location part is just "Remote"/"Anywhere". "US - Remote"
+    or "Remote, Canada" names a country, so it is outside India, not unspecified."""
+    parts = [p.strip(" -()") for p in re.split(r"[|;,/]", location or "") if p.strip(" -()")]
+    return bool(parts) and all(_REMOTE_ONLY.match(p) for p in parts) and not is_india(location)
 
 
 def degree_only_title(title: str) -> str | None:

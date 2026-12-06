@@ -191,6 +191,8 @@ def assess(
     basis = units or sorted(every)
     best_pid, best = None, 0.0
     for pid, sk in proj.items():
+        if pid == "(profile)":  # skills-section claims are not a project
+            continue
         frac = sum(1 for u in basis if _covered(u, sk)) / len(basis) if basis else 0.0
         if frac > best:
             best_pid, best = pid, frac
