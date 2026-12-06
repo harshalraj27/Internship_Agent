@@ -6,7 +6,6 @@ cannot fire a "simple" form POST at 127.0.0.1) and, when an Origin header is sen
 allowed origin.
 """
 
-
 import json
 from collections.abc import Iterator
 from datetime import datetime

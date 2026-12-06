@@ -18,7 +18,8 @@ import re
 from ia.core.ai.schemas import ClaimExtractInput, ClaimExtractOutput, ProposedClaim, SourceDoc
 from ia.profile import wording
 
-_NUMBER = re.compile(r"(?<![A-Za-z])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)")
+# a number not glued to a word or another number ("Qwen2.5" and "harshal279" are names)
+_NUMBER = re.compile(r"(?<![A-Za-z0-9.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)")
 _RESULT = re.compile(r"\d+(?:\.\d+)?\s*%|\b\d+\s*/\s*\d+\b|(?<![\d.])0\.\d+")
 REPO_KINDS = {"repo_file", "repo_computed", "evidence_file"}
 

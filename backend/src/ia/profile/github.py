@@ -92,6 +92,7 @@ SKIP_DIRS = {
     "weights",
     "checkpoints",
     "models",
+    "fixtures",  # test data (benchmark inputs, wrong/right fixes), not the owner's source
     "__pycache__",
     ".venv",
     "venv",
