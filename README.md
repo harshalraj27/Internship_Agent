@@ -14,6 +14,21 @@ cd ..\frontend; npm install; npm run dev   # dashboard on localhost:3000
 
 Secrets: copy `.env.example` to `.env` and fill it in. Never put real values in `.env.example`.
 
+## Profile (Phase 1)
+
+Copy `config/projects.example.yaml` → `config/projects.yaml` and `config/variants.example.yaml` →
+`config/variants.yaml` (both gitignored). Resumes live in `data/candidate/resumes/`.
+
+```powershell
+uv run ia project sync <id>          # fetch the repo at its latest commit (pinned) + queue claim extraction
+uv run ia profile extract            # queue extraction for education / achievements / skills
+uv run ia batch list                 # then tell Claude Code: process batch <id>
+uv run ia profile review             # or the dashboard's Profile page
+uv run ia profile confirm --group self-attested
+uv run ia resume ingest; uv run ia resume compile; uv run ia resume check
+uv run ia profile coverage; uv run ia profile conflicts
+```
+
 ## Free-API model names go stale
 
 Providers and models live in `config/settings.example.toml` (defaults) and
