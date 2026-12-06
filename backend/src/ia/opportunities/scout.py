@@ -40,7 +40,7 @@ from ia.core.models import (
     OpportunitySource,
     utcnow,
 )
-from ia.opportunities import boards, companies, eligibility, roles, scoring, web
+from ia.opportunities import boards, companies, eligibility, pages, roles, scoring, targets, web
 
 # Sites the tool must never automate (CLAUDE.md rule 8): paste the JD text instead.
 BLOCKED_HOSTS = ("linkedin.com", "unstop.com", "internshala.com", "claude.ai")
@@ -305,6 +305,7 @@ class ScoutReport:
     extraction: Counter = field(default_factory=Counter)
     verdicts: Counter = field(default_factory=Counter)
     targets: dict | None = None
+    pages: dict | None = None
 
 
 def scout(
@@ -351,11 +352,13 @@ def scout(
                 rep.upserts[u.how] += 1
                 info["kept"] += 1
             rep.closed += close_missing(session, e.id, e.ats.kind, seen)
+        rep.pages = pages.sync_yaml_pages(session, entries, http)
     finally:
         if own_http:
             http.close()
     session.flush()
     process_all(session, cfg, rep, backends=backends, client=client)
+    rep.targets = targets.compute(session, cfg)
     return rep
 
 

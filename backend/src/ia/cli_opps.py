@@ -16,6 +16,8 @@ from ia.core.config import get_config
 from ia.core.db import session_scope
 from ia.core.models import (
     Company,
+    CompanyPage,
+    CompanyTarget,
     EligibilityResult,
     JdExtraction,
     MatchAssessment,
@@ -23,7 +25,10 @@ from ia.core.models import (
     OpportunitySource,
 )
 from ia.opportunities import companies as companies_mod
+from ia.opportunities import pages as pages_mod
 from ia.opportunities import scout as scout_mod
+from ia.opportunities import targets as targets_mod
+from ia.opportunities import web
 
 opp_app = typer.Typer(no_args_is_help=True, help="Opportunities (open roles)")
 company_app = typer.Typer(no_args_is_help=True, help="Companies (config/companies.yaml)")
@@ -181,11 +186,117 @@ def company_list() -> None:
         with session_scope(cfg) as s:
             rep = companies_mod.sync_db(s, companies_mod.load(cfg))
             rows = s.scalars(select(Company).where(Company.removed_at.is_(None))).all()
-            t = Table("id", "name", "board", "mode", "careers_url")
+            t = Table("id", "name", "board", "mode", "flag (last scout)", "score", "careers_url")
             for c in rows:
                 board = f"{c.ats_kind}:{c.ats_token}" if c.ats_kind else "-"
-                t.add_row(c.id, c.name, board, c.mode, c.careers_url or "")
+                tg = s.get(CompanyTarget, c.id)
+                flag = tg.flag if tg else "[dim]not scouted[/]"
+                sc = "-" if not tg or tg.score is None else f"{tg.score:g}"
+                t.add_row(c.id, c.name, board, c.mode, flag, sc, c.careers_url or "")
             console.print(t)
     except companies_mod.CompaniesError as e:
         _fail(str(e))
     console.print({k: len(v) for k, v in rep.items()})
+
+
+@company_app.command("pages")
+def company_pages(company_id: str) -> None:
+    """Stored public pages for a company and their status."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        rows = s.scalars(select(CompanyPage).where(CompanyPage.company_id == company_id)).all()
+        t = Table("status", "kind", "url", "title", "chars", "fetched")
+        for p in rows:
+            t.add_row(p.status, p.kind, p.url, (p.title or "")[:40], str(len(p.text)),
+                      p.fetched_at.strftime("%Y-%m-%d"))  # fmt: skip
+        console.print(t)
+
+
+@company_app.command("pages-propose")
+def company_pages_propose(
+    company_id: str,
+    url: str,
+    kind: Annotated[str, typer.Option(help="careers|blog|engineering|product")] = "engineering",
+) -> None:
+    """Fetch-check a public page and store it as `proposed` (the owner approves it)."""
+    if kind not in ("careers", "blog", "engineering", "product"):
+        _fail("kind must be careers|blog|engineering|product")
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s, web.client() as http:
+            row = pages_mod.propose(s, company_id, url, kind, http)
+            console.print(f"{row.status}: {url} ({row.http_status}, {len(row.text)} chars, "
+                          f"title {row.title!r})")  # fmt: skip
+    except pages_mod.PageError as e:
+        _fail(str(e))
+
+
+def _decide(company_id: str, url: str | None, status: str) -> None:
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            done = pages_mod.decide(s, company_id, url, status)
+    except pages_mod.PageError as e:
+        _fail(str(e))
+    for u in done:
+        console.print(f"{status}: {u}")
+
+
+@company_app.command("pages-approve")
+def company_pages_approve(
+    company_id: str,
+    url: Annotated[str | None, typer.Option(help="One URL; default: all proposed")] = None,
+) -> None:
+    """Owner: approve proposed pages (only approved pages are used or quoted)."""
+    _decide(company_id, url, "approved")
+
+
+@company_app.command("pages-reject")
+def company_pages_reject(
+    company_id: str,
+    url: Annotated[str | None, typer.Option(help="One URL; default: all proposed")] = None,
+) -> None:
+    """Owner: reject proposed pages."""
+    _decide(company_id, url, "rejected")
+
+
+@company_app.command("check-urls")
+def company_check_urls() -> None:
+    """Re-check that every careers_url and public_pages URL in companies.yaml still loads."""
+    cfg = get_config()
+    try:
+        entries = companies_mod.load(cfg)
+    except companies_mod.CompaniesError as e:
+        _fail(str(e))
+    t = Table("company", "url", "result")
+    with web.client() as http:
+        for e in entries:
+            for u in [e.careers_url, *(p.url for p in e.public_pages)]:
+                if u:
+                    page, why = pages_mod.check(e.name, u, http)
+                    t.add_row(e.id, u, f"[red]{why}[/]" if why else f"ok ({page.final_url})")
+    console.print(t)
+
+
+def targets(
+    flag: Annotated[str, typer.Option(help="speculative|posting_open|ignored|all")] = "speculative",
+    limit: int = 50,
+) -> None:
+    """Companies ranked by hiring signal, with the per-signal breakdown."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        q = select(CompanyTarget, Company).join(Company, Company.id == CompanyTarget.company_id)
+        if flag != "all":
+            q = q.where(CompanyTarget.flag == flag)
+        rows = s.execute(q).all()
+        rows.sort(key=lambda r: (r[0].score is None, -(r[0].score or 0), r[1].id))
+        t = Table("company", "flag", "score", *targets_mod.SIGNALS, "open interns")
+        for tg, c in rows[:limit]:
+            sig = json.loads(tg.signals_json)
+            cells = [
+                f"{sig[k]['value']:.2f}" if k in sig else "[dim]n/a[/]" for k in targets_mod.SIGNALS
+            ]
+            t.add_row(c.id, tg.flag, "-" if tg.score is None else f"{tg.score:g}", *cells,
+                      str(sig.get("_open_relevant_interns", {}).get("value", 0)))  # fmt: skip
+        console.print(t)
+        console.print("n/a = no data for that signal; weights are renormalized over the rest.")
