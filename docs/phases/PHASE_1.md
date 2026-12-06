@@ -1,8 +1,8 @@
 # Phase 1 — Candidate profile, projects, resume variants
 
-Branch `phase-1` (local only, not pushed). Status: **complete** (2026-12-07). All 10 checklist
-items have evidence below; 58 claims confirmed by the owner, both variants 28/28 covered. One owner
-follow-up is open: the memory-limitation caveat (item 10).
+Branch `phase-1`, merged into `main` locally (not pushed). Status: **accepted by the owner**
+(2026-12-07). All 10 checklist items have evidence below; 58 claims confirmed by the owner, both
+variants 28/28 covered.
 
 ## What was built
 
@@ -78,7 +78,7 @@ and the caveat must already be confirmed, so the graph stays one level deep and 
 | 7 | Repo fetch pinned to SHA, selective, cached | Done |
 | 8 | Status-based wording rules enforced | Done |
 | 9 | `backend_sde` reorder-only, 1 page | Done |
-| 10 | Claims reviewed and confirmed by the owner | Done: 58/58 CONFIRMED by owner (audit), caveat marked; 1 follow-up open |
+| 10 | Claims reviewed and confirmed by the owner | Done: 58/58 CONFIRMED by owner (audit), caveat marked; -017 kept whole (owner decision) |
 
 ### 1. Coverage
 ```
@@ -286,11 +286,11 @@ HumanEvalFix scores…") is a caveat on the 30/40 (-004), Python 17/20 (-005), C
 "29 of 30 from the first patch" (-009) claims. Rules for Phase 3 are in SPEC §4.1/§4.3: never cited
 alone; an email citing these results must not compare them to published scores or other models.
 
-**Open owner follow-up:** you asked to mark the memory limitation (CLI/API read but never write
-memory) as a caveat on "only verified fixes are stored". Both halves are one claim,
-C-AGENTIC-DEBUGGER-017, and a claim can't be a caveat on itself. Splitting it needs your edit of
--017 (which sends it back to PROPOSED) plus a new claim for the limitation (claims are only
-created by a batch). Not done.
+**Accepted decision (owner, 2026-12-07): C-AGENTIC-DEBUGGER-017 stays as one claim.** It reads
+"Only fixes that pass hidden correctness validation are stored in memory; the CLI and API read
+from memory but never write to it." The limitation is already in the same confirmed sentence, so
+it can't be cited without its limitation. No split, no caveat link (a claim can't be a caveat on
+itself).
 
 Screenshots (gitignored, they show personal claims): `data/phase1_evidence/profile_caveat_badge.jpg`
 (the amber "caveat for …" badge on -010) and `data/phase1_evidence/profile_results_with_caveats.jpg`
