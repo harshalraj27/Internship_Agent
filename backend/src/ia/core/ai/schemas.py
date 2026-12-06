@@ -68,23 +68,97 @@ Rules:
 """
 
 # ---------------------------------------------------------------- claim_extract (PERSONAL)
-# Placeholder contract so the router guard is tested against a real PERSONAL task.
-# Phase 1 replaces these models with the full claim-ledger schema.
+# Input: one project (or the profile: education/achievements/skills) with its sources.
+# Output: PROPOSED claims only. There is deliberately no status field: only the owner can
+# confirm a claim. The validator (ia.profile.validator) enforces the truth rules.
+
+ClaimKind = Literal["project", "skill", "metric", "education", "experience", "achievement"]
+SourceKind = Literal["resume", "repo_file", "repo_computed", "evidence_file"]
+
+
+class ProjectContext(Strict):
+    id: str
+    name: str
+    status: Literal["completed", "in_progress", "paused", "ended"]
+    kind: Literal["project", "research", "experience"]
+    aliases: list[str] = Field(default_factory=list)
+    historical_metrics: list[str] = Field(default_factory=list)
+    blocked_metrics: list[str] = Field(default_factory=list)
+
+
+class ResumeLine(Strict):
+    line: int
+    section: str
+    kind: str
+    text: str
+
+
+class SourceDoc(Strict):
+    source_id: str  # "R" for the resume, "S1", "S2", ... for repo/evidence files
+    kind: SourceKind
+    ref: str  # pinned: github:<owner>/<name>@<sha>:<path>, resume:<file>, evidence:<file>
+    text: str  # for kind=resume: the lines below joined as "L<n>: <text>"
+    lines: list[ResumeLine] = Field(default_factory=list)  # resume sources only
+
+    @field_validator("text")
+    @classmethod
+    def _norm(cls, v: str) -> str:
+        return normalize_text(v)
 
 
 class ClaimExtractInput(Strict):
-    source_ref: str
-    text: str
+    scope: Literal["project", "profile"]
+    project: ProjectContext | None = None
+    resume_file: str
+    cover_lines: list[int]  # resume lines this task must back with claims
+    sources: list[SourceDoc]
+    skills_taxonomy: dict[str, list[str]]  # canonical skill -> aliases (config/skills.yaml)
 
 
 class ProposedClaim(Strict):
-    text: str
-    kind: Literal["project", "skill", "metric", "education", "experience", "achievement"]
-    source_quote: str
+    text: str = Field(min_length=3, max_length=400)
+    kind: ClaimKind
+    qualifier: Literal["in_progress", "historical"] | None = None
+    source_id: str
+    source_quote: str = Field(min_length=3, max_length=600)
+    skills: list[str] = Field(default_factory=list)  # canonical names from skills_taxonomy
+    resume_lines: list[int] = Field(default_factory=list)  # cover_lines this claim backs
 
 
 class ClaimExtractOutput(Strict):
     claims: list[ProposedClaim]
 
 
-CLAIM_EXTRACT_INSTRUCTIONS = "Phase 1 will define this task. Do not process it in Phase 0."
+CLAIM_EXTRACT_INSTRUCTIONS = """
+Propose atomic, checkable claims about the candidate from the sources in the task.
+Nothing you output is confirmed: the owner reviews every claim.
+
+For each claim:
+- `text`: one factual statement in plain English (no marketing words). Keep the resume's
+  wording where it is accurate. Never add a fact, number, skill, date, or name that is not in
+  the quoted source.
+- `source_id` + `source_quote`: the quote must be copied EXACTLY (character for character,
+  whitespace aside) from that source's text. For the resume source ("R"), quote from a single
+  line's text and do not include the "L<n>: " prefix. Keep quotes short (one sentence or a
+  table row).
+- Every number in `text` must appear in `source_quote`.
+- `kind`: project | skill | metric | education | experience | achievement.
+  * Results (percentages, x/y scores, F1/accuracy values, counts of fixed tasks) are `metric`
+    claims and must be quoted from a repo or evidence source (kind repo_file, repo_computed or
+    evidence_file), never from the resume alone.
+  * The resume alone may back project, experience, skill, education and achievement claims.
+  * Profile scope (no project): education, achievement and skill claims only.
+- `qualifier`: "in_progress" when the project status is in_progress (and then the text must
+  say "in progress"); "historical" for any number listed in the project's
+  `historical_metrics` (those claims are never used in outreach). Otherwise null.
+- Never use a number listed in `blocked_metrics`.
+- Status wording: in_progress -> say "in progress"; paused or ended -> past tense, and never
+  "ongoing", "currently" or "completed".
+- `skills`: canonical names (keys of skills_taxonomy) that the quote itself mentions
+  (via the canonical name or an alias). Empty list if none.
+- `resume_lines`: the `cover_lines` this claim backs (a bullet, heading or line whose content
+  this claim supports). Every cover line needs at least one claim, and every number on a
+  cover line must appear in at least one claim that backs it (if a number cannot be backed by
+  a source, do not invent support: leave it uncovered, the owner will see the gap).
+- Split compound bullets into several claims rather than one long claim.
+"""

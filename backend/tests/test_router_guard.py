@@ -7,7 +7,13 @@ from ia.core.ai import claude_batch, free_api
 from ia.core.ai.base import ALLOWED_BACKENDS, Backend, DataClass, DataClassViolation, get_spec
 from ia.core.ai.router import run_task
 
-PERSONAL_INPUT = {"source_ref": "resume_ml.tex:L1", "text": "x"}
+PERSONAL_INPUT = {
+    "scope": "profile",
+    "resume_file": "synthetic.tex",
+    "cover_lines": [1],
+    "sources": [{"source_id": "R", "kind": "resume", "ref": "resume:synthetic.tex", "text": "x"}],
+    "skills_taxonomy": {},
+}
 
 
 def test_allowed_table_is_exactly_as_specified():

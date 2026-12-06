@@ -59,6 +59,8 @@ class Secrets(BaseSettings):
 
     groq_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+    # Optional fine-grained, read-only, public-repos token. Never taken from the gh CLI.
+    github_token: SecretStr | None = None
     ia_owner_address: str | None = None
     ia_test_sender: str | None = None
 
@@ -91,6 +93,22 @@ class Config(BaseModel):
     @property
     def raw_dir(self) -> Path:
         return self.data_dir / "raw"
+
+    @property
+    def repos_dir(self) -> Path:
+        return self.data_dir / "repos"
+
+    @property
+    def candidate_dir(self) -> Path:
+        return self.data_dir / "candidate"
+
+    @property
+    def resumes_dir(self) -> Path:
+        return self.candidate_dir / "resumes"
+
+    @property
+    def evidence_dir(self) -> Path:
+        return self.candidate_dir / "evidence"
 
     @property
     def secrets_dir(self) -> Path:

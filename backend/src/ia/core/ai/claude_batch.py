@@ -260,6 +260,7 @@ def _apply(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult)
             provider="claude_code",
             model=None,
         )
+        _after_valid(session, spec, item, result)
     else:
         item.errors_json = json.dumps(result.errors)
         target = "INVALID" if item.status == "PENDING" else "NEEDS_HUMAN_EDIT"
@@ -273,3 +274,11 @@ def _apply(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult)
             details={"errors": result.errors[:10]},
         )
     result.status = item.status
+
+
+def _after_valid(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult) -> None:
+    """Task-specific effects of a valid row. claim_extract rows become PROPOSED claims."""
+    if spec.name == "claim_extract":
+        from ia.profile import claims  # profile layer; imported lazily to keep core independent
+
+        claims.ingest(session, item.batch_id, item.task_id, result.inp, result.output)

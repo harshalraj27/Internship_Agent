@@ -88,6 +88,14 @@ def _jd_quotes_are_exact(inp: BaseModel, out: BaseModel) -> list[str]:
     return errors
 
 
+def _claims_are_truthful(inp: BaseModel, out: BaseModel) -> list[str]:
+    from ia.profile.validator import check_output  # profile layer owns the truth rules
+
+    assert isinstance(inp, schemas.ClaimExtractInput)
+    assert isinstance(out, schemas.ClaimExtractOutput)
+    return check_output(inp, out)
+
+
 REGISTRY: dict[str, TaskSpec] = {
     "jd_extract": TaskSpec(
         name="jd_extract",
@@ -104,9 +112,10 @@ REGISTRY: dict[str, TaskSpec] = {
         data_class=DataClass.PERSONAL,
         input_model=schemas.ClaimExtractInput,
         output_model=schemas.ClaimExtractOutput,
-        prompt_version="claims-v0",
+        prompt_version="claims-v1",
         instructions=schemas.CLAIM_EXTRACT_INSTRUCTIONS,
         backends=(Backend.CLAUDE_BATCH,),
+        semantic_check=_claims_are_truthful,
     ),
 }
 

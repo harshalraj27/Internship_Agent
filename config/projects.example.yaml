@@ -1,0 +1,28 @@
+# Copy to config/projects.yaml (gitignored) and edit. One entry per project/role.
+# Fields:
+#   id          kebab-case, unique, never reused
+#   name        display name
+#   status      completed | in_progress | paused | ended
+#   kind        project | research | experience
+#   repo        owner/name of a PUBLIC GitHub repo (optional)
+#   period      free text, e.g. "Jan 2026 - May 2026"
+#   on_resume   true if the project appears on a resume variant
+#   evidence    optional list of files in data/candidate/evidence/
+#   notes       free text for you
+#   aliases     optional: names used for this project in resumes (maps bullets to projects)
+#   historical_metrics  optional: numbers that may only appear in claims marked `historical`
+#   blocked_metrics     optional: numbers that may never appear in a claim (e.g. unverified)
+# Wording rules by status: in_progress -> always "in progress"; paused/ended -> past tense,
+# never "ongoing" or "completed"; no results claims without a confirmed source.
+# Add entries with `ia project add` (keeps comments) or by hand.
+
+projects:
+  - id: example-project
+    name: Example Project
+    status: in_progress
+    kind: project
+    repo: someone/example-repo
+    period: "2026"
+    on_resume: false
+    notes: Replace me.
+    aliases: [Example Project]
