@@ -1,0 +1,137 @@
+"""Configuration: TOML settings (non-secret) + .env secrets.
+
+Load order for settings: config/settings.example.toml (defaults, committed), then
+config/settings.toml (owner overrides, gitignored) merged on top.
+Secrets come only from environment variables or the repo-root .env file and are wrapped
+in SecretStr so they never print by accident.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/src/ia/core/config.py -> parents[4] is the repo root.
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+class ApiConfig(BaseModel):
+    host: str = "127.0.0.1"
+    port: int = 8000
+    allowed_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+class BatchConfig(BaseModel):
+    size: int = 10
+
+
+class ProviderConfig(BaseModel):
+    name: str
+    base_url: str
+    key_env: str
+    model: str
+    requests_per_minute: int = 10
+    timeout_s: float = 60
+
+
+class FreeApiConfig(BaseModel):
+    providers: list[ProviderConfig] = []
+
+
+class Secrets(BaseSettings):
+    """Values read from the environment / .env. Unknown keys are ignored."""
+
+    model_config = SettingsConfigDict(extra="ignore", env_file_encoding="utf-8")
+
+    groq_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    ia_owner_address: str | None = None
+    ia_test_sender: str | None = None
+
+
+class Config(BaseModel):
+    root: Path
+    data_dir: Path
+    env_file: Path
+    api: ApiConfig = ApiConfig()
+    batch: BatchConfig = BatchConfig()
+    free_api: FreeApiConfig = FreeApiConfig()
+
+    @property
+    def config_dir(self) -> Path:
+        return self.root / "config"
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "ia.db"
+
+    @property
+    def db_url(self) -> str:
+        # as_posix() keeps the URL valid even with spaces / backslashes in the path.
+        return f"sqlite:///{self.db_path.as_posix()}"
+
+    @property
+    def batches_dir(self) -> Path:
+        return self.data_dir / "batches"
+
+    @property
+    def raw_dir(self) -> Path:
+        return self.data_dir / "raw"
+
+    @property
+    def secrets_dir(self) -> Path:
+        return self.data_dir / "secrets"
+
+    def secrets(self) -> Secrets:
+        return Secrets(_env_file=self.env_file if self.env_file.exists() else None)
+
+    def secret(self, env_name: str) -> str | None:
+        """Return a secret by its env-var name, or None if absent/empty. Never log the result."""
+        value = getattr(self.secrets(), env_name.lower(), None)
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        return value or None
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, val in override.items():
+        if isinstance(val, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], val)
+        else:
+            out[key] = val
+    return out
+
+
+def load_config(root: Path | None = None) -> Config:
+    """Build a Config. `IA_DATA_DIR` and `IA_ENV_FILE` env vars override paths (used by tests)."""
+    root = Path(root or os.environ.get("IA_HOME") or REPO_ROOT).resolve()
+    raw: dict[str, Any] = {}
+    for name in ("settings.example.toml", "settings.toml"):
+        path = root / "config" / name
+        if path.exists():
+            raw = _deep_merge(raw, tomllib.loads(path.read_text(encoding="utf-8")))
+
+    data_dir = Path(
+        os.environ.get("IA_DATA_DIR") or root / raw.get("paths", {}).get("data_dir", "data")
+    )
+    env_file = Path(os.environ.get("IA_ENV_FILE") or root / ".env")
+    return Config(
+        root=root,
+        data_dir=data_dir.resolve(),
+        env_file=env_file,
+        api=ApiConfig(**raw.get("api", {})),
+        batch=BatchConfig(**raw.get("batch", {})),
+        free_api=FreeApiConfig(**raw.get("free_api", {})),
+    )
+
+
+@lru_cache(maxsize=1)
+def get_config() -> Config:
+    return load_config()

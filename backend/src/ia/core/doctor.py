@@ -1,0 +1,193 @@
+"""Environment checks for `ia doctor` and GET /doctor.
+
+Each check returns OK / WARN / FAIL / SKIP with a detail line, and every FAIL carries
+a one-line fix. `online=True` also calls each free provider's /models endpoint to check
+the key and that the configured model still exists.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import uuid
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+
+import httpx
+
+from ia.core.ai import free_api
+from ia.core.config import Config
+from ia.core.db import migration_status
+
+OK, WARN, FAIL, SKIP = "OK", "WARN", "FAIL", "SKIP"
+
+
+@dataclass
+class Check:
+    name: str
+    status: str
+    detail: str
+    fix: str | None = None
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def _run(exe: str, *args: str) -> str | None:
+    """Run a resolved executable with list args (safe with spaces in paths)."""
+    path = shutil.which(exe)
+    if not path:
+        return None
+    try:
+        out = subprocess.run([path, *args], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return (out.stdout or out.stderr).strip().splitlines()[0] if (out.stdout or out.stderr) else ""
+
+
+def check_python() -> Check:
+    v = sys.version_info
+    ver = f"{v.major}.{v.minor}.{v.micro}"
+    if v >= (3, 12):
+        return Check("Python", OK, f"{ver} ({sys.executable})")
+    return Check("Python", FAIL, ver, "Install Python 3.12+ and run `uv sync` in backend/")
+
+
+def check_tool(name: str, exe: str, args: tuple[str, ...], fix: str) -> Check:
+    out = _run(exe, *args)
+    if out is None:
+        return Check(name, FAIL, "not found on PATH", fix)
+    return Check(name, OK, out)
+
+
+def check_node() -> Check:
+    ver = _run("node", "--version")
+    if ver is None:
+        return Check("Node", FAIL, "not found on PATH", "Install Node LTS from nodejs.org")
+    lts = _run("node", "-p", "process.release.lts || ''")
+    if not lts:
+        return Check("Node", WARN, f"{ver} (not an LTS release)", "Install the current Node LTS")
+    return Check("Node", OK, f"{ver} (LTS {lts})")
+
+
+def check_data_dir(cfg: Config) -> Check:
+    try:
+        for d in (cfg.data_dir, cfg.batches_dir, cfg.raw_dir, cfg.secrets_dir):
+            d.mkdir(parents=True, exist_ok=True)
+        probe = cfg.data_dir / f".write-test-{uuid.uuid4().hex}"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as e:
+        return Check("data/ writable", FAIL, str(e), f"Make {cfg.data_dir} writable")
+    return Check("data/ writable", OK, str(cfg.data_dir))
+
+
+def check_db(cfg: Config) -> Check:
+    fix = "cd backend; uv run alembic upgrade head"
+    try:
+        current, head = migration_status(cfg)
+    except Exception as e:  # noqa: BLE001 - doctor must never crash
+        return Check("DB migrations", FAIL, f"cannot read DB: {e}", fix)
+    if current == head:
+        return Check("DB migrations", OK, f"at head ({head}) {cfg.db_path}")
+    return Check("DB migrations", FAIL, f"at {current or 'nothing'}, head is {head}", fix)
+
+
+def check_env_file(cfg: Config) -> Check:
+    if cfg.env_file.exists():
+        return Check(".env", OK, str(cfg.env_file))
+    return Check(
+        ".env",
+        WARN,
+        "missing; API keys can still come from environment variables",
+        "Copy .env.example to .env in the repo root",
+    )
+
+
+def check_providers(cfg: Config, online: bool, client: httpx.Client | None = None) -> list[Check]:
+    checks = []
+    for i, p in enumerate(cfg.free_api.providers):
+        name = f"{p.name} key/model"
+        key = cfg.secret(p.key_env)
+        if not key:
+            checks.append(Check(name, SKIP, f"{p.key_env} not set (optional)"))
+            continue
+        if not online:
+            checks.append(Check(name, OK, f"key present, model {p.model} (not checked offline)"))
+            continue
+        try:
+            with client or httpx.Client() as c:
+                status, models = free_api.list_models(c, p, key)
+        except httpx.HTTPError as e:
+            checks.append(
+                Check(
+                    name,
+                    WARN,
+                    f"network error: {type(e).__name__}",
+                    "Check your internet connection, then rerun `uv run ia doctor`",
+                )
+            )
+            continue
+        if status in (401, 403):
+            checks.append(
+                Check(
+                    name,
+                    FAIL,
+                    f"key rejected (HTTP {status})",
+                    f"Create a new key and replace {p.key_env} in .env",
+                )
+            )
+        elif status >= 400:
+            checks.append(
+                Check(
+                    name,
+                    WARN,
+                    f"/models returned HTTP {status}",
+                    "Retry later; the provider may be rate limiting",
+                )
+            )
+        elif p.model not in models:
+            sample = ", ".join(sorted(models)[:6])
+            checks.append(
+                Check(
+                    name,
+                    FAIL,
+                    f"model {p.model!r} not offered (e.g. {sample})",
+                    f"Set free_api.providers[{i}].model in config/settings.toml",
+                )
+            )
+        else:
+            checks.append(Check(name, OK, f"key valid, model {p.model} available"))
+    return checks
+
+
+def check_gmail(cfg: Config) -> Check:
+    return Check("Gmail token", SKIP, "not needed until Phase 3")
+
+
+def run_all(cfg: Config, *, online: bool = True) -> list[Check]:
+    steps: list[Callable[[], Check | list[Check]]] = [
+        check_python,
+        lambda: check_tool("uv", "uv", ("--version",), "Install uv: winget install astral-sh.uv"),
+        check_node,
+        lambda: check_tool("npm", "npm", ("--version",), "Reinstall Node LTS (npm ships with it)"),
+        lambda: check_tool("git", "git", ("--version",), "Install Git for Windows"),
+        lambda: check_tool(
+            "Tectonic",
+            "tectonic",
+            ("--version",),
+            "Download tectonic.exe (GitHub tectonic-typesetting/tectonic releases) "
+            "and add its folder to PATH; needed from Phase 1",
+        ),
+        lambda: check_data_dir(cfg),
+        lambda: check_db(cfg),
+        lambda: check_env_file(cfg),
+        lambda: check_providers(cfg, online),
+        lambda: check_gmail(cfg),
+    ]
+    results: list[Check] = []
+    for step in steps:
+        r = step()
+        results.extend(r if isinstance(r, list) else [r])
+    return results

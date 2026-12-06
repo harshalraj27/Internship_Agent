@@ -1,0 +1,29 @@
+# --- secrets and personal data (never commit) ---
+.env
+.env.*
+!.env.example
+data/
+config/settings.toml
+*.token.json
+client_secret*.json
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- node / next ---
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# --- editors / os ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
