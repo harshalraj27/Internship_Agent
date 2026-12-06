@@ -27,3 +27,7 @@ next-env.d.ts
 .idea/
 Thumbs.db
 .DS_Store
+
+# Personal project and variant lists (examples are committed)
+config/projects.yaml
+config/variants.yaml

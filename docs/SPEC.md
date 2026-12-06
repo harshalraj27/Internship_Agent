@@ -64,15 +64,17 @@ Nothing below is evidence. These are **pointers** telling Claude Code where to l
 | Work arrangement | Remote and on-site |
 
 ### 2.3 Projects to index (verify against repos/documents before use)
+The project list lives in **`config/projects.yaml`** (gitignored; `config/projects.example.yaml` is committed). Each entry: `id`, `name`, `status` (`completed | in_progress | paused | ended`), `kind` (`project | research | experience`), optional `repo` (`owner/name`), `period`, `on_resume`, optional `evidence` (files in `data/candidate/evidence/`), `notes`, optional `aliases` (names used for it in resumes) and `historical_metrics` / `blocked_metrics` (numbers that may only appear as `historical`, or never). Managed with `ia project add|list|sync <id>`. Status drives wording: `in_progress` is always worded "in progress"; `paused`/`ended` are past tense and never "ongoing" or "completed"; no results claim without a confirmed source that contains it. Changing or removing an entry marks its claims `STALE` (never deleted) and flags the variants/drafts that use them. The notes below are background; `projects.yaml` is authoritative.
+
 1. **Decomposer** (adversarial fact-checking): claim decomposition (rules + Llama-3 8B), MiniLM + FAISS retrieval, ms-marco cross-encoder reranking, roberta-large-mnli stance, relevance-weighted adversarial aggregation (owner's main contribution). Reported Macro-F1 0.49 → 0.62; ablations: no reranking → 0.23, no NLI → 0.06. Verify against repo/report.
-2. **Conditional DDPM for EV charging** (ACN-Data): FiLM-conditioned Transformer denoiser, classifier-free guidance, masked loss, two-level generation. Open problem: conditional neglect. Never claim it is solved.
+2. **Research internship: conditional DDPM for EV charging** (`research-internship-ddpm`; kind `research`, status `ended`, Jan–May 2026, no repo). ACN-Data, FiLM-conditioned Transformer denoiser, masked objectives. All claims are self-attested from the resume; **no results claims**. Open problem: conditional neglect. Never claim it is solved.
 3. **Agentic Code Debugger**: FSM orchestration, Docker sandbox, Qwen2.5-Coder via Ollama, ChromaDB memory, telemetry, trajectory collection / LoRA. **v1 numbers (88.89% on 18 programs, 0.04 → 0.66) are historical and must not be used.** v2 results now exist (owner-stated 2026-12-06): 30/40 on a 40-task HumanEvalFix sample, Python 85%, C++ 65%, hidden validation. They are usable **only after each number is confirmed against the merged repo** (claim `source_ref` pinned to the commit SHA); until then they are pointers, not claims.
 4. **SLA-Aware LLM Inference Platform**: IN PROGRESS. Described only as in progress, using components present in the repo. Never state results.
 
 Also: competitive programming / C++ (exact ratings from the resume only).
 
 ### 2.4 Conflicts to surface in Phase 1
-- The earlier plan mentioned "research intern experience". Confirm what exists and how it's documented.
+- ~~The earlier plan mentioned "research intern experience".~~ Resolved (owner, 2026-12-06): it is the Jan–May 2026 research internship (`research-internship-ddpm`, ended), documented only on the resume (self-attested).
 - Any metric that differs between the resume and a repo/report → flag it; don't pick one.
 
 ---
@@ -125,7 +127,8 @@ internship-agent/
     src/ia/
       core/          config.py, db.py, audit.py, states.py, ai/ (base.py, router.py, free_api.py,
                      claude_batch.py, rules.py, cache.py, schemas.py)
-      profile/       ingest.py, claims.py, variants.py, github.py
+      profile/       projects.py, github.py, resume_tex.py, variants.py, claims.py, wording.py,
+                     conflicts.py
       opportunities/ sources/ (manual.py, greenhouse.py, lever.py, ashby.py), normalize.py, dedupe.py
       matching/      extract.py, eligibility.py, scoring.py, skills_taxonomy.py
       outreach/      contacts.py, compose.py, validate.py, gmail.py, approval.py, reconcile.py
@@ -136,7 +139,8 @@ internship-agent/
     migrations/
     tests/
   frontend/          Next.js app
-  config/            settings.example.toml, companies.yaml, scoring.yaml, banned_phrases.txt, skills.yaml
+  config/            settings.example.toml, projects(.example).yaml, variants(.example).yaml,
+                     companies.yaml, scoring.yaml, banned_phrases.txt, skills.yaml
   data/              (gitignored) candidate/, resumes/, raw/, batches/, secrets/, ia.db
   eval/              labeled_jds.jsonl, run_eval.py
 ```
@@ -160,7 +164,7 @@ Claim(id="C-DECOMP-003", text="Built relevance-weighted adversarial evidence agg
 - Skills come from confirmed claims and map onto `config/skills.yaml` (canonical names + aliases, e.g. "PyTorch"/"torch").
 
 ### 4.2 Resume variants
-- The owner maintains 3–4 LaTeX files in `data/candidate/resumes/` (e.g. `ml.tex`, `genai.tex`, `backend.tex`), each tagged in `config/settings.toml` with target role families.
+- The owner maintains 3–4 LaTeX files in `data/candidate/resumes/` (e.g. `ml_genai.tex`, `backend_sde.tex`), each listed in **`config/variants.yaml`** (gitignored; example committed) with `id`, `file`, target role families and optional `derived_from`. A derived variant may only reorder/trim its parent's lines (plus an owner-approved headline); `ia resume check` enforces this.
 - The tool compiles each with Tectonic, records `resume_version` (file hash, PDF hash, page count, compile log), and **never edits them**.
 - Every bullet in every variant must map to ≥1 confirmed claim (checked in Phase 1). A variant with unmapped bullets is flagged until fixed.
 - Variant choice per job is deterministic (§6 Phase 2), with the owner able to override.
@@ -236,7 +240,7 @@ Monorepo layout, `uv` backend, config (`settings.toml` + `.env`), core tables (`
 ### Phase 1 — Candidate profile and resume variants (3 days)
 Ingest the 3–4 LaTeX variants (+ compiled PDFs), listed GitHub repos (local clones or API), and evidence docs (e.g. Decomposer report). Claim extraction via Claude Code batch → `PROPOSED`. Dashboard **Profile** page: review/confirm/edit/reject claims, see sources, see conflicts. Variant check: every bullet maps to confirmed claims. Compile all variants with Tectonic and compare page counts with the owner's PDFs.
 - [ ] Every bullet in every variant has ≥1 claim with a line reference
-- [ ] Debugger v1 metrics marked `historical`; inference platform claims `in_progress`
+- [ ] Debugger v1 metrics marked `historical`; `in_progress` projects worded "in progress" (the inference platform is added later with `ia project add`)
 - [ ] Conflicts listed, not auto-resolved
 - [ ] All variants compile; any mismatch with the owner's PDF is reported
 - [ ] `GET /profile/evidence?skill=transformers` returns confirmed claims + sources only
