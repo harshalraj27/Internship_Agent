@@ -20,6 +20,13 @@ only ever create PROPOSED claims; CONFIRMED needs an owner action (audit `actor=
 
 Owner edits go through rules 2, 4 and 5 too, and send a confirmed claim back to PROPOSED.
 
+**Retagging after new aliases (2026-12-07).** `ia profile retag` (dry run; `--apply` writes) adds
+a skill to a PROPOSED claim only when both its source quote and its text mention the skill, using
+the rule-6 matcher. Requiring the text too keeps incidental mentions out (e.g. a quote containing
+a ```` ```python ```` fence). It only adds, never removes, skips claims that are not PROPOSED,
+and audits each change as `actor=system`. First use: "transformer" → transformers and
+"diffusion" / "diffusion architecture" → diffusion models.
+
 **Coverage.** A resume line is OK only if it has ≥1 CONFIRMED claim and every number on the line
 appears in one of those confirmed claims (`NUMBERS_UNBACKED` otherwise). Bullets link to claims by
 a hash of the bullet text, so the same bullet in a reordered variant keeps its claims.

@@ -387,6 +387,22 @@ def profile_conflict_resolve(key: str, note: Annotated[str, typer.Option()]) -> 
     console.print(f"resolved {key}")
 
 
+@profile_app.command("retag")
+def profile_retag(
+    apply: Annotated[bool, typer.Option(help="Write the tags (default: dry run)")] = False,
+) -> None:
+    """Add skill tags to PROPOSED claims after new aliases (quote AND text must mention it)."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        added = claims_mod.retag(s, cfg, apply=apply)
+        texts = {c.id: c.text for c in s.scalars(select(Claim).where(Claim.id.in_(added)))}
+    t = Table("claim", "added skills", "text", title="applied" if apply else "dry run")
+    for cid, skills in added.items():
+        t.add_row(cid, ", ".join(skills), texts[cid])
+    console.print(t)
+    console.print(f"{len(added)} claim(s) {'tagged' if apply else 'would be tagged'}")
+
+
 @profile_app.command("evidence")
 def profile_evidence(skill: str) -> None:
     """Confirmed claims (and their sources) for a skill."""

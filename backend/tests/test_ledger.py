@@ -10,7 +10,7 @@ from sqlalchemy import select
 from ia.api.app import create_app
 from ia.core.ai import claude_batch
 from ia.core.db import session_scope
-from ia.core.models import AuditLog, Claim, Project
+from ia.core.models import AuditLog, Claim, ClaimSkill, Project
 from ia.profile import claims as claims_mod
 from ia.profile import projects as projects_mod
 from ia.profile import variants, workflow
@@ -110,6 +110,39 @@ def test_import_creates_proposed_claims_and_only_owner_confirms(pcfg):
     # same input again is not re-queued
     with session_scope(pcfg) as s:
         assert workflow.queue_extraction(s, pcfg, "widget-tracker")[0] is None
+
+
+def test_retag_adds_skills_only_when_quote_and_text_mention_them(pcfg):
+    untagged = [
+        {**PROJECT_CLAIMS[0], "skills": []},  # quote + text both say FastAPI
+        # quote says FastAPI, text doesn't: must stay untagged
+        {**PROJECT_CLAIMS[1], "source_quote": "FastAPI service. The suite has 42 tests"},
+    ]
+    _, report = run_batch(pcfg, "widget-tracker", untagged)
+    assert report.valid == 1
+
+    def tags(s, cid):
+        return set(s.scalars(select(ClaimSkill.skill).where(ClaimSkill.claim_id == cid)))
+
+    with session_scope(pcfg) as s:  # dry run writes nothing
+        assert claims_mod.retag(s, pcfg, apply=False) == {"C-WIDGET-TRACKER-001": ["fastapi"]}
+        assert tags(s, "C-WIDGET-TRACKER-001") == set()
+    with session_scope(pcfg) as s:
+        assert claims_mod.retag(s, pcfg, apply=True) == {"C-WIDGET-TRACKER-001": ["fastapi"]}
+    with session_scope(pcfg) as s:
+        assert tags(s, "C-WIDGET-TRACKER-001") == {"fastapi"}
+        assert tags(s, "C-WIDGET-TRACKER-002") == set()
+        log = s.scalars(select(AuditLog).where(AuditLog.action == "claim_retag")).all()
+        assert [(a.actor, a.entity_id) for a in log] == [("system", "C-WIDGET-TRACKER-001")]
+        assert claims_mod.retag(s, pcfg, apply=True) == {}  # idempotent
+
+
+def test_retag_leaves_confirmed_claims_alone(pcfg):
+    run_batch(pcfg, "widget-tracker", [{**PROJECT_CLAIMS[0], "skills": []}])
+    with session_scope(pcfg) as s:
+        claims_mod.confirm(s, "C-WIDGET-TRACKER-001")
+    with session_scope(pcfg) as s:
+        assert claims_mod.retag(s, pcfg, apply=True) == {}
 
 
 def test_invalid_rows_create_no_claims(pcfg):

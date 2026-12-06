@@ -393,6 +393,41 @@ def confirm_group(session: Session, group: str) -> list[str]:
     return ids
 
 
+def retag(session: Session, cfg: Config, *, apply: bool) -> dict[str, list[str]]:
+    """Add skill tags to PROPOSED claims after skills.yaml gains aliases. Deterministic.
+
+    A skill is added only if BOTH the claim's source quote and its text mention it (same
+    matcher as the validator), so a quote that merely contains a code fence or a side remark
+    doesn't tag the claim. Additive only: never removes a tag, never touches claims the owner
+    has confirmed, rejected or that are stale. Returns {claim_id: [added skills]}."""
+    taxonomy = load_taxonomy(cfg)
+    added: dict[str, list[str]] = {}
+    for c in session.scalars(select(Claim).where(Claim.status == "PROPOSED").order_by(Claim.id)):
+        have = set(session.scalars(select(ClaimSkill.skill).where(ClaimSkill.claim_id == c.id)))
+        new = [
+            skill
+            for skill, aliases in taxonomy.items()
+            if skill not in have
+            and validator.skill_mentioned(skill, aliases, c.source_quote)
+            and validator.skill_mentioned(skill, aliases, c.text)
+        ]
+        if not new:
+            continue
+        added[c.id] = sorted(new)
+        if apply:
+            for skill in added[c.id]:
+                session.add(ClaimSkill(claim_id=c.id, skill=skill))
+            audit.record(
+                session,
+                actor="system",
+                action="claim_retag",
+                entity_type="claim",
+                entity_id=c.id,
+                details={"added_skills": added[c.id], "rule": "quote and text mention it"},
+            )
+    return added
+
+
 def mark_project_stale(session: Session, project_id: str, reason: str) -> list[str]:
     stale: list[str] = []
     for c in session.scalars(

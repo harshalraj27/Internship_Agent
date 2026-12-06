@@ -27,6 +27,7 @@ uv run ia profile review             # or the dashboard's Profile page
 uv run ia profile confirm --group self-attested
 uv run ia resume ingest; uv run ia resume compile; uv run ia resume check
 uv run ia profile coverage; uv run ia profile conflicts
+uv run ia profile retag              # after adding aliases to config/skills.yaml; add --apply to write
 ```
 
 ## Free-API model names go stale
