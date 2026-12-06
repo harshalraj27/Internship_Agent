@@ -51,3 +51,20 @@ export const editClaim = (id: string, text: string) =>
   send<Claim>("PATCH", `/profile/claims/${encodeURIComponent(id)}`, { text });
 export const confirmGroup = () =>
   send<string[]>("POST", "/profile/claims/confirm-group", { group: "self-attested" });
+
+// ---- Phase 2: opportunities, companies (speculative targets), pages
+export type OpportunityRow = S["OpportunityRow"];
+export type OpportunityDetail = S["OpportunityDetail"];
+export type CompanyRow = S["CompanyRow"];
+export type CompanyDetail = S["CompanyDetail"];
+export type AddJob = S["AddIn"];
+
+export const listOpportunities = () => request<OpportunityRow[]>("/opportunities");
+export const getOpportunity = (id: number) => request<OpportunityDetail>(`/opportunities/${id}`);
+export const setOpportunityStatus = (id: number, status: "SHORTLISTED" | "SKIPPED" | "NEW") =>
+  send<OpportunityRow>("POST", `/opportunities/${id}/status`, { status });
+export const addOpportunity = (body: AddJob) => send<OpportunityDetail>("POST", "/opportunities", body);
+export const listCompanies = () => request<CompanyRow[]>("/companies");
+export const getCompany = (id: string) => request<CompanyDetail>(`/companies/${encodeURIComponent(id)}`);
+export const decideCompanyPages = (id: string, status: "approved" | "rejected", url?: string) =>
+  send<string[]>("POST", `/companies/${encodeURIComponent(id)}/pages/decide`, { status, url: url ?? null });
