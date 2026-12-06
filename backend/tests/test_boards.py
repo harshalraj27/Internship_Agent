@@ -143,26 +143,23 @@ companies:
 """
 
 
-def test_companies_load_validate_and_sync(session, cfg):
-    path = cfg.config_dir / "companies.test.yaml"
+def test_companies_load_validate_and_sync(session, cfg, tmp_path):
+    path = tmp_path / "companies.yaml"  # never the owner's config/
     path.write_text(YAML, encoding="utf-8")
-    try:
-        entries = companies.load(cfg, path)
-        assert [c.id for c in entries] == ["acme", "beta"]
-        assert companies.sync_db(session, entries)["added"] == ["acme", "beta"]
-        session.flush()
-        assert companies.sync_db(session, entries)["unchanged"] == ["acme", "beta"]
-        changed = [entries[0].model_copy(update={"mode": "ignore"})]
-        rep = companies.sync_db(session, changed)
-        assert rep["changed"] == ["acme"] and rep["removed"] == ["beta"]
-        session.flush()
-        assert session.get(Company, "beta").removed_at is not None
-        actions = session.scalars(select(AuditLog.action).where(AuditLog.entity_type == "company"))
-        assert sorted(actions) == sorted(
-            ["company_add", "company_add", "company_change", "company_remove"]
-        )
-    finally:
-        path.unlink()
+    entries = companies.load(cfg, path)
+    assert [c.id for c in entries] == ["acme", "beta"]
+    assert companies.sync_db(session, entries)["added"] == ["acme", "beta"]
+    session.flush()
+    assert companies.sync_db(session, entries)["unchanged"] == ["acme", "beta"]
+    changed = [entries[0].model_copy(update={"mode": "ignore"})]
+    rep = companies.sync_db(session, changed)
+    assert rep["changed"] == ["acme"] and rep["removed"] == ["beta"]
+    session.flush()
+    assert session.get(Company, "beta").removed_at is not None
+    actions = session.scalars(select(AuditLog.action).where(AuditLog.entity_type == "company"))
+    assert sorted(actions) == sorted(
+        ["company_add", "company_add", "company_change", "company_remove"]
+    )
 
 
 @pytest.mark.parametrize(
