@@ -8,3 +8,11 @@
 Converted from the API's HTML `content` to plain text (tags stripped, entities decoded, UTF-8, LF).
 The first four lines (Title / Location / URL / Updated) come from the API's metadata fields.
 These are public postings; they contain nothing about the owner.
+
+## `board_titles.tsv`
+
+553 job titles (title only, no descriptions) from the public Greenhouse, Lever and Ashby board
+APIs of the 32 companies scanned on 2026-12-07: every intern title plus full-time titles near
+the classifier's exclusion boundaries (sales/solutions/forward-deployed/customer engineers,
+team words like tax/marketing, "AI" titles). Each row's expected family was reviewed by hand.
+Titles are public and contain nothing about the owner.

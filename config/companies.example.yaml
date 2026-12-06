@@ -1,0 +1,27 @@
+# Copy to config/companies.yaml (gitignored) and edit.
+# Whether a company has a relevant posting open is computed on every `ia scout` run and is
+# never stored here. `mode` is your override:
+#   auto              scan the public board; flag "posting open" or "speculative" from results
+#   speculative_only  no usable board; always a speculative target (needs careers_url)
+#   ignore            skip
+# Optional, only if you supply them: size, stage, website, public_pages (each page is
+# fetch-checked; `ia company pages-propose` proposes them, you approve).
+companies:
+  - id: example-gh
+    name: Example (Greenhouse)
+    ats: {kind: greenhouse, token: example}   # boards-api.greenhouse.io/v1/boards/<token>
+    mode: auto
+  - id: example-lever
+    name: Example (Lever)
+    ats: {kind: lever, token: example}        # api.lever.co/v0/postings/<token>
+  - id: example-ashby
+    name: Example (Ashby)
+    ats: {kind: ashby, token: example}        # api.ashbyhq.com/posting-api/job-board/<token>
+    size: "1000-5000"
+    stage: public
+  - id: example-careers
+    name: Example (careers page only)
+    careers_url: https://example.com/careers
+    mode: speculative_only
+    public_pages:
+      - {url: https://example.com/engineering-blog, kind: engineering}
