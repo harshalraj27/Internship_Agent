@@ -12,6 +12,22 @@ allowed_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 [batch]
 size = 10
 
+# Outreach (Phase 3). Personal values (signature, resume file name shown to recipients) are
+# not here: they go in data/candidate/outreach.toml (see `ia outreach setup`).
+[outreach]
+daily_cap = 5                # emails sent per local day, all kinds (follow-ups included)
+cooldown_days = 7            # same contact again only after this, or with a typed override
+followup_after_days = 7
+followups_enabled = true
+timezone = "Asia/Kolkata"
+
+[outreach.word_limits]       # owner decision 2026-12-08
+cold = 150
+referral = 170
+application = 120
+speculative = 150
+followup = 90
+
 # Free API providers, tried in this order; if all fail, the rules backend is used.
 # `name` must be unique (it keys the rate limiter and the ai_calls log).
 #

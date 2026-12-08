@@ -1,0 +1,102 @@
+"""An in-memory stand-in for the Gmail API used by outreach tests. It stores real MIME bytes
+(so normalize/hash run on them) and can be told to fail a send in a chosen way."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ia.outreach.gmail import GmailError
+
+
+class FakeGmail:
+    def __init__(self, owner: str) -> None:
+        self.owner = owner
+        self.drafts: dict[str, tuple[bytes, str | None]] = {}
+        self.sent: list[dict[str, Any]] = []  # {"id", "threadId", "raw"}
+        self.inbox: list[dict[str, Any]] = []  # metadata dicts
+        self.fail_send: str | None = None  # None | "timeout_after_send" | "timeout_before" | "400"
+        self.n = 0
+
+    def _id(self, p: str) -> str:
+        self.n += 1
+        return f"{p}{self.n}"
+
+    def create_draft(self, raw: bytes, thread_id: str | None = None) -> dict[str, Any]:
+        did = self._id("d")
+        self.drafts[did] = (raw, thread_id)
+        return {"id": did}
+
+    def update_draft(self, draft_id: str, raw: bytes, thread_id: str | None = None) -> dict:
+        if draft_id not in self.drafts:
+            raise GmailError("not found", status=404, definite=True)
+        self.drafts[draft_id] = (raw, thread_id)
+        return {"id": draft_id}
+
+    def get_draft_raw(self, draft_id: str) -> bytes:
+        if draft_id not in self.drafts:
+            raise GmailError("not found", status=404, definite=True)
+        return self.drafts[draft_id][0]
+
+    def owner_edits_in_gmail(self, draft_id: str, old: str, new: str) -> None:
+        """Edit the plain-text body the way a person would in Gmail (re-encodes the MIME)."""
+        from email import policy
+        from email.parser import BytesParser
+
+        raw, t = self.drafts[draft_id]
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        part = msg.get_body(preferencelist=("plain",))
+        text = part.get_content()
+        assert old in text
+        part.set_content(text.replace(old, new), charset="utf-8")
+        self.drafts[draft_id] = (msg.as_bytes(), t)
+
+    def send_draft(self, draft_id: str) -> dict[str, Any]:
+        if self.fail_send == "400":
+            raise GmailError("HTTP 400 invalid", status=400, definite=True)
+        if self.fail_send == "timeout_before":
+            raise GmailError("POST /drafts/send: ReadTimeout")
+        raw, thread = self.drafts.pop(draft_id)
+        mid = self._id("m")
+        msg = {"id": mid, "threadId": thread or self._id("t"), "raw": raw}
+        self.sent.append(msg)
+        if self.fail_send == "timeout_after_send":
+            raise GmailError("POST /drafts/send: ReadTimeout")
+        return {"id": mid, "threadId": msg["threadId"]}
+
+    def _meta_of_sent(self, m: dict[str, Any]) -> dict[str, Any]:
+        from email import policy
+        from email.parser import BytesParser
+
+        p = BytesParser(policy=policy.default).parsebytes(m["raw"])
+        return {"id": m["id"], "thread_id": m["threadId"], "labels": ["SENT"], "internal_ms": 0,
+                "headers": {"from": self.owner, "to": str(p["To"]), "subject": str(p["Subject"]),
+                            "message-id": f"<{m['id']}@fake>"}}  # fmt: skip
+
+    def list_messages(self, q: str, max_results: int = 20) -> list[str]:
+        if q.startswith("in:sent"):
+            return [m["id"] for m in self.sent if f"to:{self._to(m)}" in q][:max_results]
+        if q.startswith("from:(mailer-daemon"):
+            return [m["id"] for m in self.inbox if "mailer-daemon" in m["headers"]["from"]]
+        return []
+
+    def _to(self, m: dict[str, Any]) -> str:
+        return self._meta_of_sent(m)["headers"]["to"]
+
+    def get_message_meta(self, msg_id: str) -> dict[str, Any]:
+        for m in self.sent:
+            if m["id"] == msg_id:
+                return self._meta_of_sent(m)
+        for m in self.inbox:
+            if m["id"] == msg_id:
+                return m
+        raise GmailError("not found", status=404, definite=True)
+
+    def get_thread_meta(self, thread_id: str) -> list[dict[str, Any]]:
+        out = [self._meta_of_sent(m) for m in self.sent if m["threadId"] == thread_id]
+        return out + [m for m in self.inbox if m["thread_id"] == thread_id]
+
+    def receive(self, thread_id: str | None, sender: str, **headers: str) -> None:
+        mid = self._id("r")
+        self.inbox.append({"id": mid, "thread_id": thread_id or self._id("t"), "labels": ["INBOX"],
+                           "internal_ms": 1_800_000_000_000,
+                           "headers": {"from": sender, **headers}})  # fmt: skip

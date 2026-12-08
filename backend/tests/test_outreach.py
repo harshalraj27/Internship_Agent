@@ -1,0 +1,349 @@
+"""Phase 3 outreach end to end on SYNTHETIC data with a fake Gmail: contacts -> queue -> batch
+-> validator -> Gmail draft -> approval bound to the hash -> send / timeout / reconcile ->
+replies, bounces, follow-ups. No real email is sent (see test_gmail_live for the owner-only one).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from ia.core.ai import claude_batch
+from ia.core.db import session_scope
+from ia.core.models import (
+    Approval,
+    Claim,
+    ClaimCaveat,
+    ClaimSkill,
+    Company,
+    EvidenceSource,
+    Opportunity,
+    Outreach,
+    ResumeVariant,
+    utcnow,
+)
+from ia.outreach import compose, contacts, queue, send, sync
+
+from .fake_gmail import FakeGmail
+from .test_targets import run, tcfg  # noqa: F401  (fixture)
+
+OWNER = "owner@example.test"
+PDF = b"%PDF-1.4 SYNTHETIC resume\n%%EOF\n"
+
+
+@pytest.fixture
+def env(tcfg, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("IA_OWNER_ADDRESS", OWNER)
+    (tcfg.candidate_dir / "outreach.toml").write_text(
+        'signature = """\nTest Person\nExample University\n"""\n'
+        'attachment_name = "Test_Person_Resume.pdf"\n', encoding="utf-8")  # fmt: skip
+    (tcfg.resumes_dir / "main.pdf").write_bytes(PDF)
+    with session_scope(tcfg) as s:
+        run(s, tcfg)
+        src = EvidenceSource(kind="test", ref="test:1", path="x", content_hash="h")
+        s.add(src)
+        s.flush()
+        for cid, text, kind in (
+            ("C-W-001", "Built Widget Tracker with FastAPI and Docker.", "project"),
+            ("C-W-002", "Fixed 30/40 (75%) of the sampled benchmark tasks.", "metric"),
+            ("C-W-003", "The results are not comparable with published scores.", "project"),
+            ("C-W-004", "An old 88.89% result.", "metric"),
+        ):
+            s.add(Claim(id=cid, project_id="widget-tracker", kind=kind, text=text,
+                        status="CONFIRMED", source_id=src.id, source_ref="test:1",
+                        source_quote="SYNTHETIC",
+                        qualifier="historical" if cid == "C-W-004" else None))  # fmt: skip
+        s.flush()
+        s.add(ClaimSkill(claim_id="C-W-001", skill="fastapi"))
+        s.add(ClaimCaveat(caveat_id="C-W-003", target_id="C-W-002"))
+        v = s.get(ResumeVariant, "main") or ResumeVariant(id="main", file="main.tex",
+                                                           role_families_json="[]")  # fmt: skip
+        v.owner_pdf = "main.pdf"
+        s.merge(v)
+    return tcfg
+
+
+def ids(s):
+    acme = s.scalar(select(Opportunity).where(Opportunity.company_id == "acme"))
+    return acme.id
+
+
+def add_pat(s, email="pat@acme.test", name="Pat Doe", company="Acme"):
+    return contacts.add(s, name=name, company=company, email=email, role="Engineer",
+                        source="SYNTHETIC test", found_on="2026-12-08",
+                        relevance_note="works on search")  # fmt: skip
+
+
+JOB_OUT = {
+    "subject": "Software engineering internship at Acme",
+    "sentences": [
+        {"text": "I saw that Acme is hiring a Software Engineering Intern in Bengaluru.",
+         "kind": "opportunity_fact",
+         "jd_quote": "Software engineering intern in Bengaluru, India"},
+        {"text": "I built Widget Tracker with FastAPI and Docker.", "kind": "candidate_fact",
+         "claim_ids": ["C-W-001"], "new_paragraph": True},
+        {"text": "I would welcome a short conversation about the role.", "kind": "connective"},
+    ],
+}  # fmt: skip
+SPEC_OUT = {
+    "subject": "Internship interest at Delta",
+    "sentences": [
+        {"text": "Delta builds search in Bengaluru.", "kind": "company_fact", "page_id": 0,
+         "page_quote": "Delta builds search in Bengaluru"},
+        {"text": "I built Widget Tracker with FastAPI and Docker.", "kind": "candidate_fact",
+         "claim_ids": ["C-W-001"]},
+        {"text": "I would be glad to intern with the Delta team.", "kind": "connective"},
+    ],
+}  # fmt: skip
+
+
+def process(cfg, batch_id, rows):
+    """Play Claude Code: write outputs.jsonl, then import."""
+    with session_scope(cfg) as s:
+        folder = s.get(claude_batch.Batch, batch_id).dir
+    with open(f"{folder}/outputs.jsonl", "w", encoding="utf-8") as fh:
+        for tid, out in rows:
+            fh.write(json.dumps({"task_id": tid, "output": out}) + "\n")
+    with session_scope(cfg) as s:
+        return claude_batch.import_batch(s, cfg, batch_id)
+
+
+def drafted(env):
+    """Two outreach rows taken to DRAFTED: 1 cold (acme), 2 speculative (delta)."""
+    with session_scope(env) as s:
+        pat = add_pat(s)
+        dee = add_pat(s, "dee@delta.test", "Dee Lee", "delta")
+        o1 = queue.queue(s, env, contact_id=pat.id, kind="cold", opportunity_id=ids(s))
+        o2 = queue.queue(s, env, contact_id=dee.id, kind="speculative")
+        b, problems = compose.export(s, env)
+        page_id = json.loads(
+            s.scalar(select(claude_batch.BatchItem.input_json).where(
+                claude_batch.BatchItem.batch_id == b.id, claude_batch.BatchItem.task_id == "T002"))
+        )["pages"][0]["page_id"]  # fmt: skip
+        oid1, oid2, bid = o1.id, o2.id, b.id
+    assert problems == []
+    spec = json.loads(json.dumps(SPEC_OUT))
+    spec["sentences"][0]["page_id"] = page_id
+    bad = json.loads(json.dumps(spec))
+    bad["sentences"][0]["page_quote"] = "Delta builds search in Pune"
+    rep = process(env, bid, [("T001", JOB_OUT), ("T002", bad)])
+    assert [r.ok for r in rep.rows] == [True, False]
+    with session_scope(env) as s:
+        assert s.get(Outreach, oid2).status == "AWAITING_AI"  # one fix allowed
+    rep = process(env, bid, [("T002", spec)])  # Claude Code fixes the row once
+    assert rep.rows[-1].ok and rep.batch_status == "IMPORTED"
+    gm = FakeGmail(OWNER)
+    out = send.push_drafts(env, gm)
+    assert len(out["drafted"]) == 2
+    return gm, oid1, oid2
+
+
+def test_contacts_need_a_source_and_never_guess(env, tmp_path):
+    with session_scope(env) as s:
+        with pytest.raises(contacts.ContactError, match="source is required"):
+            contacts.add(s, name="A B", company="Acme", source="  ", email="a@acme.test")
+        with pytest.raises(contacts.ContactError, match="not an email"):
+            contacts.add(s, name="A B", company="Acme", source="x", email="a@acme")
+        c = add_pat(s, email="  Pat@Acme.TEST ")
+        assert (c.email, c.company_id, c.greet_as) == ("pat@acme.test", "acme", "Pat")
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text(
+        "company,contact_name,email,role,source,found_on,relevance_note\n"
+        'NewCo,"Ann One (CEO), Bo Two (CTO)",founders@newco.test,Founders,YC page,2026-12-08,x\n'
+        "NewCo,Cy Three,,CTO,YC page,2026-12-08,no email published\n"
+        "Acme,Pat Doe,pat@acme.test,Engineer,dup,2026-12-08,\n"
+        "Acme,Bad,not-an-email,Eng,x,2026-12-08,\n", encoding="utf-8")  # fmt: skip
+    with session_scope(env) as s:
+        rep = contacts.import_csv(s, csv_path)
+        assert len(rep.added) == 2 and len(rep.skipped) == 1 and len(rep.failed) == 1
+        rep2 = contacts.import_csv(s, csv_path)  # idempotent
+        assert rep2.added == [] and len(rep2.skipped) == 3
+        team = s.scalar(
+            select(contacts.Contact).where(contacts.Contact.email == "founders@newco.test")
+        )
+        assert team.greet_as == "NewCo team" and team.company_id is None
+        cy = s.scalar(select(contacts.Contact).where(contacts.Contact.name == "Cy Three"))
+        with pytest.raises(queue.QueueError, match="no email"):
+            queue.queue(s, env, contact_id=cy.id, kind="speculative")
+
+
+def test_queue_rules(env):
+    with session_scope(env) as s:
+        pat = add_pat(s)
+        opp = ids(s)
+        with pytest.raises(queue.QueueError, match="needs a job"):
+            queue.queue(s, env, contact_id=pat.id, kind="cold")
+        o = queue.queue(s, env, contact_id=pat.id, kind="cold", opportunity_id=opp)
+        assert o.status == "QUEUED" and o.variant_id == "main"
+        with pytest.raises(queue.QueueError, match="already outreach"):
+            queue.queue(s, env, contact_id=pat.id, kind="cold", opportunity_id=opp)
+        with pytest.raises(queue.QueueError, match="still QUEUED"):
+            queue.queue(s, env, contact_id=pat.id, kind="referral", opportunity_id=opp)
+        r = queue.queue(s, env, contact_id=pat.id, kind="referral", opportunity_id=opp,
+                        override_reason="different ask")  # fmt: skip
+        assert r.cooldown_override == "different ask"
+        contacts.set_status(s, pat.id, "blacklisted")
+        with pytest.raises(queue.QueueError, match="blacklisted"):
+            queue.queue(s, env, contact_id=pat.id, kind="application", opportunity_id=opp)
+
+
+def test_compose_input_has_only_confirmed_non_historical_claims(env):
+    with session_scope(env) as s:
+        pat = add_pat(s)
+        o = queue.queue(s, env, contact_id=pat.id, kind="cold", opportunity_id=ids(s))
+        inp = compose.build_input(s, env, o)
+    got = {c.id: c for c in inp.claims}
+    assert "C-W-004" not in got  # historical
+    assert got["C-W-002"].caveats == ["C-W-003"] and got["C-W-003"].caveat_of == ["C-W-002"]
+    assert inp.word_limit == 150 and "Bengaluru" in inp.jd_text and inp.pages == []
+    assert "outperforms" in inp.comparison_terms and inp.banned_phrases
+
+
+def test_draft_approve_send_and_edits_void_approval(env):
+    gm, oid1, _ = drafted(env)
+    r = send.review(env, gm, oid1)
+    assert r.matches and r.normalized["to"] == ["pat@acme.test"]
+    assert r.normalized["body"].startswith("Hi Pat,\n\nI saw that Acme")
+    assert r.normalized["body"].endswith("Test Person\nExample University")
+    assert r.normalized["attachments"][0]["name"] == "Test_Person_Resume.pdf"
+
+    # edited in Gmail after it was shown -> approval refused, nothing sent
+    with session_scope(env) as s:
+        did = compose.last_draft(s, oid1).gmail_draft_id
+    raw = gm.drafts[did][0]
+    gm.owner_edits_in_gmail(did, "short conversation", "long conversation")
+    with pytest.raises(send.SendError, match="edited after it was shown"):
+        send.approve_and_send(env, gm, oid1, r.live_hash)
+    gm.drafts[did] = (raw, None)
+
+    # owner edit in the dashboard: re-validated; failing edit needs an override reason
+    sents = json.loads(json.dumps(JOB_OUT["sentences"]))
+    sents[1]["text"] = "I built Widget Tracker with FastAPI, Docker and 3 users."
+    with session_scope(env) as s:
+        d = compose.owner_edit(s, env, oid1, subject=JOB_OUT["subject"], sentences=sents)
+        assert json.loads(d.errors_json) and s.get(Outreach, oid1).status == "NEEDS_HUMAN_EDIT"
+        sents[1]["text"] = "I built Widget Tracker with FastAPI and Docker for small teams."
+        d = compose.owner_edit(s, env, oid1, subject=JOB_OUT["subject"], sentences=sents)
+        assert json.loads(d.errors_json) == [] and s.get(Outreach, oid1).status == "READY"
+    send.push_drafts(env, gm)
+    with pytest.raises(send.SendError, match="changed since it was shown"):
+        send.approve_and_send(env, gm, oid1, r.live_hash)  # the old hash is void
+    r2 = send.review(env, gm, oid1)
+    assert r2.live_hash != r.live_hash and "small teams" in r2.normalized["body"]
+    assert send.approve_and_send(env, gm, oid1, r2.live_hash) == "SENT"
+    assert len(gm.sent) == 1 and gm.drafts.get(did) is None
+    with session_scope(env) as s:
+        o = s.get(Outreach, oid1)
+        assert o.gmail_message_id == gm.sent[0]["id"] and o.sent_at is not None
+        a = s.scalars(select(Approval).where(Approval.outreach_id == oid1)).all()
+        assert [(x.result, x.content_hash) for x in a] == [("sent", r2.live_hash)]
+    with pytest.raises(send.SendError, match="not waiting"):
+        send.approve_and_send(env, gm, oid1, r2.live_hash)  # never twice
+
+
+def test_timeout_after_send_reconciles_without_duplicate(env):
+    gm, oid1, oid2 = drafted(env)
+    gm.fail_send = "timeout_after_send"
+    assert send.approve_and_send(env, gm, oid1, send.review(env, gm, oid1).live_hash) == "SENT"
+    assert len(gm.sent) == 1  # sent once, found by reconcile, not resent
+    with session_scope(env) as s:
+        assert s.get(Outreach, oid1).gmail_message_id == gm.sent[0]["id"]
+
+    gm.fail_send = "timeout_before"  # unknown outcome, draft still there -> manual check
+    assert send.approve_and_send(env, gm, oid2, send.review(env, gm, oid2).live_hash) == (
+        "NEEDS_MANUAL_CHECK"
+    )
+    assert len(gm.sent) == 1
+    with pytest.raises(send.SendError, match="not waiting"):
+        send.approve_and_send(env, gm, oid2, "x")
+    assert send.resolve_manual(env, oid2, sent=False, note="not in Sent") == "CANCELLED"
+
+
+def test_definite_error_returns_to_drafted_and_daily_cap(env):
+    gm, oid1, oid2 = drafted(env)
+    gm.fail_send = "400"
+    assert send.approve_and_send(env, gm, oid1, send.review(env, gm, oid1).live_hash) == "DRAFTED"
+    gm.fail_send = None
+    env.outreach.daily_cap = 1
+    assert send.approve_and_send(env, gm, oid1, send.review(env, gm, oid1).live_hash) == "SENT"
+    with pytest.raises(send.SendError, match="daily cap reached"):
+        send.approve_and_send(env, gm, oid2, send.review(env, gm, oid2).live_hash)
+
+
+def test_reply_bounce_and_followups(env):
+    gm, oid1, oid2 = drafted(env)
+    for oid in (oid1, oid2):
+        send.approve_and_send(env, gm, oid, send.review(env, gm, oid).live_hash)
+    later = utcnow() + timedelta(days=8)
+    rep = sync.sync(env, gm, now=later)
+    assert len(rep.followups_queued) == 2 and rep.replied == []
+    assert sync.sync(env, gm, now=later).followups_queued == []  # one follow-up per email
+
+    with session_scope(env) as s:
+        t1 = s.get(Outreach, oid1).gmail_thread_id
+        t2 = s.get(Outreach, oid2).gmail_thread_id
+    gm.receive(t1, "Pat Doe <pat@acme.test>", subject="Re: hi")
+    gm.receive(t2, "Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
+               **{"x-failed-recipients": "dee@delta.test"})  # fmt: skip
+    rep = sync.sync(env, gm, now=later)
+    assert rep.replied == [str(oid1)] and rep.bounced == [str(oid2)]
+    assert len(rep.followups_cancelled) == 2  # suppressed on reply and on bounce
+    with session_scope(env) as s:
+        st = {o.id: o.status for o in s.scalars(select(Outreach))}
+    assert st[oid1] == "REPLIED" and st[oid2] == "BOUNCED"
+    assert sorted(v for k, v in st.items() if k not in (oid1, oid2)) == ["CANCELLED"] * 2
+    assert sync.sync(env, gm, now=later).replied == []  # idempotent
+
+
+def test_followup_is_composed_in_thread_without_attachment(env):
+    gm, oid1, _ = drafted(env)
+    send.approve_and_send(env, gm, oid1, send.review(env, gm, oid1).live_hash)
+    sync.sync(env, gm, now=utcnow() + timedelta(days=8))
+    with session_scope(env) as s:
+        f = s.scalar(select(Outreach).where(Outreach.parent_id == oid1))
+        b, _ = compose.export(s, env)
+        inp = compose.build_input(s, env, f)
+        fid, bid = f.id, b.id
+    assert inp.kind == "followup" and inp.word_limit == 90 and inp.previous_email is not None
+    out = {"subject": "Following up", "sentences": [
+        {"text": "I wanted to follow up on my note about the Acme internship.",
+         "kind": "connective"}]}  # fmt: skip
+    rows = [(f"T{n:03d}", out) for n in range(1, 3)]
+    process(env, bid, rows)
+    send.push_drafts(env, gm)
+    r = send.review(env, gm, fid)
+    assert r.normalized["attachments"] == [] and r.normalized["subject"].startswith("Re: ")
+    with session_scope(env) as s:
+        thread = s.get(Outreach, oid1).gmail_thread_id
+    assert send.approve_and_send(env, gm, fid, r.live_hash) == "SENT"
+    assert gm.sent[-1]["threadId"] == thread
+
+
+def test_batch_cancel_requeues_with_revision(env):
+    with session_scope(env) as s:
+        pat = add_pat(s)
+        o = queue.queue(s, env, contact_id=pat.id, kind="cold", opportunity_id=ids(s))
+        b, _ = compose.export(s, env)
+        oid, bid = o.id, b.id
+    bad = {**JOB_OUT, "sentences": [{"text": "I am a perfect fit for Acme.", "kind": "connective"}]}
+    process(env, bid, [("T001", bad)])
+    with session_scope(env) as s:
+        claude_batch.cancel_batch(s, bid, reason="test")
+        o = s.get(Outreach, oid)
+        assert o.status == "QUEUED" and o.compose_attempts == 1
+        b2, _ = compose.export(s, env)
+        inp = compose.build_input(s, env, o)
+        assert inp.revision is not None and any("banned" in e for e in inp.revision.errors)
+        bid2 = b2.id
+    process(env, bid2, [("T001", bad)])
+    with session_scope(env) as s:
+        assert s.get(Outreach, oid).status == "NEEDS_HUMAN_EDIT"  # second failure
+
+
+def test_company_lookup_for_contacts(env):
+    with session_scope(env) as s:
+        assert contacts.match_company(s, "ACME").id == "acme"
+        assert s.get(Company, "delta") is not None

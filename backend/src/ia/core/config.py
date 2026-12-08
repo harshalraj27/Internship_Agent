@@ -31,6 +31,24 @@ class BatchConfig(BaseModel):
     size: int = 10
 
 
+class OutreachConfig(BaseModel):
+    """Phase 3 outreach rules (non-personal). Personal values (signature, attachment file name)
+    live in data/candidate/outreach.toml, which only the owner writes."""
+
+    daily_cap: int = 5  # emails sent per local day, all kinds together (follow-ups too)
+    cooldown_days: int = 7  # no second email to the same contact within this, unless overridden
+    followup_after_days: int = 7
+    followups_enabled: bool = True
+    timezone: str = "Asia/Kolkata"  # where "today" is, for the daily cap
+    word_limits: dict[str, int] = {
+        "cold": 150,
+        "referral": 170,
+        "application": 120,
+        "speculative": 150,
+        "followup": 90,
+    }
+
+
 class ProviderConfig(BaseModel):
     name: str
     base_url: str
@@ -77,6 +95,7 @@ class Config(BaseModel):
     api: ApiConfig = ApiConfig()
     batch: BatchConfig = BatchConfig()
     free_api: FreeApiConfig = FreeApiConfig()
+    outreach: OutreachConfig = OutreachConfig()
 
     @property
     def config_dir(self) -> Path:
@@ -160,6 +179,7 @@ def load_config(root: Path | None = None) -> Config:
         api=ApiConfig(**raw.get("api", {})),
         batch=BatchConfig(**raw.get("batch", {})),
         free_api=FreeApiConfig(**raw.get("free_api", {})),
+        outreach=OutreachConfig(**raw.get("outreach", {})),
     )
 
 

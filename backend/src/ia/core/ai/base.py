@@ -103,6 +103,14 @@ def _claims_are_truthful(inp: BaseModel, out: BaseModel) -> list[str]:
     return check_output(inp, out)
 
 
+def _email_is_valid(inp: BaseModel, out: BaseModel) -> list[str]:
+    from ia.outreach.validate import check  # outreach layer owns the email rules (SPEC §4.3)
+
+    assert isinstance(inp, schemas.EmailComposeInput)
+    assert isinstance(out, schemas.EmailComposeOutput)
+    return check(inp, out)
+
+
 REGISTRY: dict[str, TaskSpec] = {
     "jd_extract": TaskSpec(
         name="jd_extract",
@@ -123,6 +131,16 @@ REGISTRY: dict[str, TaskSpec] = {
         instructions=schemas.CLAIM_EXTRACT_INSTRUCTIONS,
         backends=(Backend.CLAUDE_BATCH,),
         semantic_check=_claims_are_truthful,
+    ),
+    "email_compose": TaskSpec(
+        name="email_compose",
+        data_class=DataClass.PERSONAL,
+        input_model=schemas.EmailComposeInput,
+        output_model=schemas.EmailComposeOutput,
+        prompt_version="email-v1",
+        instructions=schemas.EMAIL_COMPOSE_INSTRUCTIONS,
+        backends=(Backend.CLAUDE_BATCH,),
+        semantic_check=_email_is_valid,
     ),
 }
 

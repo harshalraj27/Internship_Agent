@@ -47,11 +47,36 @@ OPPORTUNITY: dict[str, set[str]] = {
     "CLOSED": {"NEW"},
 }
 
+# Outreach (Phase 3, decision 015). One email to one contact.
+#   QUEUED        created by the owner (or a due follow-up); waits for the next batch export
+#   AWAITING_AI   in an exported Claude Code batch (stays here for the one revise round)
+#   READY         a draft passed the validator; no Gmail draft yet (Gmail not set up)
+#   DRAFTED       the Gmail draft exists and its content hash is stored: Approval queue
+#   NEEDS_HUMAN_EDIT  failed twice in batches, or an owner edit failed the validator
+#   SENDING       persisted BEFORE drafts.send is called; never sent again from here
+#   SENT / NEEDS_MANUAL_CHECK   result of the send or of reconciling an unknown result
+#   REPLIED / BOUNCED          from `ia sync`
+# SENDING -> DRAFTED only when Gmail answered with a definite error (the message was not sent).
+OUTREACH: dict[str, set[str]] = {
+    "QUEUED": {"AWAITING_AI", "CANCELLED"},
+    "AWAITING_AI": {"READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "QUEUED", "CANCELLED"},
+    "READY": {"DRAFTED", "NEEDS_HUMAN_EDIT", "CANCELLED"},
+    "DRAFTED": {"READY", "DRAFTED", "SENDING", "NEEDS_HUMAN_EDIT", "CANCELLED"},
+    "NEEDS_HUMAN_EDIT": {"READY", "DRAFTED", "CANCELLED"},
+    "SENDING": {"SENT", "NEEDS_MANUAL_CHECK", "DRAFTED"},
+    "NEEDS_MANUAL_CHECK": {"SENT", "CANCELLED"},
+    "SENT": {"REPLIED", "BOUNCED"},
+    "REPLIED": set(),
+    "BOUNCED": set(),
+    "CANCELLED": set(),
+}
+
 MACHINES: dict[str, dict[str, set[str]]] = {
     "batch": BATCH,
     "batch_item": BATCH_ITEM,
     "claim": CLAIM,
     "opportunity": OPPORTUNITY,
+    "outreach": OUTREACH,
 }
 
 
