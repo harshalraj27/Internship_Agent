@@ -395,3 +395,45 @@ def test_owner_attested_availability_claim(env):
                                                       kind="speculative"))  # fmt: skip
         cl = [x for x in inp.claims if x.id == c.id][0]
         assert cl.kind == "availability" and cl.repo_url is None
+
+
+def test_queue_with_owner_chosen_variant(env):
+    with session_scope(env) as s:
+        c = add_pat(s)
+        with pytest.raises(queue.QueueError, match="no resume variant"):
+            queue.queue(s, env, contact_id=c.id, kind="speculative", variant_id="nope")
+        o = queue.queue(s, env, contact_id=c.id, kind="speculative", variant_id="main")
+        assert o.variant_id == "main"
+        assert compose.resolve_attachment(s, env, o)[2] == "main"
+
+
+def test_superseded_claim_goes_stale_and_blocks_drafts_citing_it(env):
+    from ia.profile import claims as ledger
+
+    gm, oid1, _ = drafted(env)  # its draft cites C-W-001
+    old_text = "Available for a Summer 2030 internship of 8-14 weeks, in Testville."
+    with session_scope(env) as s:
+        old = ledger.attest(s, env, "availability", old_text)
+        ledger.confirm(s, old.id)
+        new = ledger.attest(s, env, "availability", "Available for a Summer 2030 internship "
+                            "of 8-14 weeks, anywhere in Testland.", supersedes=old.id)  # fmt: skip
+        assert old.status == "STALE" and old.stale_reason == f"superseded by {new.id}"
+        assert new.status == "PROPOSED" and new.supersedes == old.id
+        with pytest.raises(ledger.LedgerError, match="can't supersede"):
+            ledger.attest(s, env, "availability", "Another statement.", supersedes=old.id)
+        # edits validate against the ledger as it is now: a STALE claim can't be cited ...
+        sents = json.loads(json.dumps(JOB_OUT["sentences"]))
+        sents.append({"text": "I am available for a Summer 2030 internship of 8-14 weeks.",
+                      "kind": "candidate_fact", "claim_ids": [old.id]})  # fmt: skip
+        d = compose.owner_edit(s, env, oid1, subject=JOB_OUT["subject"], sentences=sents)
+        assert any("not in this task" in e for e in json.loads(d.errors_json))
+        # ... and a claim confirmed after export can
+        ledger.confirm(s, new.id)
+        sents[-1]["claim_ids"] = [new.id]
+        d = compose.owner_edit(s, env, oid1, subject=JOB_OUT["subject"], sentences=sents)
+        assert json.loads(d.errors_json) == []
+        # a valid draft citing a claim that later goes STALE is never pushed or sent
+        ledger.mark_project_stale(s, "widget-tracker", "test")
+        assert compose.uncitable(s, d) == ["C-W-001"]
+    out = send.push_drafts(env, gm)
+    assert any("no longer CONFIRMED" in x for x in out["skipped"]) and out["drafted"] == []

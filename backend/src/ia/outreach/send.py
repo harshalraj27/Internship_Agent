@@ -123,6 +123,10 @@ def push_drafts(cfg: Config, gm: GmailLike) -> dict[str, list[str]]:
             if o is None or d is None or not _usable(d):
                 out["skipped"].append(f"{oid}: no valid draft")
                 continue
+            bad = compose.uncitable(s, d)
+            if bad:
+                out["skipped"].append(f"{oid}: cites claims no longer CONFIRMED {bad}; edit it")
+                continue
             d.body = compose.render_body(s.get(Contact, o.contact_id).greet_as,  # type: ignore[union-attr]
                                          [compose.EmailSentence.model_validate(x)
                                           for x in json.loads(d.sentences_json)],
@@ -216,6 +220,9 @@ def approve_and_send(
         assert d is not None and d.gmail_draft_id
         if not _usable(d):
             raise SendError("the current draft has validator errors and no override")
+        bad = compose.uncitable(s, d)
+        if bad:
+            raise SendError(f"the draft cites claims that are no longer CONFIRMED: {bad}")
         if shown_hash != d.content_hash:
             raise SendError("the email changed since it was shown; reload and review again")
         live = content_hash(normalize(gm.get_draft_raw(d.gmail_draft_id)))

@@ -4467,6 +4467,17 @@
               }
             ],
             "title": "Override Reason"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
           }
         },
         "type": "object",

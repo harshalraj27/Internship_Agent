@@ -136,13 +136,15 @@ def outreach_queue(
     job: Annotated[int | None, typer.Option(help="opportunity id (job kinds)")] = None,
     company: Annotated[str | None, typer.Option(help="company id (speculative)")] = None,
     override: Annotated[str | None, typer.Option(help="reason to override the 7-day rule")] = None,
+    variant: Annotated[str | None, typer.Option(help="resume variant to attach")] = None,
 ) -> None:
     """Queue one email for the next composition batch."""
     cfg = get_config()
     try:
         with session_scope(cfg) as s:
             o = queue.queue(s, cfg, contact_id=contact_id, kind=kind, opportunity_id=job,
-                            company_id=company, override_reason=override)  # fmt: skip
+                            company_id=company, override_reason=override,
+                            variant_id=variant)  # fmt: skip
             console.print(f"queued outreach {o.id} ({o.kind}, {o.company_name})")
     except queue.QueueError as e:
         _fail(str(e))

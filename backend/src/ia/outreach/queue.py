@@ -17,7 +17,14 @@ from sqlalchemy.orm import Session
 
 from ia.core import audit, states
 from ia.core.config import Config
-from ia.core.models import Contact, MatchAssessment, Opportunity, Outreach, utcnow
+from ia.core.models import (
+    Contact,
+    MatchAssessment,
+    Opportunity,
+    Outreach,
+    ResumeVariant,
+    utcnow,
+)
 from ia.outreach import contacts
 
 JOB_KINDS = ("cold", "referral", "application")
@@ -81,6 +88,7 @@ def queue(
     opportunity_id: int | None = None,
     company_id: str | None = None,
     override_reason: str | None = None,
+    variant_id: str | None = None,
 ) -> Outreach:
     if kind not in KINDS:
         raise QueueError(f"kind must be one of {KINDS}")
@@ -137,7 +145,11 @@ def queue(
                          "give an override reason to queue another")  # fmt: skip
 
     variant = None
-    if opp is not None:
+    if variant_id is not None:  # owner's choice of resume for this email
+        if session.get(ResumeVariant, variant_id) is None:
+            raise QueueError(f"no resume variant {variant_id!r}")
+        variant = variant_id
+    elif opp is not None:
         m = session.get(MatchAssessment, opp.id)
         variant = m.variant_id if m else None
     row = Outreach(kind=kind, opportunity_id=opp.id if opp else None, company_id=company_id,

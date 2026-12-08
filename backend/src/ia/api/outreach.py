@@ -85,6 +85,7 @@ class QueueIn(BaseModel):
     opportunity_id: int | None = None
     company_id: str | None = None
     override_reason: str | None = None
+    variant_id: str | None = None  # resume to attach; default: the job's match or default_variant
 
 
 class OutreachRow(BaseModel):
@@ -353,7 +354,8 @@ def make_router(
         try:
             o = queue.queue(s, cfg, contact_id=body.contact_id, kind=body.kind,
                             opportunity_id=body.opportunity_id, company_id=body.company_id,
-                            override_reason=body.override_reason)  # fmt: skip
+                            override_reason=body.override_reason,
+                            variant_id=body.variant_id)  # fmt: skip
         except queue.QueueError as e:
             raise HTTPException(422, str(e)) from None
         return _row(s, o)
@@ -403,7 +405,8 @@ def make_router(
         try:
             compose.owner_edit(s, cfg, outreach_id, subject=body.subject,
                                sentences=body.sentences,
-                               override_reason=body.override_reason)  # fmt: skip
+                               override_reason=body.override_reason,
+                            variant_id=body.variant_id)  # fmt: skip
         except (compose.ComposeError, states.InvalidTransition) as e:
             raise HTTPException(409, str(e)) from None
         s.flush()
