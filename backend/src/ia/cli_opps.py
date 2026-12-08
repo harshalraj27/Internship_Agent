@@ -227,7 +227,7 @@ def company_pages_propose(
     url: str,
     kind: Annotated[str, typer.Option(help="careers|blog|engineering|product")] = "engineering",
 ) -> None:
-    """Fetch-check a public page and store it as `proposed` (the owner approves it)."""
+    """Fetch-check a public page and store it: approved, or generic by rule (decision 014)."""
     if kind not in ("careers", "blog", "engineering", "product"):
         _fail("kind must be careers|blog|engineering|product")
     cfg = get_config()
@@ -256,17 +256,28 @@ def company_pages_approve(
     company_id: str,
     url: Annotated[str | None, typer.Option(help="One URL; default: all proposed")] = None,
 ) -> None:
-    """Owner: approve proposed pages (only approved pages are used or quoted)."""
+    """Owner: approve a generic page (default: all generic/proposed ones)."""
     _decide(company_id, url, "approved")
 
 
 @company_app.command("pages-reject")
 def company_pages_reject(
     company_id: str,
-    url: Annotated[str | None, typer.Option(help="One URL; default: all proposed")] = None,
+    url: Annotated[str | None, typer.Option(help="One URL; default: all of the company's")] = None,
 ) -> None:
-    """Owner: reject proposed pages."""
+    """Owner: hide pages (never used or quoted)."""
     _decide(company_id, url, "rejected")
+
+
+@company_app.command("pages-review")
+def company_pages_review() -> None:
+    """Apply the auto-accept rule to pages still `proposed` (from before decision 014)."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        out = pages_mod.auto_review(s)
+    for status, items in out.items():
+        for i in items:
+            console.print(f"{status}: {i}")
 
 
 @company_app.command("profile-propose")
@@ -279,7 +290,8 @@ def company_profile_propose(
     stage_url: Annotated[str | None, typer.Option()] = None,
     stage_quote: Annotated[str | None, typer.Option(help="exact text on that page")] = None,
 ) -> None:
-    """Propose size/stage from public pages; each quote is checked on the fetched page."""
+    """Size/stage from public pages; each quote is checked on the fetched page, then the
+    values are accepted automatically (decision 014)."""
     cfg = get_config()
     try:
         with session_scope(cfg) as s, web.client() as http:
@@ -289,12 +301,12 @@ def company_profile_propose(
                                  stage_quote=stage_quote)  # fmt: skip
     except profiles_mod.ProfileError as e:
         _fail(f"{company_id}: {e}")
-    console.print(f"proposed {company_id}: employees={employees} stage={stage}")
+    console.print(f"accepted {company_id}: employees={employees} stage={stage}")
 
 
 @company_app.command("profiles")
 def company_profiles() -> None:
-    """Proposed / approved size and stage per company, with the quoted sources."""
+    """Size and stage per company, with the quoted sources and status."""
     cfg = get_config()
     with session_scope(cfg) as s:
         t = Table("company", "status", "employees", "stage", "sources")
@@ -321,7 +333,7 @@ def _decide_profile(company_id: str | None, status: str) -> None:
 def company_profile_approve(
     company_id: Annotated[str | None, typer.Argument(help="default: every proposed")] = None,
 ) -> None:
-    """Owner: approve proposed size/stage (only approved values change the score)."""
+    """Owner: re-approve a rejected value (default: every proposed one)."""
     _decide_profile(company_id, "approved")
 
 
@@ -329,8 +341,25 @@ def company_profile_approve(
 def company_profile_reject(
     company_id: Annotated[str | None, typer.Argument(help="default: every proposed")] = None,
 ) -> None:
-    """Owner: reject proposed size/stage."""
+    """Owner: reject a company's size/stage (removed from the score)."""
     _decide_profile(company_id, "rejected")
+
+
+@company_app.command("profile-edit")
+def company_profile_edit(
+    company_id: str,
+    employees: Annotated[int | None, typer.Option()] = None,
+    stage: Annotated[str | None, typer.Option(help="|".join(profiles_mod.STAGES))] = None,
+) -> None:
+    """Owner: set size/stage directly (replaces quoted values; you are the source)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            profiles_mod.owner_edit(s, company_id, employees=employees, stage=stage)
+            targets_mod.compute(s, cfg)
+    except profiles_mod.ProfileError as e:
+        _fail(str(e))
+    console.print(f"{company_id}: employees={employees} stage={stage} (owner_edit)")
 
 
 @company_app.command("check-urls")

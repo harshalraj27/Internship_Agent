@@ -179,8 +179,87 @@ def _check_provider_online(c: httpx.Client, i: int, p, key: str, name: str) -> C
     )
 
 
-def check_gmail(cfg: Config) -> Check:
-    return Check("Gmail token", SKIP, "not needed until Phase 3")
+def check_gmail(cfg: Config) -> list[Check]:
+    """Offline: client JSON, token age (Testing-mode refresh tokens last ~7 days), owner
+    address, signature. Never prints a secret."""
+    import time
+
+    from ia.outreach import gmail, personal
+
+    out: list[Check] = []
+    owner = cfg.secrets().ia_owner_address
+    out.append(
+        Check("Owner address", OK, owner)
+        if owner
+        else Check(
+            "Owner address",
+            WARN,
+            "IA_OWNER_ADDRESS not set",
+            "Add IA_OWNER_ADDRESS=<your Gmail> to .env",
+        )
+    )
+    if not gmail.client_path(cfg).exists():
+        out.append(
+            Check(
+                "Gmail",
+                SKIP,
+                "no OAuth client yet",
+                f"Save the Desktop OAuth client JSON as {gmail.client_path(cfg)}",
+            )
+        )
+    else:
+        info = gmail.token_info(cfg)
+        if info is None:
+            out.append(
+                Check(
+                    "Gmail",
+                    WARN,
+                    "client present, not connected",
+                    "Run `uv run ia gmail auth` and consent in your browser",
+                )
+            )
+        else:
+            got = info.get("obtained_at") or ""
+            age_d = None
+            try:
+                t0 = time.mktime(time.strptime(got, "%Y-%m-%dT%H:%M:%SZ"))
+                age_d = (time.time() - t0) / 86400
+            except ValueError:
+                pass
+            if age_d is not None and age_d > 6:
+                out.append(
+                    Check(
+                        "Gmail",
+                        WARN,
+                        f"token from {got[:10]} (Testing mode: ~7 days)",
+                        "Run `uv run ia gmail auth` again",
+                    )
+                )
+            elif owner and info.get("account") and info["account"].lower() != owner.lower():
+                out.append(
+                    Check(
+                        "Gmail",
+                        FAIL,
+                        f"connected as {info['account']}, not {owner}",
+                        "Run `uv run ia gmail auth` with your own account",
+                    )
+                )
+            else:
+                out.append(
+                    Check("Gmail", OK, f"connected as {info.get('account')} since {got[:10]}")
+                )
+    me = personal.load(cfg)
+    out.append(
+        Check("Email signature", OK, str(me.path))
+        if me.ready
+        else Check(
+            "Email signature",
+            WARN,
+            f"{me.path}: {me.error}" if me.error else f"{me.path} has no signature",
+            'Write `signature = """..."""` there (see `ia outreach setup`)',
+        )
+    )
+    return out
 
 
 def run_all(cfg: Config, *, online: bool = True) -> list[Check]:

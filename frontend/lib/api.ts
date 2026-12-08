@@ -74,3 +74,44 @@ export const decideCompanyProfile = (id: string, status: "approved" | "rejected"
   send<string[]>("POST", `/companies/${encodeURIComponent(id)}/profile/decide`, { status });
 export const decideCompanyPages =(id: string, status: "approved" | "rejected", url?: string) =>
   send<string[]>("POST", `/companies/${encodeURIComponent(id)}/pages/decide`, { status, url: url ?? null });
+
+// ---- Phase 3: contacts, outreach, Gmail, Today / Pipeline
+export type Contact = S["ContactOut"];
+export type ContactIn = S["ContactIn"];
+export type OutreachRow = S["OutreachRow"];
+export type OutreachDetail = S["OutreachDetail"];
+export type QueueIn = S["QueueIn"];
+export type Today = S["Today"];
+export type Pipeline = S["Pipeline"];
+export type ActionOut = S["ActionOut"];
+export type BatchOut = S["BatchOut"];
+export type SentenceOut = S["SentenceOut"];
+
+export const listContacts = () => request<Contact[]>("/contacts");
+export const addContact = (body: ContactIn) => send<Contact>("POST", "/contacts", body);
+export const importContacts = (csv_text: string) =>
+  send<{ added: string[]; skipped: string[]; failed: string[] }>("POST", "/contacts/import", { csv_text });
+export const setContactStatus = (id: number, status: "active" | "blacklisted") =>
+  send<Contact>("POST", `/contacts/${id}/status`, { status });
+
+export const listOutreach = () => request<OutreachRow[]>("/outreach");
+export const getOutreach = (id: number) => request<OutreachDetail>(`/outreach/${id}`);
+export const queueOutreach = (body: QueueIn) => send<OutreachRow>("POST", "/outreach", body);
+export const editOutreach = (
+  id: number,
+  body: { subject: string; sentences: Record<string, unknown>[]; override_reason?: string | null },
+) => send<OutreachDetail>("POST", `/outreach/${id}/edit`, body);
+export const resetOutreach = (id: number) => send<OutreachRow>("POST", `/outreach/${id}/reset`, {});
+export const cancelOutreach = (id: number, reason: string) =>
+  send<OutreachRow>("POST", `/outreach/${id}/cancel`, { reason });
+export const exportOutreach = () => send<ActionOut>("POST", "/outreach/export", {});
+export const pushDrafts = () => send<ActionOut>("POST", "/outreach/drafts", {});
+// The per-email approval: sends only if `content_hash` is the hash you were shown.
+export const approveAndSend = (id: number, content_hash: string) =>
+  send<ActionOut>("POST", `/outreach/${id}/send`, { content_hash });
+export const resolveOutreach = (id: number, sent: boolean, note: string) =>
+  send<ActionOut>("POST", `/outreach/${id}/resolve`, { sent, note });
+export const syncGmail = () => send<ActionOut>("POST", "/sync", {});
+export const getToday = () => request<Today>("/today");
+export const getPipeline = () => request<Pipeline>("/pipeline");
+export const listBatches = () => request<BatchOut[]>("/batches");

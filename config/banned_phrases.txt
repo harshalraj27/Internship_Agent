@@ -1,0 +1,32 @@
+# Phrases never allowed in an email subject or body (case-insensitive substring match).
+# One per line; lines starting with # are comments. Draft by Claude Code 2026-12-08; owner edits.
+I hope this email finds you well
+I hope this finds you well
+I am writing to express
+passionate about
+I am confident that
+perfect fit
+ideal candidate
+dream company
+rockstar
+ninja
+world-class
+cutting-edge
+state-of-the-art
+revolutionary
+game-changer
+game changer
+synergy
+leverage my
+delve
+I would be thrilled
+look forward to hearing from you at your earliest convenience
+please find attached
+to whom it may concern
+dear sir
+dear madam
+sir/madam
+kindly
+do the needful
+pick your brain
+quick call

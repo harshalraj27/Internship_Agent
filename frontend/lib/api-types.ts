@@ -366,10 +366,324 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit Profile
+         * @description Owner sets size/stage directly; replaces the quoted values.
+         */
+        post: operations["editCompanyProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Contacts */
+        get: operations["listContacts"];
+        put?: never;
+        /** Add Contact */
+        post: operations["addContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Contacts */
+        post: operations["importContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/{contact_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Contact Status */
+        post: operations["setContactStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Outreach */
+        get: operations["listOutreach"];
+        put?: never;
+        /** Queue Outreach */
+        post: operations["queueOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Outreach */
+        get: operations["getOutreach"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Outreach */
+        post: operations["editOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Draft
+         * @description Rewrite the Gmail draft from the validated version (after an edit in Gmail).
+         */
+        post: operations["resetOutreachDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Outreach */
+        post: operations["cancelOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Outreach */
+        post: operations["exportOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Push Drafts */
+        post: operations["pushDrafts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve And Send
+         * @description The per-email approval. Sends only if the hash is what the owner was shown.
+         */
+        post: operations["approveAndSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve */
+        post: operations["resolveOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Gmail */
+        post: operations["syncGmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Batches */
+        get: operations["listBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Today */
+        get: operations["getToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pipeline */
+        get: operations["getPipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionOut */
+        ActionOut: {
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Details
+             * @default {}
+             */
+            details: {
+                [key: string]: unknown;
+            };
+        };
         /** AddIn */
         AddIn: {
             /** Company */
@@ -382,6 +696,26 @@ export interface components {
             url?: string | null;
             /** Text */
             text?: string | null;
+        };
+        /** BatchOut */
+        BatchOut: {
+            /** Id */
+            id: string;
+            /** Task Type */
+            task_type: string;
+            /** Status */
+            status: string;
+            /** Items */
+            items: number;
+            /** Valid */
+            valid: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Command */
+            command: string;
         };
         /** BoardFetchOut */
         BoardFetchOut: {
@@ -413,6 +747,13 @@ export interface components {
         CaveatIn: {
             /** Targets */
             targets: string[];
+        };
+        /** CitedClaim */
+        CitedClaim: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
         };
         /** ClaimOut */
         ClaimOut: {
@@ -556,6 +897,64 @@ export interface components {
             /** Resolved At */
             resolved_at: string | null;
         };
+        /** ContactIn */
+        ContactIn: {
+            /** Name */
+            name: string;
+            /** Company */
+            company: string;
+            /** Source */
+            source: string;
+            /** Email */
+            email?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Found On */
+            found_on?: string | null;
+            /** Relevance Note */
+            relevance_note?: string | null;
+        };
+        /** ContactOut */
+        ContactOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string | null;
+            /** Role */
+            role: string | null;
+            /** Company Id */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string;
+            /** Greet As */
+            greet_as: string;
+            /** Source */
+            source: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Found On */
+            found_on: string | null;
+            /** Relevance Note */
+            relevance_note: string | null;
+            /** Status */
+            status: string;
+            /** Sendable */
+            sendable: boolean;
+            /** Last Sent At */
+            last_sent_at: string | null;
+        };
+        /** ContactStatusIn */
+        ContactStatusIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "blacklisted";
+        };
         /** CoverageLine */
         CoverageLine: {
             /** Line */
@@ -577,6 +976,11 @@ export interface components {
             claims: string[];
             /** Uncovered Numbers */
             uncovered_numbers: string[];
+        };
+        /** CsvIn */
+        CsvIn: {
+            /** Csv Text */
+            csv_text: string;
         };
         /** Dimension */
         Dimension: {
@@ -601,10 +1005,49 @@ export interface components {
             /** Fix */
             fix: string | null;
         };
-        /** EditIn */
-        EditIn: {
-            /** Text */
-            text: string;
+        /** DraftOut */
+        DraftOut: {
+            /** Version */
+            version: number;
+            /** Origin */
+            origin: string;
+            /** Subject */
+            subject: string;
+            /** Sentences */
+            sentences: components["schemas"]["SentenceOut"][];
+            /** Body */
+            body: string;
+            /** Errors */
+            errors: string[];
+            /** Override Reason */
+            override_reason: string | null;
+            /** Attachment Name */
+            attachment_name: string | null;
+            /** Attachment Sha256 */
+            attachment_sha256: string | null;
+            /** Gmail Draft Id */
+            gmail_draft_id: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** EventOut */
+        EventOut: {
+            /** Kind */
+            kind: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            } | null;
         };
         /** EvidenceOut */
         EvidenceOut: {
@@ -675,6 +1118,15 @@ export interface components {
              * Format: date-time
              */
             time: string;
+        };
+        /** ImportOut */
+        ImportOut: {
+            /** Added */
+            added: string[];
+            /** Skipped */
+            skipped: string[];
+            /** Failed */
+            failed: string[];
         };
         /**
          * LabelIn
@@ -802,6 +1254,97 @@ export interface components {
              */
             last_seen_at: string;
         };
+        /** OutreachDetail */
+        OutreachDetail: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cold" | "referral" | "application" | "speculative" | "followup";
+            /** Status */
+            status: string;
+            /** Company Id */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string;
+            /** Opportunity Id */
+            opportunity_id: number | null;
+            /** Role Title */
+            role_title: string | null;
+            /** Contact Id */
+            contact_id: number;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Email */
+            contact_email: string | null;
+            /** Parent Id */
+            parent_id: number | null;
+            /** Variant Id */
+            variant_id: string | null;
+            /** Batch Id */
+            batch_id: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Replied At */
+            replied_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            contact: components["schemas"]["ContactOut"];
+            draft: components["schemas"]["DraftOut"] | null;
+            review: components["schemas"]["ReviewOut"] | null;
+            /** Review Error */
+            review_error: string | null;
+            /** Last Errors */
+            last_errors: string[];
+            /** Events */
+            events: components["schemas"]["EventOut"][];
+        };
+        /** OutreachRow */
+        OutreachRow: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cold" | "referral" | "application" | "speculative" | "followup";
+            /** Status */
+            status: string;
+            /** Company Id */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string;
+            /** Opportunity Id */
+            opportunity_id: number | null;
+            /** Role Title */
+            role_title: string | null;
+            /** Contact Id */
+            contact_id: number;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Email */
+            contact_email: string | null;
+            /** Parent Id */
+            parent_id: number | null;
+            /** Variant Id */
+            variant_id: string | null;
+            /** Batch Id */
+            batch_id: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Replied At */
+            replied_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** PageDecisionIn */
         PageDecisionIn: {
             /** Url */
@@ -824,7 +1367,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "proposed" | "approved" | "rejected";
+            status: "proposed" | "approved" | "generic" | "rejected";
             /** Http Status */
             http_status: number | null;
             /** Title */
@@ -839,6 +1382,21 @@ export interface components {
              */
             fetched_at: string;
         };
+        /** Pipeline */
+        Pipeline: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** By Kind */
+            by_kind: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Rows */
+            rows: components["schemas"]["OutreachRow"][];
+        };
         /** ProfileDecisionIn */
         ProfileDecisionIn: {
             /**
@@ -846,6 +1404,13 @@ export interface components {
              * @enum {string}
              */
             status: "approved" | "rejected";
+        };
+        /** ProfileEditIn */
+        ProfileEditIn: {
+            /** Employees */
+            employees?: number | null;
+            /** Stage */
+            stage?: string | null;
         };
         /** ProfileOut */
         ProfileOut: {
@@ -865,7 +1430,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "proposed" | "approved" | "rejected";
+            status: "proposed" | "approved" | "rejected" | "owner_edit";
             /**
              * Proposed At
              * Format: date-time
@@ -891,6 +1456,22 @@ export interface components {
             /** Removed */
             removed: boolean;
         };
+        /** QueueIn */
+        QueueIn: {
+            /** Contact Id */
+            contact_id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cold" | "referral" | "application" | "speculative";
+            /** Opportunity Id */
+            opportunity_id?: number | null;
+            /** Company Id */
+            company_id?: string | null;
+            /** Override Reason */
+            override_reason?: string | null;
+        };
         /** Reason */
         Reason: {
             /** Rule */
@@ -905,10 +1486,95 @@ export interface components {
             /** Quote */
             quote: string | null;
         };
+        /** ReasonIn */
+        ReasonIn: {
+            /**
+             * Reason
+             * @default cancelled by owner
+             */
+            reason: string;
+        };
         /** RejectIn */
         RejectIn: {
             /** Reason */
             reason: string;
+        };
+        /** ResolveIn */
+        ResolveIn: {
+            /** Sent */
+            sent: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Sender */
+            sender: string;
+            /** To */
+            to: string[];
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /** Attachments */
+            attachments: {
+                [key: string]: unknown;
+            }[];
+            /** Live Hash */
+            live_hash: string;
+            /** Matches Validated */
+            matches_validated: boolean;
+            /** What Happens */
+            what_happens: string;
+        };
+        /** SendIn */
+        SendIn: {
+            /** Content Hash */
+            content_hash: string;
+        };
+        /** SentenceOut */
+        SentenceOut: {
+            /** Text */
+            text: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Claim Ids
+             * @default []
+             */
+            claim_ids: string[];
+            /**
+             * Claims
+             * @default []
+             */
+            claims: components["schemas"]["CitedClaim"][];
+            /** Jd Quote */
+            jd_quote?: string | null;
+            /** Page Id */
+            page_id?: number | null;
+            /** Page Quote */
+            page_quote?: string | null;
+            /**
+             * New Paragraph
+             * @default false
+             */
+            new_paragraph: boolean;
+        };
+        /** Setup */
+        Setup: {
+            /** Owner Address */
+            owner_address: boolean;
+            /** Signature */
+            signature: boolean;
+            /** Gmail Client */
+            gmail_client: boolean;
+            /** Gmail Connected */
+            gmail_connected: boolean;
+            /** Gmail Account */
+            gmail_account: string | null;
         };
         /** Signal */
         Signal: {
@@ -949,6 +1615,30 @@ export interface components {
              * @enum {string}
              */
             status: "SHORTLISTED" | "SKIPPED" | "NEW";
+        };
+        /** Today */
+        Today: {
+            setup: components["schemas"]["Setup"];
+            /** Sent Today */
+            sent_today: number;
+            /** Daily Cap */
+            daily_cap: number;
+            /** Awaiting Approval */
+            awaiting_approval: components["schemas"]["OutreachRow"][];
+            /** Needs Attention */
+            needs_attention: components["schemas"]["OutreachRow"][];
+            /** Queued */
+            queued: number;
+            /** Pending Batches */
+            pending_batches: components["schemas"]["BatchOut"][];
+            /** Replies */
+            replies: components["schemas"]["OutreachRow"][];
+            /** Followups Open */
+            followups_open: components["schemas"]["OutreachRow"][];
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
         };
         /** TopClaim */
         TopClaim: {
@@ -996,6 +1686,22 @@ export interface components {
             reorder_only: boolean | null;
             /** Coverage */
             coverage: components["schemas"]["CoverageLine"][];
+        };
+        /** EditIn */
+        ia__api__outreach__EditIn: {
+            /** Subject */
+            subject: string;
+            /** Sentences */
+            sentences: {
+                [key: string]: unknown;
+            }[];
+            /** Override Reason */
+            override_reason?: string | null;
+        };
+        /** EditIn */
+        ia__api__profile__EditIn: {
+            /** Text */
+            text: string;
         };
     };
     responses: never;
@@ -1170,7 +1876,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EditIn"];
+                "application/json": components["schemas"]["ia__api__profile__EditIn"];
             };
         };
         responses: {
@@ -1659,6 +2365,550 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    editCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactOut"][];
+                };
+            };
+        };
+    };
+    addContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    importContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsvIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setContactStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listOutreach: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    queueOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getOutreach: {
+        parameters: {
+            query?: {
+                review?: boolean;
+            };
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    editOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ia__api__outreach__EditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resetOutreachDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutreachRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exportOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+        };
+    };
+    pushDrafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+        };
+    };
+    approveAndSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolveOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    syncGmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+        };
+    };
+    listBatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"][];
+                };
+            };
+        };
+    };
+    getToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Today"];
+                };
+            };
+        };
+    };
+    getPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pipeline"];
                 };
             };
         };

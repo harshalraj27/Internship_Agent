@@ -52,12 +52,18 @@ def test_lists_detail_and_owner_actions(tcfg):  # noqa: F811
     assert acme_d["board_fetches"][0]["relevant_ft_india"] == 1
     assert len(acme_d["opportunities"]) == 1
 
-    r = c.post("/companies/delta/pages/decide", json={"status": "rejected"}, headers=JSON)
-    assert r.status_code == 404  # nothing is `proposed`; approved pages stay approved
+    r = c.post("/companies/nope/pages/decide", json={"status": "rejected"}, headers=JSON)
+    assert r.status_code == 404
     r = c.post("/companies/delta/pages/decide",
                json={"url": "https://delta.example.test/eng", "status": "rejected"},
                headers=JSON)  # fmt: skip
     assert r.json() == ["https://delta.example.test/eng"]
+
+    # owner edits size/stage directly; the speculative score is recomputed
+    r = c.post("/companies/gamma/profile", json={"employees": 90, "stage": "seed"}, headers=JSON)
+    assert r.status_code == 200 and r.json()["status"] == "owner_edit"
+    r = c.post("/companies/gamma/profile", json={"stage": "unicorn"}, headers=JSON)
+    assert r.status_code == 422
 
 
 def test_labels_set_in_parts_snapshot_the_verdict_and_feed_eval(tcfg):  # noqa: F811

@@ -255,13 +255,13 @@ Sources:
 - **Manual (first-class):** dashboard "Add job" (URL or pasted JD) and `ia add`. Fetch public pages; otherwise accept pasted text. Most real leads (LinkedIn, Unstop, Internshala, friends, campus groups) come in this way; the tool never logs into those sites.
 - **Boards:** Greenhouse `boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true`, Lever `api.lever.co/v0/postings/{company}?mode=json`, Ashby `api.ashbyhq.com/posting-api/job-board/{name}` for companies in `config/companies.yaml`. Claude Code proposes an initial list (India offices or roles open to Indian students in the target role families), verifies each token returns data, and the owner edits it.
 
-**`config/companies.yaml`** (gitignored; example committed; mirrored into `companies` with an entry hash, like `projects.yaml`). Every company is tracked, with or without a current intern posting. Entry: `id`, `name`, optional `ats: {kind: greenhouse|lever|ashby, token}`, optional `careers_url` (checked to load before it is added), optional `size`/`stage` (owner), `public_pages` (URLs proposed by Claude Code after fetching each one, approved by the owner), `notes`, `mode: auto | speculative_only | ignore`. **"Posting open" vs "speculative" is computed on every scout run** (a company is "posting open" when it has ≥1 relevant intern opportunity that is not INELIGIBLE) and is never written back to the YAML; `mode` is the owner's override (`speculative_only` = never fetch a board, rank only as a speculative target; `ignore` = skip).
+**`config/companies.yaml`** (gitignored; example committed; mirrored into `companies` with an entry hash, like `projects.yaml`). Every company is tracked, with or without a current intern posting. Entry: `id`, `name`, optional `ats: {kind: greenhouse|lever|ashby, token}`, optional `careers_url` (checked to load before it is added), optional `size`/`stage` (owner), `public_pages` (URLs proposed by Claude Code after fetching each one; accepted automatically by the fetch check and generic-page rule, owner can hide them: decision 014), `notes`, `mode: auto | speculative_only | ignore`. **"Posting open" vs "speculative" is computed on every scout run** (a company is "posting open" when it has ≥1 relevant intern opportunity that is not INELIGIBLE) and is never written back to the YAML; `mode` is the owner's override (`speculative_only` = never fetch a board, rank only as a speculative target; `ignore` = skip).
 
 **Speculative targets (owner decision, 2026-12-07).** A `company_target` is a company with no open relevant intern posting (or `mode: speculative_only`). It has no JD; eligibility is UNCERTAIN by default ("no posting"). Phase 2 covers discovery, signals and ranking only (no email). Hiring-signal score from free data, deterministic, weights in `config/scoring.yaml` (`speculative:`), shown as a breakdown:
 - open relevant **full-time** roles in India on the company's board (role-family title classifier with exclusions: sales, account, customer success, solutions, customer-facing architects, recruiting, HR, marketing — tested on real titles);
 - India presence (board locations);
 - past intern postings seen in our own board snapshots (empty until history accumulates);
-- company size/stage (owner request, 2026-12-08): **additive points** on the score, not a renormalized signal — startups (20–500 people and/or seed–Series C) get a bonus, companies over 5,000 people a mild penalty, no data 0 (`speculative.size_stage` in `scoring.yaml`). Values come from the owner's `size`/`stage` in `companies.yaml`, else from an owner-approved proposal in `company_profiles` (each value with a public URL and an exact quote the tool checks on the fetched page);
+- company size/stage (owner request, 2026-12-08): **additive points** on the score, not a renormalized signal — startups (20–500 people and/or seed–Series C) get a bonus, companies over 5,000 people a mild penalty, no data 0 (`speculative.size_stage` in `scoring.yaml`). Values come from the owner's `size`/`stage` in `companies.yaml`, else from `company_profiles` (each value with a public URL and an exact quote the tool checks on the fetched page; accepted automatically when the check passes, owner can reject or edit: decision 014);
 - overlap between taxonomy skills found (rules, no AI) in the company's relevant FT JDs and approved `public_pages`, and the skills of the owner's confirmed claims.
 
 `company_pages` stores each fetched public page (URL, fetched_at, content hash, text) so Phase 3 can quote it exactly.
@@ -309,7 +309,10 @@ Dashboard: **Contacts**, **Approval queue**, **Sent** (history with role, varian
 - [ ] Caveat rules (§4.1, §4.3) tested: a caveat-only sentence and a 30/40 sentence compared with published scores or another model both fail validation
 - [ ] Owner sends 5 real emails and reports time per email
 
+**As built (2026-12-08, decision 015):** rows start in `QUEUED` and move to `AWAITING_AI` when exported in a batch. Word limits per kind: cold 150, referral 170, application 120, speculative 150, follow-up 90. Contacts without an email are kept (`sendable = false`). The main screen is **Today** (approval cards, the batch command, replies, follow-ups); **Contacts**, **Pipeline** (status counts by kind + list) and an outreach detail page (edit + re-validate, resolve manual checks, events). Phase 4's sync, bounce detection and one follow-up were built in Phase 3; calendar and the analytics Overview are deferred.
+
 ### Phase 4 — Tracking, replies, follow-ups, calendar (3–4 days)
+*Sync, replies, bounces and the single follow-up were built in Phase 3 (see above). Remaining here: calendar (deferred) and the analytics Overview (deferred).*
 `ia sync` / dashboard "Sync" pulls replies by thread ID and updates status. Follow-ups: one, after 7 days, composed via Claude Code batch, same approval flow; suppressed on reply, bounce, closed opportunity, or follow-ups disabled. Interview events created in Google Calendar only after approval. **Overview** page: emails sent, reply rate, referral and interview conversion, follow-ups due, by role/source; pipeline board (Discovered → Shortlisted → Outreach sent → Replied → Interview → Offer / Rejected / Closed).
 - [ ] Reply in a test thread → REPLIED and follow-up cancelled
 - [ ] Bounce detected and recorded
@@ -327,7 +330,8 @@ Phase 0: `ai_calls`, `ai_cache`, `batches`, `batch_items`, `audit_log`.
 Phase 1: `claims`, `claim_skills`, `resume_variants`, `resume_versions`, `variant_bullets` (bullet text → claim IDs), `evidence_sources`.
 Phase 2: `companies` (mirror of `companies.yaml`, entry hash), `board_fetches` (company, ATS, fetched_at, status, job count, snapshot path), `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id), `company_targets` (signals, score, weights version, computed_at), `company_pages` (url, fetched_at, content_hash, text; quotable in Phase 3), `jd_labels` (owner relevance + eligibility-correct, verdict/score at labelling), `company_profiles` (employees, stage, each with URL + quote; proposed/approved/rejected).
 Phase 3: `contacts` (name, email, role, company_id, source, source_note), `opportunity_contacts`, `outreach` (UNIQUE opportunity/contact/kind), `email_drafts` (versions, validator report, gmail_draft_id), `approvals` (content_hash, approved_at, consumed_at), `email_events`.
-Phase 4: `follow_ups`, `calendar_events`. Phase 5: `applications`, `application_fields`.
+Phase 3 as built: `contacts` (name, email UNIQUE nullable, role, company_id, company_name, greet_as, source, source_url, found_on, relevance_note, status), `outreach` (kind, opportunity_id or company_id, contact_id, parent_id for follow-ups, status, batch/task, Gmail message/thread IDs, send_attempted_at, sent_at, replied_at), `email_drafts`, `approvals`, `email_events`. No `opportunity_contacts` table: the outreach row links them.
+Phase 4: follow-ups are `outreach` rows with `parent_id` (decision 015); `calendar_events` deferred. Phase 5: `applications`, `application_fields`.
 
 State transitions go through one function per entity with an allowed-transition table; every transition writes `audit_log`.
 
@@ -335,14 +339,21 @@ State transitions go through one function per entity with an allowed-transition 
 
 ## 8. Permissions
 
+Owner decision (2026-12-08, decision 014): **sending each email is the only owner approval that
+blocks the pipeline.** Everything else is automatic with an owner override, except confirming
+claims (Phase 1), which stays owner-only because claims are the truth base.
+
 | Action | Default |
 |---|---|
 | Read configured local folders, listed repos, public job boards | Allowed |
 | Send job descriptions to free APIs | Allowed |
 | Send anything about the owner or contacts to free APIs | Blocked in code |
 | Create PROPOSED claims, scores, drafts, Gmail drafts | Allowed |
+| Accept company pages (fetch check + generic-page rule) and quote-verified size/stage | Automatic; owner can hide, reject or edit (decision 014) |
+| Add contacts (form or CSV, source note required) | Owner; no further approval |
 | Confirm claims | Owner only |
-| Send email, create calendar events | Owner approval in dashboard/CLI, bound to content hash |
+| Send each email (outreach and follow-up) | **The one blocking owner approval**: per email, in dashboard/CLI, bound to the content hash |
+| Create calendar events | Owner approval (Phase 5+) |
 | Submit applications | Owner clicks Submit |
 | Delete anything in Gmail/GitHub | Never |
 | Legal, work-authorization, demographic answers | Never automated |

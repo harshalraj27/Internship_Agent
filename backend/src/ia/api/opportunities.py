@@ -1,5 +1,6 @@
 """/opportunities and /companies endpoints (Phase 2): open roles, job detail, manual add,
-shortlist/skip, company targets (flag + signals), company pages (owner approves), boards.
+shortlist/skip, company targets (flag + signals), company pages and size/stage (auto-accepted,
+owner hides or edits: decision 014), boards.
 
 Owner actions use the same guard as /profile (JSON content type + allowed origin).
 No `from __future__ import annotations` here: FastAPI must resolve the local `DB` alias.
@@ -150,7 +151,7 @@ class PageOut(BaseModel):
     id: int
     url: str
     kind: str
-    status: Literal["proposed", "approved", "rejected"]
+    status: Literal["proposed", "approved", "generic", "rejected"]
     http_status: int | None
     title: str | None
     text: str
@@ -177,7 +178,7 @@ class ProfileOut(BaseModel):
     stage: str | None
     stage_url: str | None
     stage_quote: str | None
-    status: Literal["proposed", "approved", "rejected"]
+    status: Literal["proposed", "approved", "rejected", "owner_edit"]
     proposed_at: datetime
     decided_at: datetime | None
 
@@ -186,11 +187,16 @@ class ProfileDecisionIn(BaseModel):
     status: Literal["approved", "rejected"]
 
 
+class ProfileEditIn(BaseModel):
+    employees: int | None = None
+    stage: str | None = None
+
+
 class CompanyDetail(CompanyRow):
     notes: str | None
     size: str | None
     stage: str | None
-    profile: ProfileOut | None  # proposed size/stage with sources (owner approves)
+    profile: ProfileOut | None  # size/stage with quoted sources (auto-accepted; owner edits)
     pages: list[PageOut]
     board_fetches: list[BoardFetchOut]
     opportunities: list[OpportunityRow]
@@ -416,5 +422,18 @@ def make_router(cfg: Config) -> APIRouter:
             raise HTTPException(404, str(e)) from None
         targets_mod.compute(s, cfg)  # the score shown should reflect the decision now
         return done
+
+    @router.post("/companies/{company_id}/profile", response_model=ProfileOut,
+                 operation_id="editCompanyProfile", dependencies=[Owner])  # fmt: skip
+    def edit_profile(company_id: str, body: ProfileEditIn, s: DB) -> ProfileOut:
+        """Owner sets size/stage directly; replaces the quoted values."""
+        try:
+            row = profiles_mod.owner_edit(s, company_id, employees=body.employees,
+                                          stage=body.stage)  # fmt: skip
+        except profiles_mod.ProfileError as e:
+            raise HTTPException(422, str(e)) from None
+        s.flush()
+        targets_mod.compute(s, cfg)
+        return ProfileOut.model_validate(row, from_attributes=True)
 
     return router

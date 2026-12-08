@@ -1,0 +1,381 @@
+"""Composition through Claude Code batches only (PERSONAL data, never a free API).
+
+  export       QUEUED outreach -> one `email_compose` batch (<= batch size) -> AWAITING_AI.
+               A row that failed once before carries `revision` (its output and errors).
+  import hooks valid row   -> a draft version (origin claude_batch) -> READY
+               invalid row -> a draft version with its errors; second failure -> NEEDS_HUMAN_EDIT
+               batch cancelled -> its AWAITING_AI rows go back to QUEUED
+  owner edit   subject/sentences edited in the dashboard, re-validated against the SAME trusted
+               task input; failing edits need a typed override reason (audited) to go on.
+
+The body is rendered by the app: "Hi <greet_as>," + sentences (paragraphs) + the owner's
+signature from data/candidate/outreach.toml. Only the sentences come from the batch.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from pydantic import ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ia.core import audit, states
+from ia.core.ai import claude_batch
+from ia.core.ai.schemas import (
+    ComposeClaim,
+    ComposePage,
+    EmailComposeInput,
+    EmailComposeOutput,
+    EmailSentence,
+    PreviousEmail,
+    Revision,
+)
+from ia.core.config import Config
+from ia.core.hashing import sha256_hex
+from ia.core.models import (
+    Batch,
+    BatchItem,
+    Claim,
+    ClaimCaveat,
+    ClaimSkill,
+    CompanyPage,
+    Contact,
+    EmailDraft,
+    MatchAssessment,
+    Opportunity,
+    Outreach,
+    Project,
+    ResumeVariant,
+    ResumeVersion,
+    utcnow,
+)
+from ia.outreach import personal, validate
+
+PAGE_CHARS = 6000  # per page; quotes must come from the text given in the task
+MAX_PAGES = 3
+
+
+class ComposeError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------------- task input
+
+
+def _claims(session: Session, top: set[str]) -> list[ComposeClaim]:
+    projects = {p.id: p for p in session.scalars(select(Project))}
+    caveat_of: dict[str, list[str]] = {}
+    caveats: dict[str, list[str]] = {}
+    for cc in session.scalars(select(ClaimCaveat)):
+        caveat_of.setdefault(cc.caveat_id, []).append(cc.target_id)
+        caveats.setdefault(cc.target_id, []).append(cc.caveat_id)
+    skills: dict[str, list[str]] = {}
+    for cs in session.scalars(select(ClaimSkill)):
+        skills.setdefault(cs.claim_id, []).append(cs.skill)
+    out = []
+    q = select(Claim).where(Claim.status == "CONFIRMED").order_by(Claim.id)
+    for c in session.scalars(q):
+        if c.qualifier == "historical":
+            continue  # historical claims are never used in outreach
+        p = projects.get(c.project_id or "")
+        out.append(ComposeClaim(
+            id=c.id, text=c.text, kind=c.kind, project=p.name if p else None,
+            project_status=p.status if p else None,  # type: ignore[arg-type]
+            qualifier="in_progress" if c.qualifier == "in_progress" else None,
+            skills=sorted(skills.get(c.id, [])), caveat_of=sorted(caveat_of.get(c.id, [])),
+            caveats=sorted(caveats.get(c.id, [])), suggested=c.id in top,
+            repo_url=repo_url(p.repo if p else None),
+        ))  # fmt: skip
+    return out
+
+
+def repo_url(repo: str | None) -> str | None:
+    """projects.yaml `repo: owner/name` -> the only URL a `link` sentence may contain."""
+    return f"https://github.com/{repo}" if repo else None
+
+
+def _taxonomy(cfg: Config) -> dict[str, list[str]]:
+    import yaml
+
+    p = cfg.config_dir / "skills.yaml"
+    raw = yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return {str(k): [str(a) for a in v] for k, v in (raw or {}).items()}
+
+
+def last_draft(session: Session, outreach_id: int) -> EmailDraft | None:
+    return session.scalar(
+        select(EmailDraft).where(EmailDraft.outreach_id == outreach_id)
+        .order_by(EmailDraft.version.desc()).limit(1)
+    )  # fmt: skip
+
+
+def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput:
+    contact = session.get(Contact, o.contact_id)
+    assert contact is not None
+    top: set[str] = set()
+    jd_text = role = None
+    pages: list[ComposePage] = []
+    previous = None
+    if o.opportunity_id is not None:
+        opp = session.get(Opportunity, o.opportunity_id)
+        assert opp is not None
+        role = opp.title
+        jd = Path(opp.jd_path)
+        jd_text = jd.read_text(encoding="utf-8") if jd.exists() else None
+        if not jd_text:
+            raise ComposeError(f"outreach {o.id}: the job's JD text is missing ({opp.jd_path})")
+        m = session.get(MatchAssessment, opp.id)
+        top = {t["claim_id"] for t in json.loads(m.top_claims_json)} if m else set()
+    if o.kind == "speculative" and o.company_id:
+        rows = session.scalars(
+            select(CompanyPage).where(CompanyPage.company_id == o.company_id,
+                                      CompanyPage.status == "approved")
+            .order_by(CompanyPage.fetched_at.desc()).limit(MAX_PAGES)
+        )  # fmt: skip
+        pages = [ComposePage(page_id=p.id, url=p.url, text=p.text[:PAGE_CHARS]) for p in rows]
+    if o.kind == "followup":
+        parent = session.get(Outreach, o.parent_id)
+        d = sent_draft(session, parent) if parent else None
+        if parent is None or d is None or parent.sent_at is None:
+            raise ComposeError(f"follow-up {o.id}: the original email is not recorded as sent")
+        previous = PreviousEmail(subject=d.subject, body=d.body,
+                                 sent_on=f"{parent.sent_at:%Y-%m-%d}")  # fmt: skip
+        if parent.opportunity_id:
+            role = session.get(Opportunity, parent.opportunity_id).title  # type: ignore[union-attr]
+    revision = None
+    if o.compose_attempts >= 1:
+        d = last_draft(session, o.id)
+        if d is not None and json.loads(d.errors_json):
+            revision = Revision(
+                previous_output={"subject": d.subject, "sentences": json.loads(d.sentences_json)},
+                errors=json.loads(d.errors_json),
+            )
+    return EmailComposeInput(
+        kind=o.kind,  # type: ignore[arg-type]
+        word_limit=cfg.outreach.word_limits.get(o.kind, 150),
+        company=o.company_name,
+        role_title=role,
+        recipient_name=contact.name,
+        recipient_role=contact.role,
+        owner_note=contact.relevance_note,
+        jd_text=jd_text,
+        pages=pages,
+        claims=_claims(session, top),
+        previous_email=previous,
+        revision=revision,
+        skills_taxonomy=_taxonomy(cfg),
+        banned_phrases=validate.load_list(cfg.config_dir / "banned_phrases.txt"),
+        comparison_terms=validate.load_list(cfg.config_dir / "comparison_terms.txt"),
+    )
+
+
+def sent_draft(session: Session, o: Outreach) -> EmailDraft | None:
+    """The draft version that was sent (the one whose approval was consumed)."""
+    from ia.core.models import Approval
+
+    a = session.scalar(
+        select(Approval).where(Approval.outreach_id == o.id, Approval.result == "sent")
+        .order_by(Approval.id.desc()).limit(1)
+    )  # fmt: skip
+    return session.get(EmailDraft, a.draft_id) if a else last_draft(session, o.id)
+
+
+def export(session: Session, cfg: Config) -> tuple[Batch | None, list[str]]:
+    """Export QUEUED outreach as one batch. Returns (batch or None, problems)."""
+    queued = session.scalars(
+        select(Outreach).where(Outreach.status == "QUEUED").order_by(Outreach.id)
+    ).all()
+    inputs, rows, problems = [], [], []
+    for o in queued:
+        if len(rows) >= cfg.batch.size:
+            break
+        try:
+            inputs.append(build_input(session, cfg, o))
+            rows.append(o)
+        except ComposeError as e:
+            problems.append(str(e))
+    if not rows:
+        return None, problems
+    batch = claude_batch.export_batch(session, cfg, "email_compose", inputs)
+    for n, o in enumerate(rows, start=1):
+        o.batch_id, o.task_id, o.updated_at = batch.id, f"T{n:03d}", utcnow()
+        states.transition(session, "outreach", o, str(o.id), "AWAITING_AI", actor="system",
+                          details={"batch": batch.id})  # fmt: skip
+    return batch, problems
+
+
+# ------------------------------------------------------------------------- rendering
+
+
+def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | None) -> str:
+    paras: list[list[str]] = []
+    for s in sentences:
+        if s.new_paragraph or not paras:
+            paras.append([])
+        paras[-1].append(s.text.strip())
+    body = f"Hi {greet_as},\n\n" + "\n\n".join(" ".join(p) for p in paras)
+    if signature:
+        body += "\n\n" + signature.strip("\n")
+    return body + "\n"
+
+
+def resolve_attachment(
+    session: Session, cfg: Config, o: Outreach
+) -> tuple[Path | None, str, str | None]:
+    """(PDF, file name shown, variant id): the recommended variant's PDF, the owner's own PDF
+    if listed, else the latest good Tectonic compile. Follow-ups carry no attachment."""
+    me = personal.load(cfg)
+    if o.kind == "followup":
+        return None, me.attachment_name, None
+    vid = o.variant_id or me.default_variant
+    if vid is None:
+        vid = session.scalar(select(ResumeVariant.id).order_by(ResumeVariant.id).limit(1))
+    if vid is None:
+        return None, me.attachment_name, None
+    v = session.get(ResumeVariant, vid)
+    if v and v.owner_pdf:
+        p = cfg.resumes_dir / v.owner_pdf
+        if p.exists():
+            return p, me.attachment_name, vid
+    rv = session.scalar(
+        select(ResumeVersion).where(ResumeVersion.variant_id == vid, ResumeVersion.compile_ok)
+        .order_by(ResumeVersion.id.desc()).limit(1)
+    )  # fmt: skip
+    if rv and rv.pdf_path and Path(rv.pdf_path).exists():
+        return Path(rv.pdf_path), me.attachment_name, vid
+    return None, me.attachment_name, vid
+
+
+def _store_draft(session: Session, cfg: Config, o: Outreach, *, origin: str, subject: str,
+                 sentences: list[dict], errors: list[str],
+                 override: str | None = None) -> EmailDraft:  # fmt: skip
+    contact = session.get(Contact, o.contact_id)
+    assert contact is not None
+    prev = last_draft(session, o.id)
+    try:
+        parsed = [EmailSentence.model_validate(s) for s in sentences]
+    except ValidationError:
+        parsed = []
+    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature)
+    att, att_name, vid = resolve_attachment(session, cfg, o)
+    if o.kind != "followup" and o.variant_id is None:
+        o.variant_id = vid
+    d = EmailDraft(
+        outreach_id=o.id, version=(prev.version + 1) if prev else 1, origin=origin,
+        subject=subject, sentences_json=json.dumps(sentences, ensure_ascii=False), body=body,
+        errors_json=json.dumps(errors), override_reason=override,
+        attachment_path=str(att) if att else None, attachment_name=att_name if att else None,
+        attachment_sha256=sha256_hex(att.read_bytes()) if att else None,
+        gmail_draft_id=prev.gmail_draft_id if prev else None,
+    )  # fmt: skip
+    session.add(d)
+    session.flush()
+    return d
+
+
+def _outreach_for(session: Session, item: BatchItem) -> Outreach | None:
+    return session.scalar(
+        select(Outreach).where(Outreach.batch_id == item.batch_id, Outreach.task_id == item.task_id)
+    )
+
+
+def on_valid(session: Session, cfg: Config, item: BatchItem, output: object) -> None:
+    o = _outreach_for(session, item)
+    if o is None or o.status != "AWAITING_AI":
+        return
+    assert isinstance(output, EmailComposeOutput)
+    o.compose_attempts += 1
+    _store_draft(session, cfg, o, origin="claude_batch", subject=output.subject,
+                 sentences=[s.model_dump() for s in output.sentences], errors=[])  # fmt: skip
+    o.last_errors_json, o.updated_at = None, utcnow()
+    states.transition(session, "outreach", o, str(o.id), "READY", actor="claude_batch")
+
+
+def on_invalid(
+    session: Session, cfg: Config, item: BatchItem, raw: object, errors: list[str]
+) -> None:
+    o = _outreach_for(session, item)
+    if o is None or o.status != "AWAITING_AI":
+        return
+    o.compose_attempts += 1
+    o.last_errors_json, o.updated_at = json.dumps(errors), utcnow()
+    if isinstance(raw, dict):
+        sents = raw.get("sentences") if isinstance(raw.get("sentences"), list) else []
+        _store_draft(session, cfg, o, origin="claude_batch", subject=str(raw.get("subject", "")),
+                     sentences=[s for s in sents if isinstance(s, dict)],
+                     errors=errors or ["invalid output"])  # fmt: skip
+    if item.status == "NEEDS_HUMAN_EDIT" or o.compose_attempts >= 2:
+        states.transition(session, "outreach", o, str(o.id), "NEEDS_HUMAN_EDIT",
+                          actor="claude_batch", details={"errors": errors[:10]})  # fmt: skip
+
+
+def on_batch_cancelled(session: Session, batch_id: str) -> None:
+    for o in session.scalars(
+        select(Outreach).where(Outreach.batch_id == batch_id, Outreach.status == "AWAITING_AI")
+    ):
+        states.transition(session, "outreach", o, str(o.id), "QUEUED", actor="owner",
+                          details={"batch_cancelled": batch_id})  # fmt: skip
+
+
+# ------------------------------------------------------------------------- owner edits
+
+
+def trusted_input(session: Session, o: Outreach) -> EmailComposeInput:
+    item = session.scalar(
+        select(BatchItem).where(BatchItem.batch_id == o.batch_id, BatchItem.task_id == o.task_id)
+    )
+    if item is None:
+        raise ComposeError(f"outreach {o.id} has no batch task input to validate against")
+    inp = EmailComposeInput.model_validate_json(item.input_json)
+    # Inputs exported before `repo_url` existed: fill it from the projects table (trusted).
+    repos = {p.name: p.repo for p in session.scalars(select(Project))}
+    for c in inp.claims:
+        if c.repo_url is None and c.project:
+            c.repo_url = repo_url(repos.get(c.project))
+    return inp
+
+
+EDITABLE = ("READY", "DRAFTED", "NEEDS_HUMAN_EDIT")
+
+
+def owner_edit(
+    session: Session,
+    cfg: Config,
+    outreach_id: int,
+    *,
+    subject: str,
+    sentences: list[dict],
+    override_reason: str | None = None,
+) -> EmailDraft:
+    """Re-validate an owner edit. Any edit voids earlier approvals (the hash changes, and
+    send.py only accepts an approval for the current draft's hash)."""
+    o = session.get(Outreach, outreach_id)
+    if o is None:
+        raise ComposeError(f"no outreach {outreach_id}")
+    if o.status not in EDITABLE:
+        raise ComposeError(f"outreach {o.id} is {o.status}; only {EDITABLE} can be edited")
+    inp = trusted_input(session, o)
+    try:
+        out = EmailComposeOutput.model_validate({"subject": subject, "sentences": sentences})
+        errors = validate.check(inp, out)
+    except ValidationError as e:
+        errors = [f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()]
+    reason = (override_reason or "").strip() or None
+    d = _store_draft(session, cfg, o, origin="owner_edit", subject=subject, sentences=sentences,
+                     errors=errors, override=reason if errors else None)  # fmt: skip
+    audit.record(session, actor="owner", action="draft_edit", entity_type="outreach",
+                 entity_id=str(o.id), details={"version": d.version, "errors": errors[:10],
+                                                "override": d.override_reason})  # fmt: skip
+    target = "READY" if (not errors or reason) else "NEEDS_HUMAN_EDIT"
+    if o.status != target:
+        states.transition(session, "outreach", o, str(o.id), target, actor="owner",
+                          details={"version": d.version})  # fmt: skip
+    o.updated_at = utcnow()
+    return d
+
+
+def counts(session: Session) -> dict[str, int]:
+    rows = session.execute(select(Outreach.status, func.count()).group_by(Outreach.status))
+    return {status: n for status, n in rows}

@@ -4,6 +4,8 @@ variant_bullets, bullet_claims, conflicts, claim_caveats.
 Phase 2: companies, board_fetches, opportunities, opportunity_sources, jd_extractions,
 eligibility_results, match_assessments, company_targets, company_pages.
 Phase 2 follow-ups: jd_labels, company_profiles.
+Phase 3: contacts, outreach, email_drafts, approvals, email_events (follow-ups are outreach rows
+of kind `followup` with a parent; decision 015).
 
 Schema changes go through Alembic migrations in backend/migrations; keep these in sync.
 """
@@ -16,10 +18,12 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -143,7 +147,7 @@ class EvidenceSource(Base):
     __tablename__ = "evidence_sources"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # resume | repo_file | repo_computed | evidence_file
+    # resume | repo_file | repo_computed | evidence_file | owner_statement
     kind: Mapped[str] = mapped_column(String(32))
     ref: Mapped[str] = mapped_column(String(400), unique=True)  # e.g. github:o/n@<sha>:README.md
     project_id: Mapped[str | None] = mapped_column(String(64), index=True)
@@ -465,3 +469,127 @@ class CompanyProfile(Base):
     status: Mapped[str] = mapped_column(String(16))  # proposed | approved | rejected
     proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------------------------------------------------------- Phase 3: outreach
+
+
+class Contact(Base):
+    """A person (or shared inbox) the owner found. Added by the owner only; `source` says where
+    (required). The tool never guesses, permutes or scrapes addresses. No email = not sendable."""
+
+    __tablename__ = "contacts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    role: Mapped[str | None] = mapped_column(Text)
+    company_id: Mapped[str | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    company_name: Mapped[str] = mapped_column(Text)
+    greet_as: Mapped[str] = mapped_column(Text)  # "Hi <greet_as>,"
+    source: Mapped[str] = mapped_column(Text)  # where the owner found the person/address
+    source_url: Mapped[str | None] = mapped_column(Text)
+    found_on: Mapped[str | None] = mapped_column(String(10))  # YYYY-MM-DD
+    relevance_note: Mapped[str | None] = mapped_column(Text)  # "why this person"
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | blacklisted
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Outreach(Base):
+    """One email to one contact: for a job (cold/referral/application), a speculative company
+    target, or a follow-up of an earlier outreach. State machine: core/states.py OUTREACH."""
+
+    __tablename__ = "outreach"
+    __table_args__ = (
+        UniqueConstraint("opportunity_id", "contact_id", "kind"),
+        Index(
+            "uq_outreach_company_contact_kind",
+            "company_id",
+            "contact_id",
+            "kind",
+            unique=True,
+            sqlite_where=text("opportunity_id IS NULL AND parent_id IS NULL"),
+        ),
+        Index(
+            "uq_outreach_followup",
+            "parent_id",
+            unique=True,
+            sqlite_where=text("parent_id IS NOT NULL"),
+        ),  # fmt: skip
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # cold|referral|application|speculative|followup
+    opportunity_id: Mapped[int | None] = mapped_column(ForeignKey("opportunities.id"), index=True)
+    company_id: Mapped[str | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    company_name: Mapped[str] = mapped_column(Text)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id"), index=True)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("outreach.id"))
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    variant_id: Mapped[str | None] = mapped_column(String(64))
+    batch_id: Mapped[str | None] = mapped_column(String(32))
+    task_id: Mapped[str | None] = mapped_column(String(64))
+    compose_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_errors_json: Mapped[str | None] = mapped_column(Text)
+    cooldown_override: Mapped[str | None] = mapped_column(Text)  # owner's typed reason
+    gmail_message_id: Mapped[str | None] = mapped_column(String(64))
+    gmail_thread_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    send_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EmailDraft(Base):
+    """One version of an email. The newest version of an outreach is the current one.
+    `content_hash` is the normalized hash (to, subject, plain body, attachment SHA-256s) of
+    what was put in the Gmail draft; approval must match it."""
+
+    __tablename__ = "email_drafts"
+    __table_args__ = (UniqueConstraint("outreach_id", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    outreach_id: Mapped[int] = mapped_column(ForeignKey("outreach.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    origin: Mapped[str] = mapped_column(String(16))  # claude_batch | owner_edit
+    subject: Mapped[str] = mapped_column(Text)
+    sentences_json: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)  # greeting + sentences + signature, plain text
+    errors_json: Mapped[str] = mapped_column(Text, default="[]")
+    override_reason: Mapped[str | None] = mapped_column(Text)
+    attachment_path: Mapped[str | None] = mapped_column(Text)
+    attachment_name: Mapped[str | None] = mapped_column(Text)
+    attachment_sha256: Mapped[str | None] = mapped_column(String(64))
+    gmail_draft_id: Mapped[str | None] = mapped_column(String(64))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Approval(Base):
+    """The owner's approval of one exact content hash. Consumed by exactly one send attempt."""
+
+    __tablename__ = "approvals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    outreach_id: Mapped[int] = mapped_column(ForeignKey("outreach.id"), index=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("email_drafts.id"))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[str | None] = mapped_column(String(24))  # sent | not_sent | unknown
+
+
+class EmailEvent(Base):
+    """What happened in Gmail: draft created/updated, send attempt, sent, reconcile, reply,
+    bounce. Stores IDs and short details, never message bodies of replies."""
+
+    __tablename__ = "email_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    outreach_id: Mapped[int] = mapped_column(ForeignKey("outreach.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    gmail_message_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    details_json: Mapped[str | None] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

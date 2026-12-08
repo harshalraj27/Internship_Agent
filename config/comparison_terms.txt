@@ -1,0 +1,45 @@
+# Comparison language banned from an email that cites a result with an attached caveat
+# (SPEC §4.1/§4.3; e.g. the HumanEvalFix 30/40 result is not comparable with published scores).
+# Whole-word, case-insensitive match. Lexical only: the owner still reads every draft.
+# Draft by Claude Code 2026-12-08; owner edits.
+outperform
+outperforms
+outperformed
+outperforming
+beat
+beats
+beating
+better than
+worse than
+compared to
+compared with
+comparable to
+comparison
+versus
+vs
+on par with
+state of the art
+state-of-the-art
+SOTA
+leaderboard
+benchmark
+benchmarks
+published score
+published scores
+published results
+baseline
+baselines
+GPT-4
+GPT-4o
+GPT-5
+Claude
+Gemini
+Llama
+CodeLlama
+DeepSeek
+StarCoder
+Codex
+Copilot
+SWE-agent
+top-ranked
+best-in-class

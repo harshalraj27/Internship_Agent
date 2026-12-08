@@ -3,7 +3,9 @@
 - Extraction inputs are built here from projects.yaml, the synced repo cache and the primary
   resume variant. Each claim-extraction task covers ONE project (or the profile part of the
   resume: education, achievements, skills).
-- A valid batch row creates PROPOSED claims (actor claude_batch). Nothing else creates claims.
+- A valid batch row creates PROPOSED claims (actor claude_batch). The only other way is an
+  owner statement (`attest`: availability), stored verbatim as its own evidence file, also
+  PROPOSED until the owner confirms it.
 - Only owner actions confirm, reject or edit (actor owner, audited).
 - A changed/removed project marks its claims STALE and flags the variants using them.
 - Coverage: every claim-bearing resume line needs >= 1 CONFIRMED claim, and every number on
@@ -44,6 +46,7 @@ from ia.profile import projects as projects_mod
 from ia.profile import resume_tex, validator, wording
 
 SELF_ATTESTED_KINDS = ("education", "achievement")
+ATTEST_KINDS = ("availability",)  # owner statements: not on the resume or in a repo
 DOC_CATEGORIES = ("doc", "results", "config")
 
 
@@ -281,6 +284,35 @@ def ingest(
 
 
 # --------------------------------------------------------------------------- owner actions
+
+
+def attest(session: Session, cfg: Config, kind: str, text: str) -> Claim:
+    """Owner statement -> PROPOSED claim (e.g. availability). The text is stored verbatim as an
+    owner_statement evidence file so the claim quotes a pinned source like every other claim.
+    Idempotent: the same statement twice returns the existing claim."""
+    if kind not in ATTEST_KINDS:
+        raise LedgerError(f"kind must be one of {ATTEST_KINDS}")
+    text = " ".join(text.split())
+    if not text:
+        raise LedgerError("statement is empty")
+    h = sha256_hex(text)[:12]
+    path = cfg.candidate_dir / "statements" / f"{kind}-{h}.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_text(text + "\n", encoding="utf-8")
+    ref = f"owner:{kind}@{h}"
+    src = ensure_source(session, kind="owner_statement", ref=ref, path=path, project_id=None)
+    have = session.scalar(select(Claim).where(Claim.source_ref == ref, Claim.status != "REJECTED"))
+    if have is not None:
+        return have
+    cid = _next_id(session, None)
+    c = Claim(id=cid, project_id=None, kind=kind, text=text, status="PROPOSED", source_id=src.id,
+              source_ref=ref, source_quote=text)  # fmt: skip
+    session.add(c)
+    session.flush()
+    audit.record(session, actor="owner", action="claim_attest", entity_type="claim",
+                 entity_id=cid, after="PROPOSED", details={"kind": kind, "ref": ref})  # fmt: skip
+    return c
 
 
 def _get(session: Session, claim_id: str) -> Claim:

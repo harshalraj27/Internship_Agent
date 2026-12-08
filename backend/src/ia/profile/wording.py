@@ -21,7 +21,7 @@ _NOT_GERUND = {"string", "bring", "spring", "during", "thing", "king", "ring", "
 
 def check(text: str, status: str | None, kind: str) -> list[str]:
     errors: list[str] = []
-    if status is None or kind in ("skill", "education", "achievement"):
+    if status is None or kind in ("skill", "education", "achievement", "availability"):
         return errors
     if status == "in_progress":
         if not _IN_PROGRESS.search(text):

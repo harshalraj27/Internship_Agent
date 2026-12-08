@@ -188,3 +188,119 @@ For each claim:
   a source, do not invent support: leave it uncovered, the owner will see the gap).
 - Split compound bullets into several claims rather than one long claim.
 """
+
+# ---------------------------------------------------------------- email_compose (PERSONAL)
+# One email (outreach or follow-up) per task. Built from the trusted DB copy of the task input;
+# the validator (ia.outreach.validate) checks the output against that copy (SPEC §4.3).
+
+EmailKind = Literal["cold", "referral", "application", "speculative", "followup"]
+SentenceKind = Literal["candidate_fact", "opportunity_fact", "company_fact", "connective", "link"]
+
+
+class ComposeClaim(Strict):
+    id: str
+    text: str
+    kind: str
+    project: str | None = None  # project name
+    project_status: Literal["completed", "in_progress", "paused", "ended"] | None = None
+    qualifier: Literal["in_progress"] | None = None  # historical claims are never included
+    skills: list[str] = Field(default_factory=list)
+    caveat_of: list[str] = Field(default_factory=list)  # non-empty: this claim IS a caveat
+    caveats: list[str] = Field(default_factory=list)  # caveat claims attached to this result
+    suggested: bool = False  # among the job's top matching claims
+    repo_url: str | None = None  # https://github.com/<owner>/<repo> of the claim's project
+
+
+class ComposePage(Strict):
+    page_id: int
+    url: str
+    text: str
+
+
+class PreviousEmail(Strict):
+    subject: str
+    body: str
+    sent_on: str  # YYYY-MM-DD
+
+
+class Revision(Strict):
+    previous_output: dict
+    errors: list[str]
+
+
+class EmailComposeInput(Strict):
+    kind: EmailKind
+    word_limit: int
+    company: str
+    role_title: str | None = None
+    recipient_name: str
+    recipient_role: str | None = None
+    owner_note: str | None = None  # the owner's "why this person" note
+    jd_text: str | None = None  # job kinds only; quotes must be exact substrings
+    pages: list[ComposePage] = Field(default_factory=list)  # accepted company pages
+    claims: list[ComposeClaim]
+    previous_email: PreviousEmail | None = None  # follow-ups: the email that was sent
+    revision: Revision | None = None  # second attempt: the first output and its errors
+    skills_taxonomy: dict[str, list[str]]
+    banned_phrases: list[str]
+    comparison_terms: list[str]
+
+
+class EmailSentence(Strict):
+    text: str = Field(min_length=2, max_length=400)
+    kind: SentenceKind
+    claim_ids: list[str] = Field(default_factory=list)
+    jd_quote: str | None = None
+    page_id: int | None = None
+    page_quote: str | None = None
+    new_paragraph: bool = False
+
+
+class EmailComposeOutput(Strict):
+    subject: str = Field(min_length=3, max_length=120)
+    sentences: list[EmailSentence] = Field(min_length=1)
+
+
+EMAIL_COMPOSE_INSTRUCTIONS = """
+Write ONE short, plain, specific email from the candidate (the owner) to `recipient_name`.
+The app adds the greeting ("Hi <name>,"), the signature and the resume attachment. You write
+the subject and the body sentences only. Every sentence is checked by a deterministic
+validator against this task's input; a failing row is returned once with its errors.
+
+Sentence kinds (each sentence is exactly one of these):
+- `candidate_fact`: anything about the candidate. Cite >=1 id from `claims` in `claim_ids`.
+  Use only what the cited claims say: every number and every skill name in the sentence must
+  appear in a cited claim. Claims with a non-empty `caveat_of` are limitations: never cite one
+  on its own (cite it together with the result it qualifies, or not at all).
+- `opportunity_fact`: about the job. `jd_quote` is an EXACT substring of `jd_text`; every
+  number and skill name in the sentence appears in that quote. Job kinds only.
+- `company_fact`: about the company (speculative emails). `page_id` + `page_quote`, an EXACT
+  substring of that page's `text`; every number and skill name appears in the quote.
+- `connective`: greetings-free glue ("I would welcome a short conversation about ...").
+  No numbers, no skill names, no claims about what the candidate did.
+- `link`: at most ONE per email. Points to a project's code: the sentence contains exactly one
+  URL, which must be the `repo_url` of a cited claim (cite >=1 claim of that project); the rest
+  of the sentence follows the `candidate_fact` rules. No other URLs anywhere.
+
+Hard rules:
+- If ANY cited claim has a non-empty `caveats` list (e.g. a benchmark result whose numbers
+  are not comparable with published ones), the email must not compare it with anything:
+  none of the words in `comparison_terms` anywhere in the subject or body.
+- Projects with `project_status` "in_progress" (or claims with qualifier "in_progress") are
+  described as "in progress", never as completed. "paused"/"ended" projects: past tense,
+  never "ongoing"/"currently"/"completed".
+- No phrase from `banned_phrases`. No URLs (except the one `link` sentence), no email
+  addresses, no greeting and no sign-off lines in the sentences. The company name `company`
+  appears at least once.
+- Total words in the sentences <= `word_limit`. Short is better: 4-7 sentences.
+- Plain, specific, polite. No flattery, no superlatives about the candidate.
+- Kind guidance: `cold` (to someone at the company about a specific job), `referral` (asks
+  whether they would consider referring the candidate for that job), `application` (a short
+  note to accompany an application), `speculative` (no open posting: interest in interning,
+  tied to something quoted from the company's pages), `followup` (one brief, polite nudge
+  about `previous_email`; no new claims needed, no pressure).
+- `owner_note` explains why the owner picked this person; use it to choose the angle, but it
+  is not a fact you may state unless a claim or quote supports it.
+- `new_paragraph`: true to start a new paragraph at this sentence.
+- If `revision` is present, fix every listed error in a new output.
+"""

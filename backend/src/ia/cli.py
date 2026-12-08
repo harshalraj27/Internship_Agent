@@ -45,8 +45,18 @@ def _add_opportunity_commands() -> None:
     app.add_typer(eval_app, name="eval")
 
 
+def _add_outreach_commands() -> None:
+    from ia.cli_outreach import contact_app, gmail_app, outreach_app, sync_cmd
+
+    app.add_typer(contact_app, name="contact")
+    app.add_typer(outreach_app, name="outreach")
+    app.add_typer(gmail_app, name="gmail")
+    app.command("sync")(sync_cmd)
+
+
 _add_profile_commands()
 _add_opportunity_commands()
+_add_outreach_commands()
 console = Console()
 
 STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}
@@ -154,6 +164,9 @@ def batch_import(batch_id: str) -> None:
         f"valid={report.valid} invalid={report.invalid} missing={report.missing} "
         f"batch={report.batch_status}"
     )
+    from ia.cli_outreach import batch_import_hook
+
+    batch_import_hook(batch_id)
     if report.invalid:
         raise typer.Exit(1)
 

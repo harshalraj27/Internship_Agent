@@ -41,6 +41,7 @@ class RowResult:
     status: str | None = None
     output: BaseModel | None = field(default=None, repr=False)
     inp: BaseModel | None = field(default=None, repr=False)
+    raw: object = field(default=None, repr=False)  # the output as written, even if invalid
 
 
 @dataclass
@@ -165,6 +166,10 @@ def cancel_batch(session: Session, batch_id: str, *, reason: str) -> Batch:
     states.transition(
         session, "batch", batch, batch_id, "CANCELLED", actor="owner", details={"reason": reason}
     )
+    if batch.task_type == "email_compose":
+        from ia.outreach import compose
+
+        compose.on_batch_cancelled(session, batch_id)
     return batch
 
 
@@ -200,7 +205,7 @@ def import_batch(session: Session, cfg: Config, batch_id: str) -> ImportReport:
                 result.errors = ["already imported; row ignored"]
             continue
         item.attempts += 1
-        _apply(session, spec, item, result)
+        _apply(session, cfg, spec, item, result)
 
     missing = [tid for tid, it in items.items() if it.status == "PENDING"]
     statuses = {it.status for it in items.values()}
@@ -242,10 +247,13 @@ def _check_row(
     seen.add(task_id)
     inp = spec.input_model.model_validate_json(items[task_id].input_json)
     output, errors = validate_output(spec, inp, row["output"])
-    return RowResult(task_id, line_no, output is not None, errors, output=output, inp=inp)
+    return RowResult(task_id, line_no, output is not None, errors, output=output, inp=inp,
+                     raw=row["output"])  # fmt: skip
 
 
-def _apply(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult) -> None:
+def _apply(
+    session: Session, cfg: Config, spec: TaskSpec, item: BatchItem, result: RowResult
+) -> None:
     item_id = f"{item.batch_id}/{item.task_id}"
     if result.ok and result.output is not None and result.inp is not None:
         item.output_json = result.output.model_dump_json()
@@ -260,7 +268,7 @@ def _apply(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult)
             provider="claude_code",
             model=None,
         )
-        _after_valid(session, spec, item, result)
+        _after_valid(session, cfg, spec, item, result)
     else:
         item.errors_json = json.dumps(result.errors)
         target = "INVALID" if item.status == "PENDING" else "NEEDS_HUMAN_EDIT"
@@ -273,12 +281,28 @@ def _apply(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult)
             actor="claude_batch",
             details={"errors": result.errors[:10]},
         )
+        _after_invalid(session, cfg, spec, item, result)
     result.status = item.status
 
 
-def _after_valid(session: Session, spec: TaskSpec, item: BatchItem, result: RowResult) -> None:
+def _after_valid(
+    session: Session, cfg: Config, spec: TaskSpec, item: BatchItem, result: RowResult
+) -> None:
     """Task-specific effects of a valid row. claim_extract rows become PROPOSED claims."""
     if spec.name == "claim_extract":
         from ia.profile import claims  # profile layer; imported lazily to keep core independent
 
         claims.ingest(session, item.batch_id, item.task_id, result.inp, result.output)
+    elif spec.name == "email_compose":
+        from ia.outreach import compose
+
+        compose.on_valid(session, cfg, item, result.output)
+
+
+def _after_invalid(
+    session: Session, cfg: Config, spec: TaskSpec, item: BatchItem, result: RowResult
+) -> None:
+    if spec.name == "email_compose":
+        from ia.outreach import compose
+
+        compose.on_invalid(session, cfg, item, result.raw, result.errors)

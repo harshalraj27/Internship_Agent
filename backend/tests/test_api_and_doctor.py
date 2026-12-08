@@ -18,7 +18,7 @@ def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
     body = r.json()
-    assert body["status"] == "ok" and body["db_revision"] == body["db_head"] == "0005"
+    assert body["status"] == "ok" and body["db_revision"] == body["db_head"] == "0006"
 
 
 def test_foreign_host_header_rejected(cfg):
@@ -45,7 +45,7 @@ def test_doctor_endpoint_every_fail_has_a_fix(client):
         "Tectonic",
         "data/ writable",
         "DB migrations",
-        "Gmail token",
+        "Gmail",
     } <= names
     assert all(c["fix"] for c in checks if c["status"] == "FAIL")
 
