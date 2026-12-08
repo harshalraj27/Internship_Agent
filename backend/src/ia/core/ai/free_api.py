@@ -6,7 +6,8 @@ module; `run()` re-checks the data class itself even though the router already d
 Per provider: wait for its rate limit, POST /chat/completions asking for a JSON object,
 then parse + Pydantic-validate + semantic-check. Any failure (429, HTTP error, timeout,
 bad JSON) moves on to the next provider. If all fail, FreeApiUnavailable is raised and
-the router falls back to rules.
+the router falls back to rules. A provider that answers 429 gets no more requests for its
+`cooldown_s`; providers over their daily budget are skipped by the router (core/ai/quota.py).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import json
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 import httpx
@@ -52,7 +53,17 @@ class FreeApiUnavailable(Exception):
 # ------------------------------------------------------------------ rate limiting
 
 _last_call: dict[str, float] = {}
+_cooldown_until: dict[str, float] = {}
 _lock = threading.Lock()
+
+
+def cooling(name: str, now: Callable[[], float] = time.monotonic) -> bool:
+    """True while a provider is resting after a 429 (per process, like the spacing)."""
+    return _cooldown_until.get(name, 0.0) > now()
+
+
+def start_cooldown(provider: ProviderConfig) -> None:
+    _cooldown_until[provider.name] = time.monotonic() + provider.cooldown_s
 
 
 def _wait_for_slot(provider: ProviderConfig, sleep: Callable[[float], None] = time.sleep) -> None:
@@ -151,13 +162,17 @@ def run(
     *,
     client: httpx.Client | None = None,
     on_attempt: Callable[[Attempt], None] = lambda a: None,
+    skip: Collection[str] = (),
 ) -> FreeApiResult:
+    """`skip`: providers the router found out of budget (quota.blocked); no request, no log."""
     check_allowed(spec, Backend.FREE_API)  # defence in depth: router already checked
     attempts: list[Attempt] = []
     own_client = client is None
     client = client or httpx.Client()
     try:
         for provider in cfg.free_api.providers:
+            if provider.name in skip or cooling(provider.name):
+                continue
             key = cfg.secret(provider.key_env)
             if not key:
                 a = Attempt(
@@ -170,6 +185,8 @@ def run(
             output, a = call_provider(client, provider, key, spec, inp)
             attempts.append(a)
             on_attempt(a)
+            if a.status == "rate_limited":
+                start_cooldown(provider)
             if output is not None:
                 return FreeApiResult(output=output, provider=provider.name, model=provider.model)
     finally:

@@ -60,6 +60,11 @@ def scout(
     console.print(f"opportunities: {dict(rep.upserts)}  closed: {len(rep.closed)}")
     console.print(f"skipped postings: {dict(rep.skipped)}")
     console.print(f"extraction: {dict(rep.extraction)}  eligibility: {dict(rep.verdicts)}")
+    if rep.extraction.get("deferred"):
+        console.print(
+            f"[yellow]{rep.extraction['deferred']} JD(s) deferred: free-API budget used up "
+            "(429 cool-down or daily cap). Run `ia scout` again later.[/yellow]"
+        )
     if rep.targets:
         console.print(f"companies flagged: {rep.targets}")
 

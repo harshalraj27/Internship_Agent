@@ -70,6 +70,51 @@ def test_429_falls_through_to_next_provider_then_caches(session, cfg, monkeypatc
 
 
 @respx.mock
+def test_429_cools_the_provider_down_for_later_inputs(session, cfg, monkeypatch):
+    # Live run 2026-12-06: gemini said "exceeded your current quota" once per JD, 53 times.
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    monkeypatch.setenv("GEMINI_API_KEY", "mk")
+    groq = respx.post(GROQ).mock(return_value=httpx.Response(429, text="quota"))
+    respx.post(GEMINI).mock(return_value=chat(json.dumps(GOOD)))
+    run_task(session, cfg, "jd_extract", {"jd_text": JD_001, "company": "A"})
+    run_task(session, cfg, "jd_extract", {"jd_text": JD_001, "company": "B"})  # new input
+    assert groq.call_count == 1
+    assert statuses(session) == [("groq", "rate_limited"), ("gemini", "ok"), ("gemini", "ok")]
+
+
+@respx.mock
+def test_daily_cap_skips_the_provider_without_a_request(session, cfg, monkeypatch):
+    from ia.core.ai import quota
+
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    monkeypatch.setenv("GEMINI_API_KEY", "mk")
+    cfg.free_api.providers[0].requests_per_day = 1
+    session.add(AiCall(task_type="jd_extract", data_class="PUBLIC_JD", backend="free_api",
+                       provider="groq", input_hash="x", status="ok"))  # fmt: skip
+    session.add(AiCall(task_type="jd_extract", data_class="PUBLIC_JD", backend="free_api",
+                       provider="groq", input_hash="y", status="cache_hit"))  # fmt: skip
+    session.flush()
+    assert quota.used_today(session, "groq") == 1  # cache hits are not requests
+    assert quota.blocked(session, cfg) == {"groq": "daily_quota"}
+    groq = respx.post(GROQ).mock(return_value=chat(json.dumps(GOOD)))
+    respx.post(GEMINI).mock(return_value=chat(json.dumps(GOOD)))
+    res = run_task(session, cfg, "jd_extract", {"jd_text": JD_001})
+    assert (res.provider, groq.call_count) == ("gemini", 0)
+
+
+def test_quota_available_only_while_some_provider_can_take_a_request(session, cfg, monkeypatch):
+    from ia.core.ai import free_api, quota
+
+    assert not quota.available(session, cfg)  # no keys at all...
+    assert not quota.exhausted(session, cfg)  # ...is "free API not in use", not "out of budget"
+    monkeypatch.setenv("GEMINI_API_KEY", "mk")
+    assert quota.available(session, cfg) and not quota.exhausted(session, cfg)
+    free_api.start_cooldown(cfg.free_api.providers[1])
+    assert quota.blocked(session, cfg) == {"groq": "no_key", "gemini": "cooldown"}
+    assert not quota.available(session, cfg) and quota.exhausted(session, cfg)
+
+
+@respx.mock
 def test_markdown_fenced_json_is_accepted(session, cfg, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "mk")
     respx.post(GEMINI).mock(return_value=chat("```json\n" + json.dumps(GOOD) + "\n```"))

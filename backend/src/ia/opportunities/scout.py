@@ -9,6 +9,8 @@ A matched posting gets a new opportunity_sources row, never a new opportunity.
 No repeat AI calls: extraction is skipped when the stored jd_extraction has the same input
 hash and prompt version and is not provisional. A provisional (rules) result is retried
 through the router, which serves the free API if it is available, else the cached rules result.
+When no free provider has budget left (core/ai/quota.py), the remaining JDs are "deferred":
+no request, no rules fallback; the next run picks them up.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ia.core import audit, states
-from ia.core.ai import cache
+from ia.core.ai import cache, quota
 from ia.core.ai.base import Backend, get_spec
 from ia.core.ai.router import run_task
 from ia.core.ai.schemas import JdExtractInput, JdExtractOutput
@@ -214,7 +216,7 @@ def close_missing(session: Session, company_id: str, source: str, seen: set[str]
 
 @dataclass
 class Processed:
-    extraction: str  # reused | ok | provisional | cache_hit | pending | no_text
+    extraction: str  # reused | ok | provisional | cache_hit | pending | deferred | no_text
     verdict: str
     score: float
 
@@ -236,6 +238,13 @@ def _extract(
     fresh = row and row.input_hash == ih and row.prompt_version == spec.prompt_version
     if fresh and not row.provisional:
         return JdExtractOutput.model_validate_json(row.output_json), "reused"
+    plan = backends or spec.backends
+    if Backend.FREE_API in plan and quota.exhausted(session, cfg):
+        # Every free provider is out of budget (cooling after a 429, or at its daily cap).
+        # Leave this JD for the next run instead of sending requests or falling back to rules.
+        if fresh:
+            return JdExtractOutput.model_validate_json(row.output_json), "deferred"
+        return None, "deferred"
     res = run_task(session, cfg, "jd_extract", inp, backends=backends, client=client)
     if res.output is None:
         if fresh:
