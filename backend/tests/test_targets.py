@@ -200,7 +200,7 @@ WIKI = (  # SYNTHETIC page
 
 
 @respx.mock
-def test_profile_proposal_is_quote_checked_then_owner_decides(session, tcfg):
+def test_profile_proposal_is_quote_checked_then_auto_accepted(session, tcfg):
     run(session, tcfg)
     respx.get("https://wiki.test/Acme").mock(
         return_value=httpx.Response(200, text=WIKI, headers={"content-type": "text/html"})
@@ -219,17 +219,22 @@ def test_profile_proposal_is_quote_checked_then_owner_decides(session, tcfg):
         row = profiles.propose(session, http, "acme", employees=6200, employees_url=url,
                                employees_quote="Number of employees 6,200 (2025)", stage="public",
                                stage_url=url, stage_quote="Traded as NYSE: ACME")  # fmt: skip
-    assert row.status == "proposed"
+    assert row.status == "approved"  # quote-verified values are accepted (decision 014)
     acme = session.get(Company, "acme")
-    assert profiles.effective(session, acme) is None  # proposed values don't count yet
-    assert profiles.decide(session, None, "approved") == ["acme"]
     ss = profiles.effective(session, acme)
-    assert (ss.employees, ss.stage, ss.source) == (6200, "public", "approved proposal")
+    assert (ss.employees, ss.stage, ss.source) == (6200, "public", "quoted page")
     targets.compute(session, tcfg)
     sig = json.loads(target(session, "acme").signals_json)
     assert sig["_size_stage"]["value"] == -4.0  # large company
-    with pytest.raises(profiles.ProfileError, match="no proposed"):
-        profiles.decide(session, "acme", "rejected")
+    # owner rejects -> no data; owner edits -> owner values win, quotes dropped
+    assert profiles.decide(session, "acme", "rejected") == ["acme"]
+    assert profiles.effective(session, acme) is None
+    row = profiles.owner_edit(session, "acme", employees=150, stage="series_a")
+    assert row.status == "owner_edit" and row.employees_quote is None
+    ss = profiles.effective(session, acme)
+    assert (ss.employees, ss.stage, ss.source) == (150, "series_a", "owner")
+    with pytest.raises(profiles.ProfileError, match="stage must be"):
+        profiles.owner_edit(session, "acme", employees=None, stage="unicorn")
 
 
 def test_score_renormalizes_over_available_signals():
@@ -240,13 +245,24 @@ def test_score_renormalizes_over_available_signals():
 
 
 @respx.mock
-def test_pages_propose_needs_a_passing_check_then_owner_decides(session, tcfg):
+def test_pages_propose_needs_a_passing_check_then_auto_accepts(session, tcfg):
     run(session, tcfg)
+    long = " ".join(["Acme ships search to small teams."] * 30)
     respx.get("https://acme.test/blog").mock(
         return_value=httpx.Response(
             200,
-            text="<title>Acme blog</title><p>Acme ships.</p>",
+            text=f"<title>Acme blog</title><p>{long}</p>",
             headers={"content-type": "text/html"},
+        )  # fmt: skip
+    )
+    respx.get("https://acme.test/careers").mock(
+        return_value=httpx.Response(
+            200, text=f"<p>{long}</p>", headers={"content-type": "text/html"}
+        )  # fmt: skip
+    )
+    respx.get("https://acme.test/news").mock(
+        return_value=httpx.Response(
+            200, text="<p>Acme news soon.</p>", headers={"content-type": "text/html"}
         )  # fmt: skip
     )
     respx.get("https://acme.test/other").mock(
@@ -257,12 +273,42 @@ def test_pages_propose_needs_a_passing_check_then_owner_decides(session, tcfg):
     respx.get("https://acme.test/gone").mock(return_value=httpx.Response(404))
     with web.client() as http:
         row = pages.propose(session, "acme", "https://acme.test/blog", "blog", http)
-        assert row.status == "proposed" and row.title == "Acme blog"
-        assert "Acme ships." in row.text and len(row.content_hash) == 64
+        assert row.status == "approved" and row.title == "Acme blog"
+        assert "Acme ships search" in row.text and len(row.content_hash) == 64
+        car = pages.propose(session, "acme", "https://acme.test/careers", "careers", http)
+        thin = pages.propose(session, "acme", "https://acme.test/news", "blog", http)
+        assert (car.status, thin.status) == ("generic", "generic")
         with pytest.raises(pages.PageError, match="not on the page"):
             pages.propose(session, "acme", "https://acme.test/other", "blog", http)
         with pytest.raises(pages.PageError, match="HTTP 404"):
             pages.propose(session, "acme", "https://acme.test/gone", "blog", http)
-    assert pages.decide(session, "acme", None, "approved") == ["https://acme.test/blog"]
+    # owner hides the blog: a later re-fetch keeps it hidden; owner can approve a generic page
+    assert pages.decide(session, "acme", "https://acme.test/blog", "rejected")
+    with web.client() as http:
+        assert pages.propose(session, "acme", "https://acme.test/blog", "blog", http).status == (
+            "rejected"
+        )
+    assert pages.decide(session, "acme", None, "approved") == [
+        "https://acme.test/careers", "https://acme.test/news"
+    ]  # fmt: skip
     st = session.scalars(select(CompanyPage.status).where(CompanyPage.company_id == "acme"))
-    assert list(st) == ["approved"]
+    assert sorted(st) == ["approved", "approved", "rejected"]
+
+
+@pytest.mark.parametrize(
+    ("url", "generic"),
+    [
+        ("https://acme.test/", True),
+        ("https://acme.test/en-us", True),
+        ("https://acme.test/careers/india", True),
+        ("https://acme.test/company/careers", True),
+        ("https://acme.test/pricing", True),
+        ("https://blog.acme.test/", False),
+        ("https://acme.test/blog/engineering", False),
+        ("https://acme.test/about", False),
+    ],
+)
+def test_generic_page_rule(url, generic):
+    text = "word " * 200
+    assert (pages.generic_reason(url, text) is not None) is generic
+    assert pages.generic_reason("https://acme.test/blog", "too short") is not None

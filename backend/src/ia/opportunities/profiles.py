@@ -5,7 +5,8 @@ Values come from two places:
   proposal   Claude Code proposes values (`ia company profile-propose`). Each value needs a
              public URL and an exact quote. The quote is checked against the fetched page,
              the employee number must appear in its quote, and the stage keyword in its quote.
-             Only owner-approved proposals count.
+             Accepted automatically once the quotes check out (decision 014); the owner
+             can reject a value or edit it (`owner_edit`, no quote needed).
 Adjustment (config/scoring.yaml `speculative.size_stage`): additive points on the hiring-signal
 score. Startup (employees in range and/or stage seed..series C) gets the bonus. More than
 `large_employees_over` employees gets the penalty. No data or anything else: 0.
@@ -49,7 +50,7 @@ class ProfileError(Exception):
 
 
 def _squash(s: str) -> str:
-    s = s.replace("’", "'").replace("–", "-").replace("—", "-")
+    s = s.replace("â€™", "'").replace("â€“", "-").replace("â€”", "-")
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -125,36 +126,60 @@ def propose(
         employees_quote,
     )
     row.stage, row.stage_url, row.stage_quote = stage, stage_url, stage_quote
-    row.status, row.proposed_at, row.decided_at = "proposed", utcnow(), None
+    row.status, row.proposed_at, row.decided_at = "approved", utcnow(), utcnow()
     session.add(row)
-    audit.record(session, actor="system", action="profile_propose", entity_type="company",
-                 entity_id=company_id, after="proposed",
+    audit.record(session, actor="system", action="profile_auto_accept", entity_type="company",
+                 entity_id=company_id, after="approved",
                  details={"employees": employees, "stage": stage})  # fmt: skip
     return row
 
 
 def decide(session: Session, company_id: str | None, status: str) -> list[str]:
-    """Approve or reject one company's proposal, or every proposed one (company_id None)."""
+    """Owner: approve or reject one company's values, or every proposed one (company_id
+    None). Rejecting removes the values from the score; they stay stored for the record."""
     if status not in ("approved", "rejected"):
         raise ProfileError("status must be approved or rejected")
-    q = select(CompanyProfile).where(CompanyProfile.status == "proposed")
     if company_id:
-        q = q.where(CompanyProfile.company_id == company_id)
+        q = select(CompanyProfile).where(CompanyProfile.company_id == company_id)
+    else:
+        q = select(CompanyProfile).where(CompanyProfile.status == "proposed")
     rows = session.scalars(q).all()
     if not rows:
-        raise ProfileError(f"no proposed profile for {company_id or 'any company'}")
+        raise ProfileError(f"no profile for {company_id or 'any company'}")
     for r in rows:
-        r.status, r.decided_at = status, utcnow()
+        before, r.status, r.decided_at = r.status, status, utcnow()
         audit.record(session, actor="owner", action=f"profile_{status}", entity_type="company",
-                     entity_id=r.company_id, before="proposed", after=status)  # fmt: skip
+                     entity_id=r.company_id, before=before, after=status)  # fmt: skip
     return [r.company_id for r in rows]
+
+
+def owner_edit(
+    session: Session, company_id: str, *, employees: int | None, stage: str | None
+) -> CompanyProfile:
+    """Owner sets size/stage directly (no quote: the owner is the source)."""
+    if session.get(Company, company_id) is None:
+        raise ProfileError(f"no company {company_id}")
+    if stage is not None and stage not in STAGES:
+        raise ProfileError(f"stage must be one of {STAGES}")
+    if employees is not None and employees < 1:
+        raise ProfileError("employees must be positive")
+    row = session.get(CompanyProfile, company_id) or CompanyProfile(company_id=company_id)
+    before = row.status
+    row.employees, row.stage = employees, stage
+    row.employees_url = row.employees_quote = row.stage_url = row.stage_quote = None
+    row.status, row.decided_at = "owner_edit", utcnow()
+    session.add(row)
+    audit.record(session, actor="owner", action="profile_edit", entity_type="company",
+                 entity_id=company_id, before=before, after="owner_edit",
+                 details={"employees": employees, "stage": stage})  # fmt: skip
+    return row
 
 
 @dataclass
 class SizeStage:
     employees: int | None
     stage: str | None
-    source: str  # owner | approved proposal
+    source: str  # owner | quoted page
 
 
 def effective(session: Session, c: Company) -> SizeStage | None:
@@ -166,7 +191,9 @@ def effective(session: Session, c: Company) -> SizeStage | None:
                          normalize_stage(str(stage)) if stage else None, "owner")  # fmt: skip
     row = session.get(CompanyProfile, c.id)
     if row and row.status == "approved":
-        return SizeStage(row.employees, row.stage, "approved proposal")
+        return SizeStage(row.employees, row.stage, "quoted page")
+    if row and row.status == "owner_edit":
+        return SizeStage(row.employees, row.stage, "owner")
     return None
 
 
