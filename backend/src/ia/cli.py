@@ -143,7 +143,12 @@ def batch_export(
 
 
 @batch_app.command("import")
-def batch_import(batch_id: str) -> None:
+def batch_import(
+    batch_id: str,
+    no_drafts: Annotated[
+        bool, typer.Option("--no-drafts", help="email batches: don't push Gmail drafts yet")
+    ] = False,
+) -> None:
     """Validate outputs.jsonl for a batch and store valid rows."""
     cfg = get_config()
     with session_scope(cfg) as s:
@@ -166,7 +171,10 @@ def batch_import(batch_id: str) -> None:
     )
     from ia.cli_outreach import batch_import_hook
 
-    batch_import_hook(batch_id)
+    if no_drafts:
+        console.print("drafts not pushed (--no-drafts): `ia outreach drafts` when ready")
+    else:
+        batch_import_hook(batch_id)
     if report.invalid:
         raise typer.Exit(1)
 

@@ -395,3 +395,13 @@ def test_owner_attested_availability_claim(env):
                                                       kind="speculative"))  # fmt: skip
         cl = [x for x in inp.claims if x.id == c.id][0]
         assert cl.kind == "availability" and cl.repo_url is None
+
+
+def test_queue_with_owner_chosen_variant(env):
+    with session_scope(env) as s:
+        c = add_pat(s)
+        with pytest.raises(queue.QueueError, match="no resume variant"):
+            queue.queue(s, env, contact_id=c.id, kind="speculative", variant_id="nope")
+        o = queue.queue(s, env, contact_id=c.id, kind="speculative", variant_id="main")
+        assert o.variant_id == "main"
+        assert compose.resolve_attachment(s, env, o)[2] == "main"

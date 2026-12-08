@@ -1471,6 +1471,8 @@ export interface components {
             company_id?: string | null;
             /** Override Reason */
             override_reason?: string | null;
+            /** Variant Id */
+            variant_id?: string | null;
         };
         /** Reason */
         Reason: {
