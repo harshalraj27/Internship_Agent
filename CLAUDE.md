@@ -53,7 +53,10 @@ uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed l
 uv run ia scout [--company <id>]        # boards -> opportunities -> jd_extract -> eligibility -> score -> company flags
 uv run ia opp list|show <id>|shortlist <id>|skip <id>   # open roles
 uv run ia add --company --title --location --url|--file  # manual job (never fetches LinkedIn/Unstop/Internshala)
-uv run ia targets [--flag all]          # speculative targets with signal breakdown
+uv run ia targets [--flag all] [--recompute]   # speculative targets: signals + size/stage points
 uv run ia company list|pages <id>|pages-propose <id> <url> --kind|pages-approve|pages-reject|check-urls
+uv run ia company profiles|profile-propose <id> --employees N --employees-url U --employees-quote Q --stage S --stage-url U --stage-quote Q
+uv run ia company profile-approve|profile-reject [<id>]   # owner: size/stage proposals
+uv run ia eval jds                      # eligibility accuracy + precision@10 from Job-detail labels (needs 30)
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000
 ```

@@ -142,7 +142,7 @@ internship-agent/
   config/            settings.example.toml, projects(.example).yaml, variants(.example).yaml,
                      companies.yaml, scoring.yaml, banned_phrases.txt, skills.yaml
   data/              (gitignored) candidate/, resumes/, raw/, batches/, secrets/, ia.db
-  eval/              labeled_jds.jsonl, run_eval.py
+  (eval labels live in the DB, `jd_labels`, set on Job detail pages; report: `ia eval jds`)
 ```
 
 ---
@@ -211,6 +211,7 @@ One interface: `run_task(task_type, input) -> validated output` (Pydantic in and
 ### 5.1 `free_api`
 - Providers: Groq and Gemini, both via the OpenAI-compatible chat API with JSON-schema/structured output; provider order and model names in config (models change; never hard-code).
 - Per-provider rate limiter from config; on 429/quota, try the next provider, then fall back to `rules` and mark the extraction `PROVISIONAL` for retry on the next run.
+- Budget (owner request, 2026-12-08): per provider `requests_per_minute` (spacing), optional `requests_per_day` (counted per UTC day from `ai_calls`), and `cooldown_s` after a 429 (no further request to that provider meanwhile). When the free API is set up but every keyed provider is out of budget, `ia scout` **defers** the remaining JDs to the next run (no request, no rules fallback).
 - Keys from free accounts (no card) in `.env`: `GROQ_API_KEY`, `GEMINI_API_KEY`. Either may be absent.
 
 ### 5.2 `claude_code_batch`
@@ -260,7 +261,7 @@ Sources:
 - open relevant **full-time** roles in India on the company's board (role-family title classifier with exclusions: sales, account, customer success, solutions, customer-facing architects, recruiting, HR, marketing — tested on real titles);
 - India presence (board locations);
 - past intern postings seen in our own board snapshots (empty until history accumulates);
-- company size/stage, only if the owner adds it;
+- company size/stage (owner request, 2026-12-08): **additive points** on the score, not a renormalized signal — startups (20–500 people and/or seed–Series C) get a bonus, companies over 5,000 people a mild penalty, no data 0 (`speculative.size_stage` in `scoring.yaml`). Values come from the owner's `size`/`stage` in `companies.yaml`, else from an owner-approved proposal in `company_profiles` (each value with a public URL and an exact quote the tool checks on the fetched page);
 - overlap between taxonomy skills found (rules, no AI) in the company's relevant FT JDs and approved `public_pages`, and the skills of the owner's confirmed claims.
 
 `company_pages` stores each fetched public page (URL, fetched_at, content hash, text) so Phase 3 can quote it exactly.
@@ -287,7 +288,7 @@ Dashboard: **Opportunities** (all, filters, source, status), **Shortlist** with 
 - [ ] Role-family classifier tested on real titles from the board probe (customer-facing roles excluded)
 - [ ] Speculative targets ranked with a per-signal breakdown; no email is drafted in Phase 2
 - [ ] Branch-restriction and work-authorization cases covered by tests using real saved JDs
-- [ ] Owner labels 30 real JDs in `eval/labeled_jds.jsonl`; report eligibility accuracy and precision@10 (noted as a small-sample sanity check)
+- [ ] Owner labels 30 real JDs on their Job detail pages (relevant / maybe / no + eligibility correct yes/no, stored in `jd_labels`); `ia eval jds` reports eligibility accuracy and precision@10 (noted as a small-sample sanity check). Deferred by the owner at Phase 2 acceptance (2026-12-08).
 
 ### Phase 3 — Outreach and Gmail → FIRST RELEASE (4–5 days)
 Contacts: added by the owner (dashboard form or CSV import) with required `source` ("LinkedIn profile viewed 2026-12-10", "IITR alumni sheet", "email in JD"). The tool never guesses or permutes email addresses and never scrapes LinkedIn.
@@ -324,7 +325,7 @@ Playwright, **headed**, for Greenhouse/Lever/Ashby: open the verified URL, fill 
 
 Phase 0: `ai_calls`, `ai_cache`, `batches`, `batch_items`, `audit_log`.
 Phase 1: `claims`, `claim_skills`, `resume_variants`, `resume_versions`, `variant_bullets` (bullet text → claim IDs), `evidence_sources`.
-Phase 2: `companies` (mirror of `companies.yaml`, entry hash), `board_fetches` (company, ATS, fetched_at, status, job count, snapshot path), `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id), `company_targets` (signals, score, weights version, computed_at), `company_pages` (url, fetched_at, content_hash, text; quotable in Phase 3).
+Phase 2: `companies` (mirror of `companies.yaml`, entry hash), `board_fetches` (company, ATS, fetched_at, status, job count, snapshot path), `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id), `company_targets` (signals, score, weights version, computed_at), `company_pages` (url, fetched_at, content_hash, text; quotable in Phase 3), `jd_labels` (owner relevance + eligibility-correct, verdict/score at labelling), `company_profiles` (employees, stage, each with URL + quote; proposed/approved/rejected).
 Phase 3: `contacts` (name, email, role, company_id, source, source_note), `opportunity_contacts`, `outreach` (UNIQUE opportunity/contact/kind), `email_drafts` (versions, validator report, gmail_draft_id), `approvals` (content_hash, approved_at, consumed_at), `email_events`.
 Phase 4: `follow_ups`, `calendar_events`. Phase 5: `applications`, `application_fields`.
 

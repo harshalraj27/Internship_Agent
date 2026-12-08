@@ -1,7 +1,8 @@
 # Phase 2 — Opportunities, matching, shortlist, speculative targets
 
-Branch `phase-2` (local commits only, not pushed, not merged). Status: **built; waiting for owner
-review**. The checklist evidence follows. One item, the 30-JD labelling, waits on the owner.
+Status: **accepted by the owner on 2026-12-08, with item 7 (eval) deferred**. Merged into `main`
+locally (merge commit c991837, not pushed). Follow-ups requested at acceptance were built on
+`phase-2-followups`; see "Follow-ups (2026-12-08)" at the end.
 
 ## What was built
 
@@ -359,3 +360,69 @@ $ npx tsc --noEmit; npm run lint   (frontend) -> no output
 3. **Optionally add `size`/`stage`** for companies in `companies.yaml`.
 4. **Label 30 JDs (item 7).** Then I build `ia eval jds` and report the numbers.
 5. **Review this phase.** The branch `phase-2` is local only: not pushed, not merged.
+
+(Items 2 and 5 were done on 2026-12-08: the owner dropped Uber, Nutanix and Zepto, and
+accepted the phase. `ia eval jds` now exists.)
+
+## Follow-ups (2026-12-08)
+
+Requested at acceptance, built on branch `phase-2-followups` (local commits).
+
+| # | Request | Status |
+|---|---------|--------|
+| 1 | Size/stage: startup bonus, large-company penalty, proposed values for all 47 | Scoring and the propose/approve flow are built and tested. **Proposals: none yet.** Wikipedia refuses the tool (see below); the source needs an owner decision |
+| 2 | Labelling buttons on Job detail + `ia eval jds` | done; runs once 30 labels exist |
+| 3 | Drop Uber, Nutanix, Zepto | done (they were never added; recorded) |
+| 4 | Free-API spacing and deferral | done |
+
+**1. Size/stage** (decision 013):
+- Additive points after the weighted score: +8 for startups (20–500 people and/or seed–Series C),
+  −4 above 5,000 people, 0 for no data.
+- Values come from the owner YAML, else an approved `company_profiles` proposal whose quotes the
+  tool checks on the fetched page.
+
+```
+$ uv run pytest -q tests/test_targets.py      (11 adjustment cases, 6 stage-normalization
+                                               cases, the quote-checked propose -> approve flow)
+$ uv run ia targets --recompute --limit 6     (real DB; no company has size/stage yet)
+| mongodb | speculative | 80.3 | 1.00 | 1.00 | 0.50 | 0.32 | n/a | 0 |
+| zscaler | speculative | 74.5 | 1.00 | 1.00 | 0.00 | 0.47 | n/a | 0 |
+```
+
+Source problem: the tool's fetcher got HTTP 403 from Wikipedia, on both the search API and an
+article page, with "Please respect our robot policy". Wikipedia wants contact details in the
+User-Agent, and putting the owner's email there is the owner's call.
+
+**2. Labels and eval** (decision 012):
+- Migration 0005. The real DB was backed up to `data/backups/ia.pre-0005.20261208T153420.db`
+  first.
+- The label bar renders on `/opportunities/69` (checked in the browser; it was not clicked, so
+  no label was written to the owner's DB).
+
+```
+$ uv run ia eval jds        (real DB)
+labels: 0 with relevance, 0 with an eligibility judgement
+need 30 relevance labels before reporting (have 0); label jobs on their detail page
+```
+`test_labels_set_in_parts_snapshot_the_verdict_and_feed_eval` covers:
+- the owner guard, 404, setting each part separately, the stored verdict;
+- accuracy per verdict, precision@10;
+- clearing a label.
+
+**4. Free-API budget** (decision 011):
+- Root cause from the real `ai_calls`: `gemini` returned "You exceeded your current quota" 53
+  times on 2026-12-06, once per JD.
+- Now a 429 starts a cool-down (`cooldown_s`, default 900). `requests_per_day` is an optional
+  cap; no value is set until the owner copies their real limits.
+- When every keyed provider is out of budget, `ia scout` marks the remaining JDs `deferred` and
+  extracts them next run.
+- Tests:
+  - `test_429_cools_the_provider_down_for_later_inputs`;
+  - `test_daily_cap_skips_the_provider_without_a_request`;
+  - `test_quota_available_only_while_some_provider_can_take_a_request`;
+  - `test_scout_defers_when_every_keyed_provider_is_out_of_budget`.
+
+```
+$ uv run pytest -q
+182 passed, 1 deselected
+```
