@@ -377,3 +377,21 @@ def test_owner_greeting_is_used_in_new_drafts(env):
         assert c.greet_as == "Pat and Sam"
         with pytest.raises(contacts.ContactError):
             contacts.set_greeting(s, c.id, " ")
+
+
+def test_owner_attested_availability_claim(env):
+    from ia.profile import claims as ledger
+
+    text = "Available for a Summer 2030 internship of 8-14 weeks, in Testville or remote."
+    with session_scope(env) as s:
+        c = ledger.attest(s, env, "availability", text)
+        assert c.status == "PROPOSED" and c.kind == "availability" and c.source_quote == text
+        assert c.id.startswith("C-PROFILE-") and c.source_ref.startswith("owner:availability@")
+        assert ledger.attest(s, env, "availability", f"  {text} ").id == c.id  # idempotent
+        with pytest.raises(ledger.LedgerError):
+            ledger.attest(s, env, "salary", "anything")
+        ledger.confirm(s, c.id)
+        inp = compose.build_input(s, env, queue.queue(s, env, contact_id=add_pat(s).id,
+                                                      kind="speculative"))  # fmt: skip
+        cl = [x for x in inp.claims if x.id == c.id][0]
+        assert cl.kind == "availability" and cl.repo_url is None

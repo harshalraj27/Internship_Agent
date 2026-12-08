@@ -86,8 +86,14 @@ def _claims(session: Session, top: set[str]) -> list[ComposeClaim]:
             qualifier="in_progress" if c.qualifier == "in_progress" else None,
             skills=sorted(skills.get(c.id, [])), caveat_of=sorted(caveat_of.get(c.id, [])),
             caveats=sorted(caveats.get(c.id, [])), suggested=c.id in top,
+            repo_url=repo_url(p.repo if p else None),
         ))  # fmt: skip
     return out
+
+
+def repo_url(repo: str | None) -> str | None:
+    """projects.yaml `repo: owner/name` -> the only URL a `link` sentence may contain."""
+    return f"https://github.com/{repo}" if repo else None
 
 
 def _taxonomy(cfg: Config) -> dict[str, list[str]]:
@@ -322,7 +328,13 @@ def trusted_input(session: Session, o: Outreach) -> EmailComposeInput:
     )
     if item is None:
         raise ComposeError(f"outreach {o.id} has no batch task input to validate against")
-    return EmailComposeInput.model_validate_json(item.input_json)
+    inp = EmailComposeInput.model_validate_json(item.input_json)
+    # Inputs exported before `repo_url` existed: fill it from the projects table (trusted).
+    repos = {p.name: p.repo for p in session.scalars(select(Project))}
+    for c in inp.claims:
+        if c.repo_url is None and c.project:
+            c.repo_url = repo_url(repos.get(c.project))
+    return inp
 
 
 EDITABLE = ("READY", "DRAFTED", "NEEDS_HUMAN_EDIT")

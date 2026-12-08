@@ -298,6 +298,22 @@ def profile_confirm(
         _fail(str(e))
 
 
+@profile_app.command("attest")
+def profile_attest(
+    text: str,
+    kind: Annotated[str, typer.Option(help="availability")] = "availability",
+) -> None:
+    """Owner statement (e.g. availability) -> PROPOSED claim; confirm it with profile confirm."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            c = claims_mod.attest(s, cfg, kind, text)
+            console.print(f"{c.id} [{c.status}] {c.kind}: {c.text}")
+    except claims_mod.LedgerError as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from e
+
+
 @profile_app.command("reject")
 def profile_reject(claim_id: str, reason: Annotated[str, typer.Option()]) -> None:
     cfg = get_config()

@@ -34,10 +34,11 @@ const KIND_STYLE: Record<string, string> = {
   opportunity_fact: "border-l-4 border-blue-500",
   company_fact: "border-l-4 border-purple-500",
   connective: "border-l-4 border-zinc-200",
+  link: "border-l-4 border-green-300",
 };
 
 function support(s: SentenceOut): string {
-  if (s.kind === "candidate_fact") return (s.claims ?? []).map((c) => `${c.id}: ${c.text}`).join("\n");
+  if (s.kind === "candidate_fact" || s.kind === "link") return (s.claims ?? []).map((c) => `${c.id}: ${c.text}`).join("\n");
   if (s.kind === "opportunity_fact") return `JD quote: “${s.jd_quote}”`;
   if (s.kind === "company_fact") return `Page ${s.page_id} quote: “${s.page_quote}”`;
   return "connective (no facts allowed)";
@@ -50,7 +51,7 @@ export function Sentences({ sentences }: { sentences: SentenceOut[] }) {
         <li key={i} className={`pl-2 ${KIND_STYLE[s.kind] ?? ""}`} title={support(s)}>
           {s.text}{" "}
           <span className="text-xs text-zinc-400">
-            {s.kind === "candidate_fact" ? (s.claim_ids ?? []).join(", ") : s.kind.replace("_", " ")}
+            {s.kind === "candidate_fact" || s.kind === "link" ? `${s.kind === "link" ? "link · " : ""}${(s.claim_ids ?? []).join(", ")}` : s.kind.replace("_", " ")}
           </span>
         </li>
       ))}

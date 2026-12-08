@@ -194,7 +194,7 @@ For each claim:
 # the validator (ia.outreach.validate) checks the output against that copy (SPEC §4.3).
 
 EmailKind = Literal["cold", "referral", "application", "speculative", "followup"]
-SentenceKind = Literal["candidate_fact", "opportunity_fact", "company_fact", "connective"]
+SentenceKind = Literal["candidate_fact", "opportunity_fact", "company_fact", "connective", "link"]
 
 
 class ComposeClaim(Strict):
@@ -208,6 +208,7 @@ class ComposeClaim(Strict):
     caveat_of: list[str] = Field(default_factory=list)  # non-empty: this claim IS a caveat
     caveats: list[str] = Field(default_factory=list)  # caveat claims attached to this result
     suggested: bool = False  # among the job's top matching claims
+    repo_url: str | None = None  # https://github.com/<owner>/<repo> of the claim's project
 
 
 class ComposePage(Strict):
@@ -277,6 +278,9 @@ Sentence kinds (each sentence is exactly one of these):
   substring of that page's `text`; every number and skill name appears in the quote.
 - `connective`: greetings-free glue ("I would welcome a short conversation about ...").
   No numbers, no skill names, no claims about what the candidate did.
+- `link`: at most ONE per email. Points to a project's code: the sentence contains exactly one
+  URL, which must be the `repo_url` of a cited claim (cite >=1 claim of that project); the rest
+  of the sentence follows the `candidate_fact` rules. No other URLs anywhere.
 
 Hard rules:
 - If ANY cited claim has a non-empty `caveats` list (e.g. a benchmark result whose numbers
@@ -285,8 +289,9 @@ Hard rules:
 - Projects with `project_status` "in_progress" (or claims with qualifier "in_progress") are
   described as "in progress", never as completed. "paused"/"ended" projects: past tense,
   never "ongoing"/"currently"/"completed".
-- No phrase from `banned_phrases`. No URLs, no email addresses, no greeting and no sign-off
-  lines in the sentences. The company name `company` appears at least once.
+- No phrase from `banned_phrases`. No URLs (except the one `link` sentence), no email
+  addresses, no greeting and no sign-off lines in the sentences. The company name `company`
+  appears at least once.
 - Total words in the sentences <= `word_limit`. Short is better: 4-7 sentences.
 - Plain, specific, polite. No flattery, no superlatives about the candidate.
 - Kind guidance: `cold` (to someone at the company about a specific job), `referral` (asks

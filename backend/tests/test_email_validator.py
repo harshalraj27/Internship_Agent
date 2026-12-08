@@ -148,3 +148,44 @@ def test_whole_email_rules():
     assert any("banned phrases" in x for x in e)
     assert any("company name 'Acme' must appear" in x for x in e)
     assert any("subject: numbers" in x for x in errs(out(S_JOB, subject="Acme intern, 2027")))
+
+
+# ------------------------------------------------------------------ link sentences
+
+REPO = "https://github.com/example/widget-tracker"
+LINK_CLAIMS = [
+    CLAIMS[0].model_copy(update={"repo_url": REPO}),
+    *CLAIMS[1:3],
+    CLAIMS[3].model_copy(update={"repo_url": "https://github.com/example/sprocket"}),
+    CLAIMS[4],
+]
+S_LINK = {"text": f"The code for Widget Tracker is at {REPO}.", "kind": "link",
+          "claim_ids": ["C-W-001"]}  # fmt: skip
+
+
+def test_link_to_the_cited_projects_repo_passes():
+    assert errs(out(S_JOB, S_FACT, S_LINK, S_CONN), inp(claims=LINK_CLAIMS)) == []
+
+
+@pytest.mark.parametrize(
+    ("sentence", "needle"),
+    [
+        ({**S_LINK, "text": "The code is at https://github.com/example/other."}, "must be exactly"),
+        ({**S_LINK, "text": f"See {REPO} and {REPO}/issues."}, "exactly one URL"),
+        ({**S_LINK, "text": "The code is on GitHub."}, "exactly one URL"),
+        ({**S_LINK, "claim_ids": ["C-R-001"]}, "exactly one project that has a repo"),
+        ({**S_LINK, "claim_ids": ["C-W-001", "C-S-001"]}, "exactly one project"),
+        ({**S_LINK, "claim_ids": []}, "must cite >=1 claim"),
+        ({**S_LINK, "text": f"It has 40 tests, see {REPO}."}, "numbers not in the cited claims"),
+        ({**S_FACT, "text": f"I built Widget Tracker ({REPO})."}, "no URLs"),
+        ({**S_CONN, "text": f"More at {REPO}."}, "no URLs"),
+    ],
+)
+def test_link_rules(sentence, needle):
+    found = errs(out(S_JOB, sentence, S_CONN), inp(claims=LINK_CLAIMS))
+    assert any(needle in e for e in found), found
+
+
+def test_at_most_one_link_per_email():
+    found = errs(out(S_JOB, S_LINK, S_LINK, S_CONN), inp(claims=LINK_CLAIMS))
+    assert "at most one link sentence per email" in found

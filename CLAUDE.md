@@ -50,6 +50,8 @@ uv run ia resume ingest|compile|check   # variants.yaml; Tectonic compile, reord
 uv run ia profile review|confirm|coverage|conflicts|evidence   # claim ledger (owner actions)
 uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOSED claims (dry run by default)
 uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
+uv run ia profile attest "<text>" [--kind availability]   # owner statement -> PROPOSED claim (confirm it)
+uv run ia contact greet <id> "<name>"   # emails start "Hi <name>,"
 uv run ia scout [--company <id>]        # boards -> opportunities -> jd_extract -> eligibility -> score -> company flags
 uv run ia opp list|show <id>|shortlist <id>|skip <id>   # open roles
 uv run ia add --company --title --location --url|--file  # manual job (never fetches LinkedIn/Unstop/Internshala)

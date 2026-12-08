@@ -147,7 +147,7 @@ class EvidenceSource(Base):
     __tablename__ = "evidence_sources"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # resume | repo_file | repo_computed | evidence_file
+    # resume | repo_file | repo_computed | evidence_file | owner_statement
     kind: Mapped[str] = mapped_column(String(32))
     ref: Mapped[str] = mapped_column(String(400), unique=True)  # e.g. github:o/n@<sha>:README.md
     project_id: Mapped[str | None] = mapped_column(String(64), index=True)

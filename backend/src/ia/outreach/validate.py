@@ -11,6 +11,10 @@ Rules, per sentence kind:
   company_fact     page_id is one of the task's pages and page_quote is an exact substring of
                    its text; same number/skill/first-person rules.
   connective       no numbers, no skill terms, no first-person accomplishment.
+  link             at most one per email; exactly one URL, equal to the `repo_url`
+                   (https://github.com/<owner>/<repo> from projects.yaml) of a cited claim's
+                   project; every cited claim is from that project; otherwise candidate_fact
+                   rules on the text without the URL.
 Whole email:
   - a cited result with an attached caveat bans comparison terms (config/comparison_terms.txt)
     everywhere, except a term that appears in a claim cited by that same sentence (e.g. the
@@ -36,6 +40,7 @@ _ACCOMPLISHED = re.compile(
     re.I,
 )
 _URL = re.compile(r"https?://|www\.|\b[\w.-]+\.(com|ai|io|in|org|dev|co)\b/", re.I)
+_ANY_URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w.-]+\.(?:com|ai|io|in|org|dev|co)/\S*", re.I)
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 _GREETING = re.compile(r"^\s*(hi|hello|hey|dear|greetings)\b", re.I)
 _SIGNOFF = re.compile(
@@ -80,12 +85,35 @@ def _check_quoted(s: EmailSentence, quote: str, inp: EmailComposeInput, where: s
     return errs
 
 
+def _check_link(inp: EmailComposeInput, s: EmailSentence) -> tuple[str, list[str]]:
+    """The one allowed URL: a cited claim's project repo, exactly. Returns (text without the
+    URL, errors); the remaining text is then checked like a candidate_fact."""
+    claims = {c.id: c for c in inp.claims}
+    urls = [u.rstrip(".,;:)") for u in _ANY_URL.findall(s.text)]
+    if len(urls) != 1:
+        return s.text, [f"a link sentence has exactly one URL (found {len(urls)})"]
+    cited = [claims[c] for c in s.claim_ids if c in claims]
+    repos = {c.repo_url for c in cited}
+    if not cited:
+        return s.text, []  # unknown claims are reported by the claim checks
+    if None in repos or len(repos) != 1:
+        return s.text, ["a link sentence cites claims of exactly one project that has a repo"]
+    want = repos.pop()
+    if urls[0] != want:
+        return s.text, [f"link URL must be exactly {want} (the cited project's repo)"]
+    return s.text.replace(urls[0], " ", 1), []
+
+
 def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # noqa: C901
     claims = {c.id: c for c in inp.claims}
     errs: list[str] = []
     if "\n" in s.text:
         errs.append("one sentence per item (no line breaks)")
-    if _URL.search(s.text) or _EMAIL.search(s.text):
+    text = s.text
+    if s.kind == "link":
+        text, link_errs = _check_link(inp, s)
+        errs += link_errs
+    if _URL.search(text) or _EMAIL.search(text):
         errs.append("no URLs or email addresses in sentences (the signature has links)")
     if _GREETING.match(s.text) or _SIGNOFF.match(s.text):
         errs.append("no greeting or sign-off lines (the app adds them)")
@@ -95,14 +123,14 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
         "page": s.page_id is not None or s.page_quote is not None,
     }
     allowed = {"candidate_fact": "claim_ids", "opportunity_fact": "jd_quote",
-               "company_fact": "page", "connective": None}[s.kind]  # fmt: skip
+               "company_fact": "page", "connective": None, "link": "claim_ids"}[s.kind]  # fmt: skip
     for k, v in used.items():
         if v and k != allowed:
             errs.append(f"{s.kind} must not carry {k}")
 
-    if s.kind == "candidate_fact":
+    if s.kind in ("candidate_fact", "link"):
         if not s.claim_ids:
-            return [*errs, "candidate_fact must cite >=1 claim"]
+            return [*errs, f"{s.kind} must cite >=1 claim"]
         unknown = [c for c in s.claim_ids if c not in claims]
         if unknown:
             return [*errs, f"claims not in this task (only confirmed claims given): {unknown}"]
@@ -110,12 +138,12 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
         if all(c.caveat_of for c in cited):
             errs.append("a caveat claim is never cited on its own; cite the result it qualifies")
         claim_text = " ".join(c.text for c in cited)
-        extra = numbers(s.text) - numbers(claim_text)
+        extra = numbers(text) - numbers(claim_text)
         if extra:
             errs.append(f"numbers not in the cited claims: {sorted(extra)}")
         cited_skills = set().union(*(set(c.skills) for c in cited))
         sk = (
-            _skills_in(s.text, inp.skills_taxonomy)
+            _skills_in(text, inp.skills_taxonomy)
             - cited_skills
             - _skills_in(claim_text, inp.skills_taxonomy)
         )
@@ -124,7 +152,7 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
         for c in cited:
             status = "in_progress" if c.qualifier == "in_progress" else c.project_status
             if status:
-                errs += [f"{c.id}: {e}" for e in wording.check(s.text, status, "project")]
+                errs += [f"{c.id}: {e}" for e in wording.check(text, status, "project")]
     elif s.kind == "opportunity_fact":
         if inp.jd_text is None:
             errs.append("opportunity_fact needs a job; this email has no JD (use company_fact)")
@@ -160,6 +188,8 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     errors: list[str] = []
     for i, s in enumerate(out.sentences):
         errors += [f"sentences[{i}]: {e}" for e in check_sentence(inp, s)]
+    if sum(s.kind == "link" for s in out.sentences) > 1:
+        errors.append("at most one link sentence per email")
 
     # caveated result cited anywhere -> no comparison language anywhere
     cited_ids = {cid for s in out.sentences for cid in s.claim_ids if cid in claims}
