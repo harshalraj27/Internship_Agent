@@ -44,6 +44,20 @@ def match_company(session: Session, name: str) -> Company | None:
     )
 
 
+def set_greeting(session: Session, contact_id: int, greet_as: str) -> Contact:
+    """Owner: what follows "Hi " in emails to this contact (e.g. "Onkar and Lakshya")."""
+    c = session.get(Contact, contact_id)
+    if c is None:
+        raise ContactError(f"no contact {contact_id}")
+    g = " ".join(greet_as.split()).rstrip(",")
+    if not g:
+        raise ContactError("greeting is empty")
+    before, c.greet_as = c.greet_as, g
+    audit.record(session, actor="owner", action="contact_greeting", entity_type="contact",
+                 entity_id=str(c.id), before=before, after=g)  # fmt: skip
+    return c
+
+
 def link_company(session: Session, c: Contact) -> Company | None:
     """Link a contact added before its company was tracked (exact name match only)."""
     co = match_company(session, c.company_name)

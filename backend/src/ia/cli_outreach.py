@@ -86,6 +86,18 @@ def contact_list() -> None:
         console.print(t)
 
 
+@contact_app.command("greet")
+def contact_greet(contact_id: int, greet_as: str) -> None:
+    """Set the greeting name: emails start "Hi <greet_as>," (applies to drafts made after)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            c = contacts.set_greeting(s, contact_id, greet_as)
+            console.print(f"contact {c.id}: Hi {c.greet_as},")
+    except contacts.ContactError as e:
+        _fail(str(e))
+
+
 @contact_app.command("blacklist")
 def contact_blacklist(contact_id: int, undo: bool = False) -> None:
     """Never email this contact again (or --undo)."""

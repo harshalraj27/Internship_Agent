@@ -367,3 +367,13 @@ def test_malformed_outreach_toml_is_reported_not_raised(env):
     assert not me.ready and me.error and "not valid TOML" in me.error
     sig = [c for c in doctor.check_gmail(env) if c.name == "Email signature"][0]
     assert sig.status == "WARN" and "not valid TOML" in sig.detail
+
+
+def test_owner_greeting_is_used_in_new_drafts(env):
+    with session_scope(env) as s:
+        c = add_pat(s, name="Pat Doe, Sam Roe", email="team@acme.test")
+        assert c.greet_as == "Acme team"
+        contacts.set_greeting(s, c.id, "  Pat and Sam, ")
+        assert c.greet_as == "Pat and Sam"
+        with pytest.raises(contacts.ContactError):
+            contacts.set_greeting(s, c.id, " ")
