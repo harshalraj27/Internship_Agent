@@ -58,5 +58,14 @@ uv run ia company list|pages <id>|pages-propose <id> <url> --kind|pages-approve|
 uv run ia company profiles|profile-propose <id> --employees N --employees-url U --employees-quote Q --stage S --stage-url U --stage-quote Q
 uv run ia company profile-approve|profile-reject [<id>]   # owner: size/stage proposals
 uv run ia eval jds                      # eligibility accuracy + precision@10 from Job-detail labels (needs 30)
+uv run ia company pages-review | profile-edit <id> --employees N --stage S   # re-run the generic-page rule; owner edit of size/stage
+uv run ia contact add|import <csv>|list|blacklist <id>   # contacts (source required; never guessed emails)
+uv run ia outreach setup                # what the owner must provide (signature, .env, OAuth client)
+uv run ia outreach queue <contact> --kind K [--job N|--company C] [--override REASON]
+uv run ia outreach export|drafts|list|show <id>|cancel <id>   # batch -> Claude Code; drafts -> Gmail (never sends)
+uv run ia outreach send <id>            # owner only: type the first 8 hash chars to send that exact email
+uv run ia outreach reconcile|resolve <id> --sent/--not-sent   # after an unknown-outcome send; never resends
+uv run ia gmail auth|status             # owner: Google consent in the browser (compose + readonly)
+uv run ia sync                         # replies, bounces, due follow-ups
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000
 ```
