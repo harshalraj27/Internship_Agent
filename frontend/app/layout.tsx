@@ -16,7 +16,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex w-full max-w-6xl gap-4 px-6 py-3 text-sm">
             <span className="font-semibold">Internship Agent</span>
             <Link href="/" className="text-zinc-600 hover:text-zinc-900">
-              Health
+              Today
+            </Link>
+            <Link href="/contacts" className="text-zinc-600 hover:text-zinc-900">
+              Contacts
+            </Link>
+            <Link href="/pipeline" className="text-zinc-600 hover:text-zinc-900">
+              Pipeline
             </Link>
             <Link href="/profile" className="text-zinc-600 hover:text-zinc-900">
               Profile
@@ -26,6 +32,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Link>
             <Link href="/shortlist" className="text-zinc-600 hover:text-zinc-900">
               Shortlist
+            </Link>
+            <Link href="/health" className="text-zinc-600 hover:text-zinc-900">
+              Health
             </Link>
           </div>
         </nav>
