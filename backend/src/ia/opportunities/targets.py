@@ -1,0 +1,183 @@
+"""company_targets: computed "posting open" / "speculative" flag + hiring-signal score.
+
+Flag (recomputed on every scout, never written to companies.yaml):
+  ignored       mode: ignore
+  posting_open  >=1 relevant intern opportunity (target family, not CLOSED) not INELIGIBLE
+  speculative   otherwise, or mode: speculative_only (owner override)
+
+Hiring-signal score (speculative ranking), each signal 0..1, weights in config/scoring.yaml.
+Signals with no data are left out and the remaining weights renormalized, so a company is
+never penalized for data we don't have; the breakdown says which ones were used.
+  ft_roles_india   relevant full-time roles in India on its board, n / saturation (cap 1)
+  india_presence   any board posting located in India (1/0); pages if there is no board
+  intern_history   target-family intern postings seen in any of our snapshots
+                   (1.0 in India, 0.5 elsewhere, 0 none)
+  size_stage       only if the owner wrote size/stage in companies.yaml
+  skill_overlap    taxonomy skills (rules, no AI) found in its relevant India FT JDs and
+                   approved pages: share the owner has confirmed claims for
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ia.core.ai.rules import find_skills, load_skills
+from ia.core.config import Config
+from ia.core.models import (
+    BoardFetch,
+    Company,
+    CompanyPage,
+    CompanyTarget,
+    EligibilityResult,
+    Opportunity,
+    utcnow,
+)
+from ia.opportunities import boards, roles, scoring
+
+SIGNALS = ("ft_roles_india", "india_presence", "intern_history", "size_stage", "skill_overlap")
+
+
+def _size_stage(entry: dict[str, Any]) -> tuple[float | None, str]:
+    vals, notes = [], []
+    stage = (entry.get("stage") or "").lower()
+    if stage:
+        if re.search(r"public|ipo|late|growth|series [d-z]", stage):
+            vals.append(1.0)
+        elif re.search(r"series [bc]", stage):
+            vals.append(0.7)
+        elif re.search(r"series a|seed|pre-?seed", stage):
+            vals.append(0.4)
+        else:
+            vals.append(0.5)
+        notes.append(f"stage {entry['stage']}")
+    size = entry.get("size") or ""
+    m = re.search(r"\d[\d,]*", str(size))
+    if m:
+        n = int(m.group(0).replace(",", ""))
+        vals.append(1.0 if n >= 1000 else 0.7 if n >= 200 else 0.4 if n >= 50 else 0.2)
+        notes.append(f"size {size}")
+    return (sum(vals) / len(vals) if vals else None), ", ".join(notes)
+
+
+def signals_for(
+    session: Session, cfg: Config, c: Company, owner_skills: set[str], settings: dict
+) -> dict[str, dict[str, Any]]:
+    sig: dict[str, dict[str, Any]] = {}
+    fetches = session.scalars(
+        select(BoardFetch)
+        .where(BoardFetch.company_id == c.id, BoardFetch.status == "ok")
+        .order_by(BoardFetch.fetched_at.desc())
+    ).all()
+    latest = fetches[0] if fetches else None
+    summary = json.loads(latest.summary_json) if latest and latest.summary_json else None
+    pages = session.scalars(
+        select(CompanyPage).where(CompanyPage.company_id == c.id, CompanyPage.status == "approved")
+    ).all()
+
+    if summary is not None:
+        n = summary["relevant_ft_india"]
+        sat = float(settings["speculative"].get("ft_roles_saturation", 10))
+        sig["ft_roles_india"] = {
+            "value": min(n / sat, 1.0),
+            "note": f"{n} relevant FT roles in India",
+        }
+        sig["india_presence"] = {
+            "value": 1.0 if summary["india"] else 0.0,
+            "note": f"{summary['india']} of {summary['total']} postings in India",
+        }
+    elif pages:
+        hit = any(roles.is_india(p.text) for p in pages)
+        sig["india_presence"] = {"value": 1.0 if hit else 0.0,
+                                 "note": "India named on an approved page" if hit else
+                                 "India not named on approved pages"}  # fmt: skip
+
+    if fetches:
+        india = other = 0
+        for f in fetches:
+            for i in json.loads(f.summary_json or "{}").get("interns", []):
+                if roles.is_target(i["family"]):
+                    india += roles.is_india(i["location"])
+                    other += not roles.is_india(i["location"])
+        v = 1.0 if india else 0.5 if other else 0.0
+        sig["intern_history"] = {
+            "value": v,
+            "note": f"{india} in India, {other} elsewhere, over {len(fetches)} snapshot(s)",
+        }
+
+    val, note = _size_stage(json.loads(c.entry_json))
+    if val is not None:
+        sig["size_stage"] = {"value": val, "note": note}
+
+    texts = [p.text for p in pages]
+    if summary and summary.get("relevant_ft_india_ids") and latest and latest.snapshot_path:
+        ids = set(summary["relevant_ft_india_ids"])
+        texts += [p.text for p in boards.load_snapshot(latest.snapshot_path, latest.ats_kind)
+                  if p.external_id in ids]  # fmt: skip
+    if texts:
+        found = set(find_skills("\n".join(texts), load_skills(cfg.config_dir / "skills.yaml")))
+        if found:
+            both = sorted(found & owner_skills)
+            sig["skill_overlap"] = {
+                "value": len(both) / len(found),
+                "note": f"{len(both)}/{len(found)} skills: {', '.join(both[:8]) or '-'}",
+                "found": sorted(found),
+                "matched": both,
+            }
+    return sig
+
+
+def score(sig: dict[str, dict[str, Any]], weights: dict[str, float]) -> float | None:
+    used = {k: weights[k] for k in SIGNALS if k in sig and weights.get(k)}
+    if not used:
+        return None
+    total = sum(used.values())
+    for k, w in used.items():
+        sig[k]["weight"] = w
+        sig[k]["share"] = round(w / total, 3)
+        sig[k]["value"] = round(float(sig[k]["value"]), 3)
+    return round(100 * sum(w * sig[k]["value"] for k, w in used.items()) / total, 1)
+
+
+def compute(session: Session, cfg: Config) -> dict[str, int]:
+    settings = scoring.load_settings(cfg)
+    spec = settings["speculative"]
+    wv = scoring.weights_version(spec, "s")
+    owner = scoring.load_profile(session, cfg).skills
+    flags: Counter = Counter()
+    for c in session.scalars(select(Company).where(Company.removed_at.is_(None))).all():
+        verdicts = session.scalars(
+            select(EligibilityResult.verdict)
+            .join(Opportunity, Opportunity.id == EligibilityResult.opportunity_id)
+            .where(
+                Opportunity.company_id == c.id,
+                Opportunity.status != "CLOSED",
+                Opportunity.role_family.in_(roles.TARGET_FAMILIES),
+                EligibilityResult.verdict != "INELIGIBLE",
+            )
+        ).all()
+        if c.mode == "ignore":
+            flag = "ignored"
+        elif c.mode == "speculative_only" or not verdicts:
+            flag = "speculative"
+        else:
+            flag = "posting_open"
+        sig = signals_for(session, cfg, c, owner, settings) if flag != "ignored" else {}
+        sig["_open_relevant_interns"] = {"value": len(verdicts)}
+        val = score({k: v for k, v in sig.items() if not k.startswith("_")}, spec["weights"])
+        row = session.get(CompanyTarget, c.id) or CompanyTarget(company_id=c.id)
+        row.flag = flag
+        row.eligibility = "ELIGIBLE" if "ELIGIBLE" in verdicts else "UNCERTAIN"
+        if flag == "speculative":
+            row.eligibility = "UNCERTAIN"  # no posting: never decided by rule
+        row.score, row.signals_json = val, json.dumps(sig)
+        row.weights_version, row.computed_at = wv, utcnow()
+        session.add(row)
+        flags[flag] += 1
+    session.flush()
+    return dict(flags)

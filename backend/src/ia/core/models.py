@@ -1,6 +1,8 @@
 """ORM models. Phase 0: ai_calls, ai_cache, batches, batch_items, audit_log.
 Phase 1: projects, evidence_sources, claims, claim_skills, resume_variants, resume_versions,
-variant_bullets, bullet_claims, conflicts.
+variant_bullets, bullet_claims, conflicts, claim_caveats.
+Phase 2: companies, board_fetches, opportunities, opportunity_sources, jd_extractions,
+eligibility_results, match_assessments, company_targets, company_pages.
 
 Schema changes go through Alembic migrations in backend/migrations; keep these in sync.
 """
@@ -271,3 +273,157 @@ class Conflict(Base):
     resolved_by: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------------------------------------------------------- Phase 2: opportunities
+
+
+class Company(Base):
+    """Mirror of one entry in config/companies.yaml (the YAML is the source of truth).
+    "posting open" vs "speculative" is computed per scout run (company_targets), never stored
+    in the YAML; `mode` is the owner's override."""
+
+    __tablename__ = "companies"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    ats_kind: Mapped[str | None] = mapped_column(String(16))  # greenhouse | lever | ashby
+    ats_token: Mapped[str | None] = mapped_column(String(100))
+    careers_url: Mapped[str | None] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(20))  # auto | speculative_only | ignore
+    entry_json: Mapped[str] = mapped_column(Text)
+    entry_hash: Mapped[str] = mapped_column(String(64))
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BoardFetch(Base):
+    """One fetch of a company's public job board. The raw JSON is kept (gzip) as a snapshot;
+    `summary_json` holds the counts the hiring signals use (so history needs no re-parse)."""
+
+    __tablename__ = "board_fetches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), index=True)
+    ats_kind: Mapped[str] = mapped_column(String(16))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(16))  # ok | http_error | error
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    job_count: Mapped[int] = mapped_column(Integer, default=0)
+    snapshot_path: Mapped[str | None] = mapped_column(Text)
+    snapshot_hash: Mapped[str | None] = mapped_column(String(64))
+    summary_json: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class Opportunity(Base):
+    __tablename__ = "opportunities"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dedupe_key: Mapped[str] = mapped_column(String(64), unique=True)
+    company_id: Mapped[str | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    company_name: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    location: Mapped[str] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text)
+    role_family: Mapped[str] = mapped_column(String(32))
+    jd_path: Mapped[str] = mapped_column(Text)  # data/raw/jds/<hash>.txt
+    jd_hash: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # see core/states.py OPPORTUNITY
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OpportunitySource(Base):
+    __tablename__ = "opportunity_sources"
+    __table_args__ = (UniqueConstraint("source", "external_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    opportunity_id: Mapped[int] = mapped_column(
+        ForeignKey("opportunities.id", ondelete="CASCADE"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(16))  # greenhouse | lever | ashby | manual
+    external_id: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    raw_path: Mapped[str | None] = mapped_column(Text)
+
+
+class JdExtraction(Base):
+    """The jd_extract result used for an opportunity (latest for its JD text)."""
+
+    __tablename__ = "jd_extractions"
+
+    opportunity_id: Mapped[int] = mapped_column(
+        ForeignKey("opportunities.id", ondelete="CASCADE"), primary_key=True
+    )
+    input_hash: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(32))
+    backend: Mapped[str] = mapped_column(String(32))
+    provisional: Mapped[bool] = mapped_column(Boolean, default=False)
+    output_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EligibilityResult(Base):
+    __tablename__ = "eligibility_results"
+
+    opportunity_id: Mapped[int] = mapped_column(
+        ForeignKey("opportunities.id", ondelete="CASCADE"), primary_key=True
+    )
+    verdict: Mapped[str] = mapped_column(String(16), index=True)  # ELIGIBLE|INELIGIBLE|UNCERTAIN
+    reasons_json: Mapped[str] = mapped_column(Text)  # [{rule, verdict, reason, quote}]
+    is_research: Mapped[bool] = mapped_column(Boolean, default=False)
+    rules_version: Mapped[str] = mapped_column(String(16))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MatchAssessment(Base):
+    __tablename__ = "match_assessments"
+
+    opportunity_id: Mapped[int] = mapped_column(
+        ForeignKey("opportunities.id", ondelete="CASCADE"), primary_key=True
+    )
+    score: Mapped[float] = mapped_column()
+    dims_json: Mapped[str] = mapped_column(Text)  # {dimension: {score, weight, note}}
+    matched_json: Mapped[str] = mapped_column(Text)
+    missing_json: Mapped[str] = mapped_column(Text)
+    top_claims_json: Mapped[str] = mapped_column(Text)
+    variant_id: Mapped[str | None] = mapped_column(String(64))
+    explanation: Mapped[str] = mapped_column(Text)
+    weights_version: Mapped[str] = mapped_column(String(64))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompanyTarget(Base):
+    """Per-company result of the last scout: the computed flag and the hiring-signal score."""
+
+    __tablename__ = "company_targets"
+
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    flag: Mapped[str] = mapped_column(String(16))  # posting_open | speculative | ignored
+    eligibility: Mapped[str] = mapped_column(String(16))  # UNCERTAIN for speculative
+    score: Mapped[float | None] = mapped_column()
+    signals_json: Mapped[str] = mapped_column(Text)
+    weights_version: Mapped[str] = mapped_column(String(64))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompanyPage(Base):
+    """A public page of a company (blog, careers, product). Proposed by Claude Code after a
+    fetch check, approved by the owner. Its stored text is what Phase 3 may quote."""
+
+    __tablename__ = "company_pages"
+    __table_args__ = (UniqueConstraint("company_id", "url"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), index=True)
+    url: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))  # careers | blog | engineering | product
+    status: Mapped[str] = mapped_column(String(16))  # proposed | approved | rejected
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str | None] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

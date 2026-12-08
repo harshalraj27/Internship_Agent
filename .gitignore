@@ -31,3 +31,4 @@ Thumbs.db
 # Personal project and variant lists (examples are committed)
 config/projects.yaml
 config/variants.yaml
+config/companies.yaml

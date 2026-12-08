@@ -77,7 +77,7 @@ def make_profile_cfg(cfg: Config, tmp_path: Path) -> Config:
     """A Config whose config/ and data/ live under tmp_path (never the real repo config)."""
     root = tmp_path / "root with space"
     (root / "config").mkdir(parents=True)
-    for name in ("settings.example.toml", "skills.yaml"):
+    for name in ("settings.example.toml", "skills.yaml", "scoring.yaml"):
         shutil.copy(REPO_ROOT / "config" / name, root / "config" / name)
     (root / "config" / "projects.yaml").write_text(PROJECTS_YAML, encoding="utf-8")
     (root / "config" / "variants.yaml").write_text(VARIANTS_YAML, encoding="utf-8")

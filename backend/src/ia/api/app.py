@@ -64,4 +64,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     from ia.api.profile import make_router
 
     app.include_router(make_router(cfg))
+    from ia.api.opportunities import make_router as make_opp_router
+
+    app.include_router(make_opp_router(cfg))
     return app

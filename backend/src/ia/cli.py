@@ -34,7 +34,18 @@ def _add_profile_commands() -> None:
     app.add_typer(profile_app, name="profile")
 
 
+def _add_opportunity_commands() -> None:
+    from ia.cli_opps import add, company_app, opp_app, scout, targets
+
+    app.command()(scout)
+    app.command()(add)
+    app.command()(targets)
+    app.add_typer(opp_app, name="opp")
+    app.add_typer(company_app, name="company")
+
+
 _add_profile_commands()
+_add_opportunity_commands()
 console = Console()
 
 STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}

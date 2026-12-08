@@ -1,0 +1,556 @@
+# Real job titles from public Greenhouse/Lever/Ashby boards (fetched 2026-12-07)
+# with the expected role family. Reviewed by hand; used by tests/test_roles.py.
+# title<TAB>expected_family
+2027 - AI and People Transformation Intern, NYC	recruiting_hr
+2027 - Finance Intern, San Francisco	non_engineering
+2027 - Software Engineer Intern, Dublin - 6 Month Internship	sde
+2027 - Software Engineering Intern, AMER	sde
+2027 - Summer Software Engineer Intern, Dublin	sde
+2027 - Tax Intern, New York City	non_engineering
+Acceleration Programs Intern	other
+Accounting Intern	non_engineering
+Analytics Engineer Intern	data_eng
+Applied Science Intern	ml
+Applied Scientist Intern	ml
+Applied Scientist Intern, PhD (Summer 2027)	ml
+Associate Product Manager Intern	non_engineering
+Business Controller Intern	non_engineering
+Business Systems Engineer Intern, Finance Technology (Summer 2027)	non_engineering
+Capital Markets Intern (Summer 2027)	non_engineering
+Content - Intern	non_engineering
+Content Design Intern (Summer 2027)	non_engineering
+Content Enablement Intern 2027 (USA)	customer_facing
+Corporate Finance Intern (Summer 2027)	non_engineering
+Corporate Systems Intern (Summer 2027)	other
+Corporate Treasury Operations Intern (Summer 2027)	non_engineering
+Corporate and Commercial Legal Intern (Summer 2027)	non_engineering
+Crypto Compliance Intern (Summer 2027)	non_engineering
+Crypto Legal Intern (Summer 2027)	non_engineering
+Data Analyst, Intern	data_science
+Data Engineer Intern (2027)	data_eng
+Data Engineer Intern (Summer 2027)	data_eng
+Data Science Intern (2027 Start)	data_science
+Data Science Intern, Algorithms (Summer 2027 - SF/NYC)	data_science
+Data Science Intern, Algorithms (Summer 2027 - Toronto)	data_science
+Employee and Workplace Experience Intern	recruiting_hr
+Enterprise Risk Management Intern (Summer 2027)	non_engineering
+Enterprise Security Intern (Summer 2027)	security
+External Affairs Intern (Summer 2027)	non_engineering
+Finance and Strategy Intern (Summer 2027)	non_engineering
+Financial Analyst Intern (Summer 2027)	non_engineering
+Financial Data Analyst Intern, Technical Operations	non_engineering
+Forward Deployed Engineer Intern (HR Technology)	customer_facing
+Government Affairs Intern (Summer 2027)	non_engineering
+Hardware Field Quality Engineer Intern (Summer 2027)	other_eng
+High School Internship, Software Engineering (Summer 2027)	sde
+Industrialization Engineer Intern (Summer 2027)	other_eng
+Institutional Operations Intern	non_engineering
+Integration Reliability Engineer Intern, Technical Operations	other_eng
+Intern - People Partner	recruiting_hr
+Internal Audit Analytics Intern	non_engineering
+Internal Audit Intern	non_engineering
+Internal Audit Intern (Summer 2027)	non_engineering
+Internal Communications Intern (Summer 2027)	marketing
+Internship - Search Backend Infra Engineer	backend
+Internship - Search Machine Learning Engineer	ml
+Investment Analyst MBA Intern, Robinhood Ventures (Summer 2027)	non_engineering
+Investor Relations Intern (Summer 2027)	non_engineering
+Machine Learning Engineer Intern	ml
+Machine Learning Intern 2027 (Dublin)	ml
+Machine Learning Intern 2027 (Toronto)	ml
+Machine Learning Intern 2027 (Zurich)	ml
+Machine Learning Intern/Co-op (Winter 2027)	ml
+Machine Learning Research Intern (Summer 2027)	ml
+Master's Data Science Internship 2027 (USA)	data_science
+Master's Machine Learning Engineer, Intern	ml
+Master's Machine Learning Internship 2027 (USA)	ml
+Payment Risk Intern	non_engineering
+People Analytics Intern	recruiting_hr
+People Operations Intern	recruiting_hr
+People Partner Intern (Summer 2027)	recruiting_hr
+People Team Intern, EMEA Employment Compliance & Manager Enablement (Spring 2027)	recruiting_hr
+PhD Data Science Internship 2027 (USA)	data_science
+PhD Data Scientist, Intern	data_science
+PhD GenAI Research Scientist Intern	genai
+PhD Intern, AI Applied Scientist (2027)	ml
+PhD Intern, Data Science (2027)	data_science
+PhD Intern, Security Engineer (2027)	security
+PhD Intern, Software Engineer - Graphics (2027)	sde
+PhD Intern, Software Engineer - Interaction Design (2027)	sde
+PhD Machine Learning Engineer, Intern	ml
+PhD Machine Learning Internship 2027 (USA)	ml
+PhD Machine Learning Software Engineer Intern (Summer 2027)	ml
+Policy Intern	non_engineering
+Product Design Intern	non_engineering
+Product Design Intern (2027 Start)	non_engineering
+Product Design Intern (2027)	non_engineering
+Product Design Intern (Summer 2027)	non_engineering
+Product Growth Intern (MBA), Summer 2027	other
+Product Management Intern	non_engineering
+Product Management Intern (2027) - Amsterdam	non_engineering
+Product Management Intern (2027) - Belgrade	non_engineering
+Product Management Intern (2027) - Berlin	non_engineering
+Product Management Intern (MSP), Winter 2027	non_engineering
+Product Management Intern (RCV), Summer 2027	non_engineering
+Product Management Intern (Summer 2027)	non_engineering
+Product Manager Intern (2027) - Austin, TX	non_engineering
+Product Manager Intern (2027) - Lisbon, PT	non_engineering
+Product Manager Intern (2027) - London, UK	non_engineering
+Product Regulatory and Privacy Intern (Summer 2027)	non_engineering
+Research Internship (Winter 2027)	ml
+Research Science Intern (PhD)	ml
+Risk Strategy Intern	non_engineering
+SDR Intern - Munich	customer_facing
+Sales Analytics Intern 2027 (USA)	customer_facing
+Sales Development Representative Intern (Summer 2027, Atlanta)	customer_facing
+Sales Development Representative Intern (Summer 2027, Denver)	customer_facing
+Sales Development Representative Intern (Summer 2027, Menlo Park)	customer_facing
+Sales Development Representative Intern (Summer 2027, Toronto)	customer_facing
+Sales Engineering Intern (London), Summer 2027	customer_facing
+Sales Intern	customer_facing
+Security Engineer Intern	security
+Software Engineer (UI) - Winter Intern	frontend
+Software Engineer Intern	sde
+Software Engineer Intern (2027)	sde
+Software Engineer Intern (2027) - Austin, TX	sde
+Software Engineer Intern (2027) - London, UK	sde
+Software Engineer Intern (London, United Kingdom) (Summer 2027)	sde
+Software Engineer Intern (Summer 2027)	sde
+Software Engineer Intern - Berlin (2027)	sde
+Software Engineer Intern - Zurich (2027)	sde
+Software Engineer Intern AI/ML - Warsaw (2027)	ml
+Software Engineer Intern, Backend (Summer 2027 - Mexico)	backend
+Software Engineer Intern, Backend (Summer 2027 - Toronto)	backend
+Software Engineer Intern, Frontend (Summer 2027)	frontend
+Software Engineer Intern, Fullstack (Summer 2027 - Toronto)	sde
+Software Engineer Intern, Machine Learning (Summer 2027 - Toronto)	ml
+Software Engineer Intern, Test Automation (Summer 2027)	sde
+Software Engineer, Intern	sde
+Software Engineer, Intern (Summer or Winter)	sde
+Software Engineer, Intern (Summer)	sde
+Software Engineering Intern	sde
+Software Engineering Intern (2027 Start) - Aarhus	sde
+Software Engineering Intern (2027 Start) - Amsterdam	sde
+Software Engineering Intern (2027 Start) - Belgrade	sde
+Software Engineering Intern (2027 Start) - Berlin	sde
+Software Engineering Intern (2027 Start) - London	sde
+Software Engineering Intern (2027)	sde
+Software Engineering Intern (Summer 2027)	sde
+Software Engineering Intern 2027 (Dublin)	sde
+Software Engineering Intern 2027 (Toronto)	sde
+Software Engineering Intern 2027 (Zurich)	sde
+Software Engineering Intern – Data Ingestion & Platform Infrastructure (Warsaw, Summer 2027)	infra
+Software Engineering Intern – Developer Platform (Warsaw, Summer 2027)	sde
+Software Engineering Intern, Android	mobile
+Software Engineering Intern, Backend	backend
+Software Engineering Intern, Frontend	frontend
+Software Engineering Intern, Frontend (Summer 2027)	frontend
+Software Engineering Intern, iOS	mobile
+Software Engineering Intern, iOS (Summer 2027)	mobile
+Solutions Engineer Intern 2027 (USA)	customer_facing
+Strategic Sourcing Intern	non_engineering
+Strategy & Operations Intern 2027 (USA)	non_engineering
+Tax Information Reporting Intern	non_engineering
+Tax Operations Intern	non_engineering
+UX Quantitative Research Intern (USA)	non_engineering
+UX Research Intern (Summer 2027)	non_engineering
+AI Applied Scientist	ml
+AI Automation Engineer	ml
+AI Data Analyst	data_science
+AI Engineer	ml
+AI Engineer - Cybersecurity	ml
+AI Engineer - Data and Evals	ml
+AI Engineer - FDE (Forward Deployed Engineer)	customer_facing
+AI Engineer - Quality and Post-Training	ml
+AI Engineer – Forward Deployed Engineering (AI FDE)	customer_facing
+AI Engineer – Forward Deployed Engineering (AI FDE), U.S. Public Sector (Federal Focus)	customer_facing
+AI Engineer, Internal Tools	ml
+AI Forward Deployed Engineer	customer_facing
+AI Forward Deployed Engineer - France	customer_facing
+AI Forward Deployed Engineer - Germany	customer_facing
+AI Forward Deployed Engineer - Netherlands	customer_facing
+AI Forward Deployed Engineer - Sweden	customer_facing
+AI Research Engineer - Datadog AI Research	ml
+AI Research Scientist - Datadog AI Research	ml
+AI Research Scientist – Datadog AI Research	ml
+AI Research Scientist, New Grad – Agents & Reinforcement Learning	ml
+AI Security Research & Red Team Engineer	ml
+AI Solutions Engineer	customer_facing
+AI/ML Consulting Manager	customer_facing
+AMER Data Analyst - Sales Strategy and Operations	customer_facing
+Account Engineer	customer_facing
+Account Executive, Product Sales (Data)	customer_facing
+Account Executive, Product Sales Specialist (Unstructured Data) - DACH	customer_facing
+Account Executive, Product Sales Specialist - Unstructured Data	customer_facing
+Account Executive, Sales Specialist Unstructured Data - UK	customer_facing
+Accounting Data & Technology Manager	non_engineering
+Activation Solution Engineer	customer_facing
+Android Software Developer, Lyft Urban Solutions	mobile
+Android Software Engineer, Lyft Urban Solutions	mobile
+Applications Developer, Workday	non_engineering
+Applied AI Engineer	ml
+Applied AI Engineer, Fullstack	ml
+Applied Data Researcher	ml
+Architect, Software Development	sde
+Architect, Software Development (Layer 7 Security & Proxy)	security
+Associate Forward Deployed Engineer	customer_facing
+Associate Forward Deployed Engineer (FDE)	customer_facing
+Associate Solution Engineer	customer_facing
+Backend Engineer (Python),AI Engineering: Agent Foundations	ml
+Backend Engineer (Ruby), AI Engineering: AI Catalog	ml
+Backend Engineer, Developer & End-user Experience Platform	backend
+Channel Sales Engineer	customer_facing
+Channel Sales Engineer, Japan	customer_facing
+Cloud Support Engineer	customer_facing
+Cloud Support Engineer (Night Shift)	customer_facing
+Cloud Support Engineer - Japanese Speaking	customer_facing
+Commercial & Mid-Market Sales Engineer	customer_facing
+Commercial Sales Engineer (Italian Speaking)	customer_facing
+Commercial Sales Engineer (Sao Paulo)	customer_facing
+Commercial Sales Engineer - Boston	customer_facing
+Commercial Sales Engineer - East	customer_facing
+Commercial Sales Engineer 2 (AMER - West)	customer_facing
+Commercial Solution Engineer - Acquisition	customer_facing
+Commercial Solution Engineer - Expansion	customer_facing
+Commercial Solutions Engineer - Acquisition	customer_facing
+Commercial Solutions Engineer - Expansion	customer_facing
+Community Engineer, AI & Developer Experience	customer_facing
+Content Systems Engineer, Technical Documentation	non_engineering
+Customer Enablement Architect (Capability Engineering & AI Adoption)	customer_facing
+Customer Engineer AI/ Start Up's	customer_facing
+Customer Engineer, Enterprise - Austin/Dallas,TX or Raleigh, NC	customer_facing
+Customer Engineer, Korea	customer_facing
+Customer Engineering Manager	customer_facing
+Customer Engineering Specialist - Network Services	customer_facing
+Customer Reliability Engineer	other_eng
+Customer Success Engineer	customer_facing
+Customer Success Engineer, India	customer_facing
+Customer Success Engineer, Singapore	customer_facing
+Data Center Architect	other
+Data Engineer, Marketplace	data_eng
+Data Engineering Solutions Specialist	customer_facing
+Data Science Manager II, Content	data_science
+Data Scientist, FX Quantitative Research	ml
+Data Scientist, Finance	data_science
+Data Scientist, Marketing	data_science
+Delivery Solutions Architect - Healthcare & Life Sciences	customer_facing
+Demo Engineering Developer	sde
+Deputy Manager, AI & Platform Engineer	ml
+Design Engineer, Growth & Marketing	other_eng
+Designated Support Engineer III	customer_facing
+Developer Advocate - Service Management	customer_facing
+Developer Advocate - Service Management EMEA	customer_facing
+Developer Advocate, Payload	customer_facing
+Developer Engagement Lead	customer_facing
+Developer Evangelist	customer_facing
+Developer Software Engineer, P2	sde
+Digital Presales Customer Engineer	customer_facing
+Director - Product and Solutions Engineering	customer_facing
+Director of Engineering - Databricks Commercialization & Marketplace	other_eng
+Director of Engineering, AI Functions	ml
+Director, Sales Engineering - ASEAN	customer_facing
+Director, Sales Engineering - SLED	customer_facing
+Director, Solution Engineering (Majors)	customer_facing
+Director, Solutions Engineering, EMEA CEE	customer_facing
+Director, Technical Support Engineering, Premier - EMEA	customer_facing
+Engineering Compensation Partner	recruiting_hr
+Engineering Manager - Developer Tooling	sde
+Engineering Manager, AI Builder Experience	ml
+Engineering Manager, AI Conversation Platform	ml
+Engineering Manager, AI Platform & Agentic Apps	ml_systems
+Engineering Manager, Accounting Products	other_eng
+Engineering Manager, Architecture Engineering: Async	other_eng
+Engineering Manager, Customer Platform (GenAI)	genai
+Engineering Manager, Customer Tools	other_eng
+Engineering Manager, CustomerLake Profile Agents	other_eng
+Engineering Manager, Developer Experience - LUS	sde
+Engineering Manager, FinHub - Financial Intelligence (Platform)	other_eng
+Engineering Manager, Forward Deployed (Privy)	customer_facing
+Engineering Manager, Frontier AI Infrastructure - Public Sector	ml_systems
+Engineering Manager, Tax Filing and Remittance	other_eng
+Enterprise Account Executive (Healthcare & Life Sciences)	customer_facing
+Enterprise Applications Developer, Enterprise AI	non_engineering
+Enterprise Sales Engineer	customer_facing
+Enterprise Sales Engineer - Germany	customer_facing
+Enterprise Sales Engineer - NorthCentral	customer_facing
+Enterprise Sales Engineer - Rockies	customer_facing
+Enterprise Sales Engineer - SLED	customer_facing
+Enterprise Sales Engineer - UK/Ireland	customer_facing
+Enterprise Solutions Engineer, East	customer_facing
+Enterprise Solutions Engineer, Texas	customer_facing
+Enterprise Solutions Engineer, West	customer_facing
+Enterprise Systems Developer- Order to Cash	non_engineering
+Enterprise Technical Support Engineer	customer_facing
+Events Manager, Developer Platform	marketing
+Executive Assistant - Developer Platform	non_engineering
+Field Engineering Manager, Specialist Solutions Architects - Nordics	customer_facing
+Finance and Strategy Data Analyst	data_science
+Forward Deployed Engineer	customer_facing
+Forward Deployed Engineer (FDE) - Communications, Media, Entertainment & Games	customer_facing
+Forward Deployed Engineer (FDE) - Professional Services	customer_facing
+Forward Deployed Engineer (FDE) - Public Sector	customer_facing
+Forward Deployed Engineer (Full-stack)	customer_facing
+Forward Deployed Engineer - Emerging Enterprise & DNB	customer_facing
+Forward Deployed Engineer - full Stack	customer_facing
+Forward Deployed Engineer, Agentic Platform	customer_facing
+Forward Deployed Engineer, Agentic Platform (Europe)	customer_facing
+Forward Deployed Engineer, Agentic Platform (Korea)	customer_facing
+Forward Deployed Engineer, Agentic Platform (UK Public Sector)	customer_facing
+Forward Deployed Engineer, Finance [Office of the CTO]	customer_facing
+Forward Deployed Engineer, Frontier Engineering	customer_facing
+Forward Deployed Engineer, GTM, AMER	customer_facing
+Forward Deployed Engineer, India	customer_facing
+Forward Deployed Engineer, Industry Solutions	customer_facing
+Forward Deployed Engineer, Inference	customer_facing
+Forward Deployed Engineer, Infrastructure Specialist (Middle East)	customer_facing
+Forward Deployed Engineer, Infrastructure Specialist (North America)	customer_facing
+Forward Deployed Engineer, Privy	customer_facing
+Forward Deployed Engineer, Professional Services	customer_facing
+Forward Deployed Engineer, Sovereign AI	customer_facing
+Forward Deployed Engineering - Senior Architect	customer_facing
+Forward Deployed Engineering Manager - Datadog for Startups	customer_facing
+Forward Deployed Product Manager, Life Sciences	customer_facing
+Forward Deployed Software Engineer, Public Sector	customer_facing
+Forward Deployed Software Engineering Manager	customer_facing
+Founding Forward Deployed Engineer	customer_facing
+Frontend Software Engineer– Cortex AI Apps	frontend
+Frontier Agents Engineer (Forward Deployed Engineering)	customer_facing
+Frontier Data Strategist	other
+Full Stack Engineer, Developer & End User Experience Platform	sde
+Full Stack Engineer, Support Experience (Greater China Support)	sde
+Full Stack Technical Developer	sde
+Full-Stack Software Engineer, (Forward Deployed), GPS	customer_facing
+Fullstack Engineer - Marketplace	sde
+GTM Engineer - ABM, Advertising and Growth Marketing	customer_facing
+GenAI Security - Principal Security Research Engineer	genai
+Hardware Systems Engineer, AI Hardware	ml
+Head of Developer GTM	customer_facing
+Head of Majors, Developer GTM	customer_facing
+Head of Scale-ups, Developer GTM	customer_facing
+Head of Startups, Developer GTM	customer_facing
+IT Support Engineer	customer_facing
+Lead Forward Deployed Engineer - Migration	customer_facing
+Lead Forward Deployed Engineer – Migration	customer_facing
+Lead Salesforce Developer, GTM Systems	customer_facing
+Lead, Technical Services Engineer - Partners	customer_facing
+ML Engineer Manager, AI Conversation Platform	ml
+ML Engineer, Marketplace	ml
+ML Research Engineer, ML Systems	ml_systems
+Machine Learning Engineer, Safety and Customer Care AI	ml
+Machine Learning Research Scientist, Evaluations	ml
+Machine Learning Research Scientist, Post-Training	ml
+Manager 2, Forward Deployed Engineering - Implementation Services	customer_facing
+Manager I, Premier Support Engineering - Denver	customer_facing
+Manager II, Developer Advocacy	customer_facing
+Manager II, Engineering - AI DBM	ml
+Manager – AI & Data Platform Engineering	data_eng
+Manager, Account Engineering (North, Central & META)	customer_facing
+Manager, Assigned Support Engineering (EMEA)	customer_facing
+Manager, Commercial Sales Engineering	customer_facing
+Manager, Commercial Sales Engineering (Sao Paulo)	customer_facing
+Manager, Customer Engineering (China)	customer_facing
+Manager, Customer Identity, Security Engineering	security
+Manager, Delivery Solutions Architects - Healthcare & Life Sciences (HLS)	customer_facing
+Manager, Developer Relations - Open Source	customer_facing
+Manager, Field Engineering - Financial Services Industry	customer_facing
+Manager, Field Engineering France - Specialist Solutions Architects	customer_facing
+Manager, Forward Deployed Engineer	customer_facing
+Manager, Forward Deployed Engineering	customer_facing
+Manager, Mid-Market Sales Engineering	customer_facing
+Manager, Presales Customer Engineering	customer_facing
+Manager, Software Engineering - AI Design Systems	ml
+Manager, Software Engineering - AI Infrastructure	ml_systems
+Manager, Software Engineering - AI Observability	ml
+Manager, Software Engineering - DevEx AI Tools	ml
+Manager, Solution Engineering	customer_facing
+Manager, Solution Engineering (Acquisition)	customer_facing
+Manager, Support Engineering (AMER)	customer_facing
+Manager, Technical Services Engineering (Support)	customer_facing
+Manager/Sr. Manager, AI Forward Deployed Engineering	customer_facing
+Member of Technical Staff (AI Inference Engineer)	ml_systems
+Member of Technical Staff (AI Software Engineer, Agent Engine)	ml
+Member of Technical Staff (Applied AI Engineer, Agent Capabilities)	ml
+Member of Technical Staff (Search Engine Developer, Search Core)	sde
+Member of Technical Staff (Software Engineer, AI Policy and Strategic Initiatives)	ml
+Member of Technical Staff (Software Engineer, Enterprise AI Products)	ml
+Member of Technical Staff, Integration/RL Team (Research Engineer)	ml
+Mid-Market Sales Engineer	customer_facing
+Mid-Market Sales Engineer (Arabic Speaking) - Dubai	customer_facing
+Partner Engineer, Spain	customer_facing
+Partner Solutions Engineer	customer_facing
+Partner Solutions Engineer, Ecosystem	customer_facing
+People Systems Engineer	non_engineering
+Personalized Support Engineer 2	customer_facing
+Platform Engineer - AI Infrastructure	ml_systems
+Pre-sales Field Engineering Manager (Retail & CPG)	customer_facing
+Presales Customer Engineer	customer_facing
+Presales Engineer	customer_facing
+Principal AI Engineer - Context - Agents and Context	ml
+Principal Customer Engineer - Toronto Canada	customer_facing
+Principal Customer Engineer, Majors	customer_facing
+Principal Engineer, AI Platform	ml_systems
+Principal Engineer, Finance Technology	other_eng
+Principal Enterprise Architect, Data and AI (FSI), Applied Field Engineering	customer_facing
+Principal Forward Deployed Engineer I, Frontier Engineering	customer_facing
+Principal GenAI Data Engineer	genai
+Principal Java Developer - Distributed Systems, Serverless - Elasticsearch	backend
+Principal Partner Engineer, ANZ	customer_facing
+Principal Partner Engineer, Japan (Based in Tokyo)	customer_facing
+Principal Presales Engineer, Product Specialist	customer_facing
+Principal Sales Engineer - Federal	customer_facing
+Principal Sales Engineer - France	customer_facing
+Principal Sales Engineer, SLED - East	customer_facing
+Principal Security Architect, Applied Field Engineering	customer_facing
+Principal Software Developer (Java) - Security - Elasticsearch	security
+Principal Software Developer - Performance Tuning - Elasticsearch	sde
+Principal Software Developer - Query Engine, Database Internals - Elasticsearch	backend
+Principal Software Developer - Search Infra - Elasticsearch	sde
+Principal Software Developer - Storage Engine - Elasticsearch	backend
+Principal Software Developer - Vector Search - Elasticsearch	sde
+Principal Software Development Engineer, AI Security (C++/Rust/Go)	security
+Principal Software Engineer - AI Poland	ml
+Principal Solutions Architect, APJC (Developer Platform) - Mandarin Speaking	customer_facing
+Principal Specialist Sales Engineer - Sec Ops	customer_facing
+Principal Specialist Sales Engineer, Data Security - Federal / Fed Civ	customer_facing
+Principal Specialist Sales Engineer, Data Security - Majors	customer_facing
+Principal Specialist Sales Engineer, Data Security - Majors, East	customer_facing
+Principal Specialist Sales Engineer, Zero Trust Branch - Healthcare/SLED	customer_facing
+Principal Speciality Sales Engineer - UK	customer_facing
+Principal Technical Marketing Engineer	marketing
+Principal, Developer Platform Positioning	other
+Product Finance Director, R&D Capital Allocation & Engineering Operations	non_engineering
+Product Manager - Developer Experience, Bridge	non_engineering
+Product Manager, Terminal Developer Experiences	non_engineering
+Product Marketing, Data Products	marketing
+Product Support Engineer III - Cloud	customer_facing
+Product Support Engineer III - ZTB (SDWAN)	customer_facing
+Program Manager, AI and Developer Community Content and Events	non_engineering
+RVP, Solution Engineering - Southwest	customer_facing
+Regional Director Specialist Sales,International (Unstructured Data)	customer_facing
+Regional Manager, Sales Engineering - Key Accounts (Central)	customer_facing
+Regional Manager, Sales Engineering - Key Accounts (East)	customer_facing
+Regional Manager, Sales Engineering - Public Sector	customer_facing
+Regional Sales Director, Data Security - EMEA & APJ	customer_facing
+Release Engineer, Salesforce	non_engineering
+Research Engineer, Agentic Systems	ml
+Research Engineer, Benchmarks & Evaluation	ml
+Research Scientist, AI Safety and Alignment	ml
+SLED Sales Engineer	customer_facing
+Sales Engineer	customer_facing
+Sales Engineer (Public Sector / Defence)	customer_facing
+Sales Engineer - Enterprise	customer_facing
+Sales Engineer - Germany	customer_facing
+Sales Engineer - UK	customer_facing
+Sales Engineer 2 (Customer Success) - Denver	customer_facing
+Sales Engineer 3 (Customer Success)	customer_facing
+Sales Engineer, Japan	customer_facing
+Sales Engineer, Netherlands	customer_facing
+Sales Engineer, SaaS Product Specialist	customer_facing
+Sales Specialist Unstructured Data, India	customer_facing
+Salesforce Developer	non_engineering
+Salesforce Developer III	non_engineering
+Salesforce Engineer III, FedRAMP	non_engineering
+Scale Solution Engineer	customer_facing
+Security Architect - AI-Powered Security Engineering	security
+Security Architect / Security Engineer	security
+Senior / Staff Applied Research Software Engineer - Emerging Tech	ml
+Senior / Staff Machine Learning Research Scientist, Agents	ml
+Senior AI Engineer - Enterprise Agentic Systems	ml
+Senior AI Engineer - FDE (Forward Deployed Engineer)	customer_facing
+Senior AI Engineer, Agentic Systems	ml
+Senior AI Operations Engineer, Enterprise Tech	ml
+Senior AI Platform Engineer	ml_systems
+Senior AI Research Engineer - GPU Systems & Kernels	ml_systems
+Senior AI Research Engineer - LLM Training & Inference Infrastructure	genai
+Senior AI Software Engineer, Risk - Insurance Claims Management	ml
+Senior Applied AI Engineer	ml
+Senior Applied AI Engineer, Enterprise AI	ml
+Senior Assigned Support Engineer (AMER)	customer_facing
+Senior Assigned Support Engineer (EMEA)	customer_facing
+Senior Assigned Support Engineer-(Designated / Premier Support)	customer_facing
+Senior Cloud Support Engineer	customer_facing
+Senior Consulting Engineer	customer_facing
+Senior Customer Engineer	customer_facing
+Senior Customer Engineer (Pre-sales), Shanghai	customer_facing
+Senior Customer Engineer (Pre-sales), South China	customer_facing
+Senior Customer Engineer - Austin or Houston,TX	customer_facing
+Senior Customer Engineer - Brazil (US based)	customer_facing
+Senior Customer Engineer - Calgary, AB	customer_facing
+Senior Customer Engineer - Digital Natives	customer_facing
+Senior Customer Engineer - Montreal, QC	customer_facing
+Senior Customer Engineer - Saskatchewan / Manitoba	customer_facing
+Senior Customer Engineer - Toronto Canada	customer_facing
+Senior Customer Engineer - Toronto, Canada	customer_facing
+Senior Customer Engineer AI/ Start Up's	customer_facing
+Senior Customer Engineer SLED TX (Austin, Dallas or Houston)	customer_facing
+Senior Customer Engineer, (Santiago, Chile).	customer_facing
+Senior Customer Engineer, Bogotá, Colombia.	customer_facing
+Senior Customer Engineer, Central & Eastern Europe - Hebrew Speaking	customer_facing
+Senior Customer Engineer, Central & Eastern Europe - Lithuanian speaking	customer_facing
+Senior Customer Engineer, Central & Eastern Europe - Russian Speaking	customer_facing
+Senior Customer Engineer, Denver/Las Vegas/Utah	customer_facing
+Senior Customer Engineer, Digital Native Enterprise	customer_facing
+Senior Customer Engineer, Digital Native Start ups	customer_facing
+Senior Customer Engineer, Digital Natives	customer_facing
+Senior Customer Engineer, Enterprise - NYC Metro	customer_facing
+Senior Customer Engineer, Enterprise - Philadelphia	customer_facing
+Senior Customer Engineer, Enterprise - San Francisco	customer_facing
+Senior Customer Engineer, Enterprise AI - Bay Area	customer_facing
+Senior Customer Engineer, Hong Kong (Pre-sales)	customer_facing
+Senior Customer Engineer, Japan	customer_facing
+Senior Customer Engineer, Majors - NE	customer_facing
+Senior Customer Engineer, Majors - NYC	customer_facing
+Senior Customer Engineer, Majors - Southwest	customer_facing
+Senior Customer Engineer, Majors - TOLA	customer_facing
+Senior Customer Engineer, Majors, Raleigh, NC	customer_facing
+Senior Customer Engineer, Named - Cincinnati, OH	customer_facing
+Senior Customer Engineer, Named - LA	customer_facing
+Senior Customer Engineer, Named - New York City	customer_facing
+Senior Customer Engineer, Named - Portland, OR	customer_facing
+Senior Customer Engineer, Named - Seattle	customer_facing
+Senior Customer Engineer, Public Sector Federal	customer_facing
+Senior Customer Engineer, Saudi Arabia	customer_facing
+Senior Customer Engineer, Start Up AI	customer_facing
+Senior Customer Engineer, Strategic - San Francisco	customer_facing
+Senior Customer Engineer, Strategic - Seattle, WA	customer_facing
+Senior Customer Engineer, Strategic Pursuits, ANZ (Based in Melbourne)	customer_facing
+Senior Customer Engineer, Strategic Pursuits, APAC (Based in India)	customer_facing
+Senior Customer Engineer, Strategic Pursuits, APAC (Based in Singapore)	customer_facing
+Senior Customer Engineer, Sub-Saharan Africa	customer_facing
+Senior Customer Engineer, Turkey	customer_facing
+Senior Customer Reliability Engineer	other_eng
+Senior Customer Success Engineer II, Japan	customer_facing
+Senior Customer Success Engineer, Japan	customer_facing
+Senior Designated Support Engineer	customer_facing
+Senior Developer Advocate	customer_facing
+Senior Developer Advocate - Modern App Development	customer_facing
+Senior Developer Advocate, OpenTelemetry	customer_facing
+Senior Director Digital Native, Customer Engineering	customer_facing
+Senior Director, Sales Engineering - Majors	customer_facing
+Senior Engagement Manager, Forward Deployed Engineering	customer_facing
+Senior Engineer - Enterprise Architecture	other_eng
+Senior Engineering Manager, AI Foundations	ml
+Senior Engineering Manager, Customer Observability	other_eng
+Senior Engineering Manager, Rider Loyalty, Partnerships, and Rider Pay	other_eng
+Senior Enterprise Platforms & AI Systems Engineer	ml_systems
+Senior Enterprise Systems Developer - Procurement Systems	non_engineering
+Senior Focal Support Engineer	customer_facing
+Senior Forward Deployed Engineer	customer_facing
+Senior Forward Deployed Engineer (Full Stack Engineer)	customer_facing
+Senior Forward Deployed Engineer, Applied AI	customer_facing
+Senior Forward Deployed Engineer, Frontier Engineering - Applied AI	customer_facing
+Senior Forward Deployed Infrastructure Engineer	customer_facing
+Senior Forward Deployment Engineer	customer_facing
+Senior Frontend Engineer, AI Product - Observe by Snowflake	frontend
+Senior Frontier Agents Engineer (Forward Deployed Engineering)	customer_facing
+Senior Full-Stack Software Engineer, (Forward Deployed), GPS	customer_facing
+Senior Full-Stack Software Engineer, (Forward deployed), GPS	customer_facing
+Senior Java Developer - Core/Infra - Elasticsearch	sde
+Senior Java Developer - Distributed Systems, Serverless - Elasticsearch	backend
+Senior ML & AI Technical Solutions Engineer	customer_facing
+Senior Manager - AI for Engineering Systems	ml
+Senior Manager, Finance & Strategy Data Science	data_science
+Senior Manager, AI Forward Deployed Engineering	customer_facing
+Senior Manager, AI Forward Deployed Engineering - London	customer_facing
+Senior Manager, Capability Engineering & Customer Training, EMEA	other_eng
+Senior Manager, Customer Engineering	customer_facing

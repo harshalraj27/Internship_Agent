@@ -38,10 +38,20 @@ CLAIM: dict[str, set[str]] = {
     "REJECTED": {"PROPOSED"},
 }
 
+# Opportunities: NEW on first sight. The owner shortlists or skips. CLOSED when the posting
+# disappears from its board (back to NEW if it reappears); owner decisions are kept otherwise.
+OPPORTUNITY: dict[str, set[str]] = {
+    "NEW": {"SHORTLISTED", "SKIPPED", "CLOSED"},
+    "SHORTLISTED": {"SKIPPED", "CLOSED"},
+    "SKIPPED": {"SHORTLISTED", "CLOSED"},
+    "CLOSED": {"NEW"},
+}
+
 MACHINES: dict[str, dict[str, set[str]]] = {
     "batch": BATCH,
     "batch_item": BATCH_ITEM,
     "claim": CLAIM,
+    "opportunity": OPPORTUNITY,
 }
 
 

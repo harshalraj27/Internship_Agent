@@ -1,0 +1,28 @@
+# Deterministic scoring and eligibility settings (SPEC §6 Phase 2). Owner-tunable.
+# Changing any weight changes the weights_version stored on every assessment.
+
+candidate:              # facts from SPEC §2.2, used by the eligibility rules
+  graduation_year: 2028
+  home_country: India
+
+open_roles:
+  weights:              # default 30/25/20/15/10 (owner-approved 2026-12-07)
+    skill_overlap: 30
+    project_relevance: 25
+    role_alignment: 20
+    experience: 15
+    preference: 10
+  preferred_skill_weight: 0.5   # a preferred skill counts half a required one
+  preference_fit:
+    india: 1.0
+    remote_unspecified: 0.5
+    outside_india: 0.2
+
+speculative:
+  weights:              # renormalized over the signals that have data
+    ft_roles_india: 35
+    india_presence: 25
+    skill_overlap: 15
+    intern_history: 15
+    size_stage: 10
+  ft_roles_saturation: 10       # this many relevant FT roles in India = full signal
