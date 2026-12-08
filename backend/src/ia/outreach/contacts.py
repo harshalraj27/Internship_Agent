@@ -44,6 +44,16 @@ def match_company(session: Session, name: str) -> Company | None:
     )
 
 
+def link_company(session: Session, c: Contact) -> Company | None:
+    """Link a contact added before its company was tracked (exact name match only)."""
+    co = match_company(session, c.company_name)
+    if co is not None and c.company_id is None:
+        c.company_id = co.id
+        audit.record(session, actor="system", action="contact_link_company", entity_type="contact",
+                     entity_id=str(c.id), after=co.id)  # fmt: skip
+    return co
+
+
 def greeting_for(name: str, company: str) -> str:
     """'Hi <first name>,' for one person; 'Hi <Company> team,' for several or a shared inbox."""
     clean = re.sub(r"\(.*?\)", "", name).strip()

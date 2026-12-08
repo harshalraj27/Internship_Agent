@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from ia.core import audit, states
 from ia.core.config import Config
 from ia.core.models import Contact, MatchAssessment, Opportunity, Outreach, utcnow
+from ia.outreach import contacts
 
 JOB_KINDS = ("cold", "referral", "application")
 KINDS = (*JOB_KINDS, "speculative")
@@ -104,6 +105,8 @@ def queue(
     else:
         if opportunity_id is not None:
             raise QueueError("speculative emails have no job; leave opportunity_id empty")
+        if c.company_id is None:
+            contacts.link_company(session, c)  # company may have been added after the contact
         company_id = company_id or c.company_id
         company_name = c.company_name
         if company_id and c.company_id and company_id != c.company_id:

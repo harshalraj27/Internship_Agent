@@ -24,6 +24,7 @@ class Personal:
     attachment_name: str
     default_variant: str | None
     path: Path
+    error: str | None = None  # the file exists but is not valid TOML
 
     @property
     def ready(self) -> bool:
@@ -33,12 +34,17 @@ class Personal:
 def load(cfg: Config) -> Personal:
     path = cfg.candidate_dir / "outreach.toml"
     raw: dict = {}
+    error = None
     if path.exists():
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        try:
+            raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as e:
+            error = f"not valid TOML ({e}); expected: signature = '''...'''"
     sig = raw.get("signature")
     return Personal(
         signature=sig.strip("\n") if isinstance(sig, str) else None,
         attachment_name=str(raw.get("attachment_name") or "Resume.pdf"),
         default_variant=raw.get("default_variant"),
         path=path,
+        error=error,
     )

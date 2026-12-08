@@ -255,7 +255,7 @@ def check_gmail(cfg: Config) -> list[Check]:
         else Check(
             "Email signature",
             WARN,
-            f"{me.path} has no signature",
+            f"{me.path}: {me.error}" if me.error else f"{me.path} has no signature",
             'Write `signature = """..."""` there (see `ia outreach setup`)',
         )
     )

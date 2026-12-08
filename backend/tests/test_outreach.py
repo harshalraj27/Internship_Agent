@@ -347,3 +347,23 @@ def test_company_lookup_for_contacts(env):
     with session_scope(env) as s:
         assert contacts.match_company(s, "ACME").id == "acme"
         assert s.get(Company, "delta") is not None
+
+
+def test_contact_added_before_company_is_linked_at_queue(env):
+    with session_scope(env) as s:
+        c = add_pat(s)
+        c.company_id = None  # as if imported before Acme was tracked
+        s.flush()
+        o = queue.queue(s, env, contact_id=c.id, kind="speculative")
+        assert c.company_id == "acme" and o.company_id == "acme"
+
+
+def test_malformed_outreach_toml_is_reported_not_raised(env):
+    from ia.core import doctor
+    from ia.outreach import personal
+
+    (env.candidate_dir / "outreach.toml").write_text("Test Person\nExample\n", encoding="utf-8")
+    me = personal.load(env)
+    assert not me.ready and me.error and "not valid TOML" in me.error
+    sig = [c for c in doctor.check_gmail(env) if c.name == "Email signature"][0]
+    assert sig.status == "WARN" and "not valid TOML" in sig.detail
