@@ -25,6 +25,7 @@ from ia.core.models import (
     OpportunitySource,
 )
 from ia.opportunities import companies as companies_mod
+from ia.opportunities import labels as labels_mod
 from ia.opportunities import pages as pages_mod
 from ia.opportunities import scout as scout_mod
 from ia.opportunities import targets as targets_mod
@@ -32,6 +33,7 @@ from ia.opportunities import web
 
 opp_app = typer.Typer(no_args_is_help=True, help="Opportunities (open roles)")
 company_app = typer.Typer(no_args_is_help=True, help="Companies (config/companies.yaml)")
+eval_app = typer.Typer(no_args_is_help=True, help="Evaluation against the owner's labels")
 console = Console()
 VSTYLE = {"ELIGIBLE": "green", "UNCERTAIN": "yellow", "INELIGIBLE": "red"}
 
@@ -305,3 +307,47 @@ def targets(
                       str(sig.get("_open_relevant_interns", {}).get("value", 0)))  # fmt: skip
         console.print(t)
         console.print("n/a = no data for that signal; weights are renormalized over the rest.")
+
+
+# ------------------------------------------------------------------------------- eval
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
+
+
+@eval_app.command("jds")
+def eval_jds(
+    min_labels: Annotated[
+        int, typer.Option(help="refuse to report below this many relevance labels")
+    ] = labels_mod.MIN_LABELS,
+) -> None:
+    """Eligibility accuracy and precision@10 from the labels set on Job detail pages."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        r = labels_mod.evaluate(s)
+    console.print(f"labels: {r.labelled} with relevance, {r.eligibility_judged} with an "
+                  f"eligibility judgement")  # fmt: skip
+    if r.labelled < min_labels:
+        _fail(f"need {min_labels} relevance labels before reporting (have {r.labelled}); "
+              "label jobs on their detail page")  # fmt: skip
+    console.print(f"eligibility accuracy: {_pct(r.accuracy)} "
+                  f"({r.eligibility_correct}/{r.eligibility_judged})")  # fmt: skip
+    for v, (ok, n) in r.by_verdict.items():
+        console.print(f"  {v}: {ok}/{n} correct")
+    if r.stale:
+        console.print(f"[yellow]{r.stale} judgement(s) were made on an older verdict or rules "
+                      "version; re-check those jobs[/]")  # fmt: skip
+    t = Table("#", "id", "score", "company", "title", "label")
+    for i, row in enumerate(r.top10, 1):
+        t.add_row(str(i), str(row["id"]), f"{row['score']:g}", row["company"], row["title"],
+                  row["relevance"] or "[dim]unlabelled[/]")  # fmt: skip
+    console.print(t)
+    judged = len(r.top10) - r.top10_unlabelled
+    console.print(f"precision@10 (Open roles default view, over {judged} labelled): "
+                  f"strict {_pct(r.p10_strict)} (relevant), lenient {_pct(r.p10_lenient)} "
+                  "(relevant + maybe)")  # fmt: skip
+    if r.top10_unlabelled:
+        console.print(f"[yellow]{r.top10_unlabelled} of the top 10 are unlabelled; label them "
+                      "for a full precision@10[/]")  # fmt: skip
+    console.print("[dim]Small sample: a sanity check, not a benchmark.[/]")

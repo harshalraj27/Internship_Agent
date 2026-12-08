@@ -277,6 +277,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/opportunities/{opp_id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Label Opportunity */
+        post: operations["labelOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies": {
         parameters: {
             query?: never;
@@ -635,6 +652,30 @@ export interface components {
              */
             time: string;
         };
+        /**
+         * LabelIn
+         * @description Send only the part being set; an explicit null clears that part.
+         */
+        LabelIn: {
+            /** Relevance */
+            relevance?: ("relevant" | "maybe" | "no") | null;
+            /** Eligibility Correct */
+            eligibility_correct?: boolean | null;
+        };
+        /** LabelOut */
+        LabelOut: {
+            /** Relevance */
+            relevance: ("relevant" | "maybe" | "no") | null;
+            /** Eligibility Correct */
+            eligibility_correct: boolean | null;
+            /** Verdict At Label */
+            verdict_at_label: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** OpportunityDetail */
         OpportunityDetail: {
             /** Id */
@@ -673,6 +714,7 @@ export interface components {
              * Format: date-time
              */
             last_seen_at: string;
+            label: components["schemas"]["LabelOut"] | null;
             /** Jd Text */
             jd_text: string;
             /** Source Rows */
@@ -1393,6 +1435,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpportunityRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    labelOpportunity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                opp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpportunityDetail"];
                 };
             };
             /** @description Validation Error */

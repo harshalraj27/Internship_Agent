@@ -58,6 +58,52 @@ def test_lists_detail_and_owner_actions(tcfg):  # noqa: F811
     assert r.json() == ["https://delta.example.test/eng"]
 
 
+def test_labels_set_in_parts_snapshot_the_verdict_and_feed_eval(tcfg):  # noqa: F811
+    from ia.opportunities import labels
+
+    with session_scope(tcfg) as s:
+        run(s, tcfg)
+    c = TestClient(create_app(tcfg), base_url="http://127.0.0.1:8000")
+    by = {o["company_id"]: o for o in c.get("/opportunities").json()}
+    acme, beta = by["acme"]["id"], by["beta"]["id"]
+    url = f"/opportunities/{acme}/label"
+
+    assert c.post(url, content="relevance=relevant").status_code == 415  # owner guard
+    assert c.post(url, json={}, headers=JSON).status_code == 422
+    assert c.post("/opportunities/9999/label", json={"relevance": "no"},
+                  headers=JSON).status_code == 404  # fmt: skip
+    d = c.post(url, json={"relevance": "relevant"}, headers=JSON).json()
+    assert d["label"]["relevance"] == "relevant" and d["label"]["eligibility_correct"] is None
+    d = c.post(url, json={"eligibility_correct": True}, headers=JSON).json()
+    assert d["label"] == {**d["label"], "relevance": "relevant", "eligibility_correct": True,
+                          "verdict_at_label": "ELIGIBLE"}  # fmt: skip
+    c.post(f"/opportunities/{beta}/label", json={"relevance": "no", "eligibility_correct": False},
+           headers=JSON)  # fmt: skip
+
+    with session_scope(tcfg) as s:
+        r = labels.evaluate(s)
+    assert (r.labelled, r.eligibility_judged, r.eligibility_correct) == (2, 2, 1)
+    assert r.by_verdict == {"ELIGIBLE": [1, 1], "INELIGIBLE": [0, 1]} and r.stale == 0
+    # beta is INELIGIBLE, so not in the Open roles default view; acme is the only ranked job
+    assert [t["id"] for t in r.top10] == [acme] and r.p10_strict == 1.0
+
+    # clearing both parts deletes the label
+    c.post(url, json={"relevance": None, "eligibility_correct": None}, headers=JSON)
+    assert c.get(f"/opportunities/{acme}").json()["label"] is None
+
+
+def test_eval_refuses_below_30_labels(tcfg, monkeypatch):  # noqa: F811
+    from typer.testing import CliRunner
+
+    from ia.cli import app
+    from ia.core import config
+
+    monkeypatch.setattr(config, "get_config", lambda: tcfg)
+    monkeypatch.setattr("ia.cli_opps.get_config", lambda: tcfg)
+    res = CliRunner().invoke(app, ["eval", "jds"])
+    assert res.exit_code == 1 and "need 30 relevance labels" in res.output
+
+
 def test_manual_add_via_api_refuses_blocked_site(tcfg):  # noqa: F811
     c = TestClient(create_app(tcfg), base_url="http://127.0.0.1:8000")
     r = c.post("/opportunities", headers=JSON,

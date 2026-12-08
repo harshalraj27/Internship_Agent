@@ -26,10 +26,12 @@ from ia.core.models import (
     CompanyTarget,
     EligibilityResult,
     JdExtraction,
+    JdLabel,
     MatchAssessment,
     Opportunity,
     OpportunitySource,
 )
+from ia.opportunities import labels as labels_mod
 from ia.opportunities import pages as pages_mod
 from ia.opportunities import scout as scout_mod
 
@@ -87,7 +89,22 @@ class ExtractionOut(BaseModel):
     output: dict[str, Any]
 
 
+class LabelOut(BaseModel):
+    relevance: Literal["relevant", "maybe", "no"] | None
+    eligibility_correct: bool | None
+    verdict_at_label: str | None
+    updated_at: datetime
+
+
+class LabelIn(BaseModel):
+    """Send only the part being set; an explicit null clears that part."""
+
+    relevance: Literal["relevant", "maybe", "no"] | None = None
+    eligibility_correct: bool | None = None
+
+
 class OpportunityDetail(OpportunityRow):
+    label: LabelOut | None
     jd_text: str
     source_rows: list[SourceOut]
     extraction: ExtractionOut | None
@@ -213,9 +230,18 @@ def make_router(cfg: Config) -> APIRouter:
         e = s.get(EligibilityResult, o.id)
         m = s.get(MatchAssessment, o.id)
         x = s.get(JdExtraction, o.id)
+        lab = s.get(JdLabel, o.id)
         jd = Path(o.jd_path)
         return OpportunityDetail(
             **base,
+            label=LabelOut(
+                relevance=lab.relevance,
+                eligibility_correct=lab.eligibility_correct,
+                verdict_at_label=lab.verdict_at_label,
+                updated_at=lab.updated_at,
+            )
+            if lab
+            else None,  # fmt: skip
             jd_text=jd.read_text(encoding="utf-8") if jd.exists() else "",
             source_rows=[
                 SourceOut(
@@ -282,6 +308,19 @@ def make_router(cfg: Config) -> APIRouter:
             raise HTTPException(409, str(e)) from None
         s.flush()
         return _row(s, o)
+
+    @router.post("/opportunities/{opp_id}/label", response_model=OpportunityDetail,
+                 operation_id="labelOpportunity", dependencies=[Owner])  # fmt: skip
+    def label_opportunity(opp_id: int, body: LabelIn, s: DB) -> OpportunityDetail:
+        parts = {k: getattr(body, k) for k in body.model_fields_set}
+        if not parts:
+            raise HTTPException(422, "send relevance and/or eligibility_correct")
+        try:
+            labels_mod.set_label(s, opp_id, **parts)
+        except labels_mod.LabelError as e:
+            raise HTTPException(404, str(e)) from None
+        s.flush()
+        return _detail(s, s.get(Opportunity, opp_id))
 
     @router.post("/opportunities", response_model=OpportunityDetail,
                  operation_id="addOpportunity", dependencies=[Owner])  # fmt: skip

@@ -726,6 +726,58 @@
         }
       }
     },
+    "/opportunities/{opp_id}/label": {
+      "post": {
+        "tags": [
+          "opportunities"
+        ],
+        "summary": "Label Opportunity",
+        "operationId": "labelOpportunity",
+        "parameters": [
+          {
+            "name": "opp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Opp Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpportunityDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/companies": {
       "get": {
         "tags": [
@@ -1877,6 +1929,95 @@
         ],
         "title": "Health"
       },
+      "LabelIn": {
+        "properties": {
+          "relevance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "relevant",
+                  "maybe",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance"
+          },
+          "eligibility_correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility Correct"
+          }
+        },
+        "type": "object",
+        "title": "LabelIn",
+        "description": "Send only the part being set; an explicit null clears that part."
+      },
+      "LabelOut": {
+        "properties": {
+          "relevance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "relevant",
+                  "maybe",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance"
+          },
+          "eligibility_correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility Correct"
+          },
+          "verdict_at_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict At Label"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "relevance",
+          "eligibility_correct",
+          "verdict_at_label",
+          "updated_at"
+        ],
+        "title": "LabelOut"
+      },
       "OpportunityDetail": {
         "properties": {
           "id": {
@@ -1983,6 +2124,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Last Seen At"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "jd_text": {
             "type": "string",
@@ -2091,6 +2242,7 @@
           "sources",
           "first_seen_at",
           "last_seen_at",
+          "label",
           "jd_text",
           "source_rows",
           "extraction",
