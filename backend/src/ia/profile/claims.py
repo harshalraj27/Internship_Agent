@@ -286,12 +286,17 @@ def ingest(
 # --------------------------------------------------------------------------- owner actions
 
 
-def attest(session: Session, cfg: Config, kind: str, text: str) -> Claim:
+def attest(session: Session, cfg: Config, kind: str, text: str, *,
+           supersedes: str | None = None) -> Claim:  # fmt: skip
     """Owner statement -> PROPOSED claim (e.g. availability). The text is stored verbatim as an
     owner_statement evidence file so the claim quotes a pinned source like every other claim.
-    Idempotent: the same statement twice returns the existing claim."""
+    Idempotent: the same statement twice returns the existing claim. `supersedes`: the old
+    claim of the same kind goes STALE (kept, never deleted) and the new one records it."""
     if kind not in ATTEST_KINDS:
         raise LedgerError(f"kind must be one of {ATTEST_KINDS}")
+    old = _get(session, supersedes) if supersedes else None
+    if old is not None and (old.kind != kind or old.status not in ("PROPOSED", "CONFIRMED")):
+        raise LedgerError(f"{old.id} is a {old.status} {old.kind} claim; can't supersede it")
     text = " ".join(text.split())
     if not text:
         raise LedgerError("statement is empty")
@@ -307,11 +312,17 @@ def attest(session: Session, cfg: Config, kind: str, text: str) -> Claim:
         return have
     cid = _next_id(session, None)
     c = Claim(id=cid, project_id=None, kind=kind, text=text, status="PROPOSED", source_id=src.id,
-              source_ref=ref, source_quote=text)  # fmt: skip
+              source_ref=ref, source_quote=text, supersedes=supersedes)  # fmt: skip
     session.add(c)
     session.flush()
     audit.record(session, actor="owner", action="claim_attest", entity_type="claim",
-                 entity_id=cid, after="PROPOSED", details={"kind": kind, "ref": ref})  # fmt: skip
+                 entity_id=cid, after="PROPOSED",
+                 details={"kind": kind, "ref": ref, "supersedes": supersedes})  # fmt: skip
+    if old is not None:
+        reason = f"superseded by {cid}"
+        states.transition(session, "claim", old, old.id, "STALE", actor="owner",
+                          details={"reason": reason})  # fmt: skip
+        old.stale_reason = reason
     return c
 
 

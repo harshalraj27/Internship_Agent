@@ -329,12 +329,19 @@ def trusted_input(session: Session, o: Outreach) -> EmailComposeInput:
     if item is None:
         raise ComposeError(f"outreach {o.id} has no batch task input to validate against")
     inp = EmailComposeInput.model_validate_json(item.input_json)
-    # Inputs exported before `repo_url` existed: fill it from the projects table (trusted).
-    repos = {p.name: p.repo for p in session.scalars(select(Project))}
-    for c in inp.claims:
-        if c.repo_url is None and c.project:
-            c.repo_url = repo_url(repos.get(c.project))
+    # Claims come from the ledger as it is NOW (decision 017): a claim that went STALE or was
+    # rejected since export can't be cited, and one confirmed since can. JD/pages stay as exported.
+    inp.claims = _claims(session, {c.id for c in inp.claims if c.suggested})
     return inp
+
+
+def uncitable(session: Session, d: EmailDraft) -> list[str]:
+    """Claim IDs this draft cites that are no longer CONFIRMED (or no longer exist)."""
+    ids = {cid for x in json.loads(d.sentences_json) for cid in x.get("claim_ids", [])}
+    ok = set(
+        session.scalars(select(Claim.id).where(Claim.id.in_(ids), Claim.status == "CONFIRMED"))
+    )
+    return sorted(ids - ok)
 
 
 EDITABLE = ("READY", "DRAFTED", "NEEDS_HUMAN_EDIT")
