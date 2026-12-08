@@ -45,7 +45,7 @@ def test_doctor_endpoint_every_fail_has_a_fix(client):
         "Tectonic",
         "data/ writable",
         "DB migrations",
-        "Gmail token",
+        "Gmail",
     } <= names
     assert all(c["fix"] for c in checks if c["status"] == "FAIL")
 

@@ -1,0 +1,526 @@
+"""Phase 3 endpoints: contacts, outreach (queue, edit, review, approve & send), sync, and the
+Today / Pipeline / Batches views. Owner actions use the JSON + allowed-origin guard.
+
+The only action here that sends email is POST /outreach/{id}/send: the owner's per-email
+approval of the exact content hash they were shown (decision 014/015).
+No `from __future__ import annotations`: FastAPI must resolve the local `DB` alias.
+"""
+
+import json
+from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
+from typing import Annotated, Any, Literal
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ia.core import states
+from ia.core.config import Config
+from ia.core.db import session_scope
+from ia.core.models import (
+    Batch,
+    BatchItem,
+    Claim,
+    Contact,
+    EmailDraft,
+    EmailEvent,
+    Opportunity,
+    Outreach,
+    utcnow,
+)
+from ia.outreach import compose, contacts, gmail, personal, queue, send, sync
+from ia.outreach.send import GmailLike
+
+Kind = Literal["cold", "referral", "application", "speculative", "followup"]
+
+
+class ContactOut(BaseModel):
+    id: int
+    name: str
+    email: str | None
+    role: str | None
+    company_id: str | None
+    company_name: str
+    greet_as: str
+    source: str
+    source_url: str | None
+    found_on: str | None
+    relevance_note: str | None
+    status: str
+    sendable: bool
+    last_sent_at: datetime | None
+
+
+class ContactIn(BaseModel):
+    name: str
+    company: str
+    source: str
+    email: str | None = None
+    role: str | None = None
+    source_url: str | None = None
+    found_on: str | None = None
+    relevance_note: str | None = None
+
+
+class CsvIn(BaseModel):
+    csv_text: str
+
+
+class ImportOut(BaseModel):
+    added: list[str]
+    skipped: list[str]
+    failed: list[str]
+
+
+class ContactStatusIn(BaseModel):
+    status: Literal["active", "blacklisted"]
+
+
+class QueueIn(BaseModel):
+    contact_id: int
+    kind: Literal["cold", "referral", "application", "speculative"]
+    opportunity_id: int | None = None
+    company_id: str | None = None
+    override_reason: str | None = None
+
+
+class OutreachRow(BaseModel):
+    id: int
+    kind: Kind
+    status: str
+    company_id: str | None
+    company_name: str
+    opportunity_id: int | None
+    role_title: str | None
+    contact_id: int
+    contact_name: str
+    contact_email: str | None
+    parent_id: int | None
+    variant_id: str | None
+    batch_id: str | None
+    sent_at: datetime | None
+    replied_at: datetime | None
+    updated_at: datetime
+
+
+class CitedClaim(BaseModel):
+    id: str
+    text: str
+
+
+class SentenceOut(BaseModel):
+    text: str
+    kind: str
+    claim_ids: list[str] = []
+    claims: list[CitedClaim] = []
+    jd_quote: str | None = None
+    page_id: int | None = None
+    page_quote: str | None = None
+    new_paragraph: bool = False
+
+
+class DraftOut(BaseModel):
+    version: int
+    origin: str
+    subject: str
+    sentences: list[SentenceOut]
+    body: str
+    errors: list[str]
+    override_reason: str | None
+    attachment_name: str | None
+    attachment_sha256: str | None
+    gmail_draft_id: str | None
+    content_hash: str | None
+    created_at: datetime
+
+
+class ReviewOut(BaseModel):
+    sender: str
+    to: list[str]
+    subject: str
+    body: str
+    attachments: list[dict[str, Any]]
+    live_hash: str
+    matches_validated: bool
+    what_happens: str
+
+
+class EventOut(BaseModel):
+    kind: str
+    at: datetime
+    details: dict[str, Any] | None
+
+
+class OutreachDetail(OutreachRow):
+    contact: ContactOut
+    draft: DraftOut | None
+    review: ReviewOut | None
+    review_error: str | None
+    last_errors: list[str]
+    events: list[EventOut]
+
+
+class EditIn(BaseModel):
+    subject: str
+    sentences: list[dict[str, Any]]
+    override_reason: str | None = None
+
+
+class SendIn(BaseModel):
+    content_hash: str
+
+
+class ReasonIn(BaseModel):
+    reason: str = "cancelled by owner"
+
+
+class ResolveIn(BaseModel):
+    sent: bool
+    note: str = ""
+
+
+class BatchOut(BaseModel):
+    id: str
+    task_type: str
+    status: str
+    items: int
+    valid: int
+    created_at: datetime
+    command: str
+
+
+class ActionOut(BaseModel):
+    ok: bool
+    message: str
+    details: dict[str, Any] = {}
+
+
+class Setup(BaseModel):
+    owner_address: bool
+    signature: bool
+    gmail_client: bool
+    gmail_connected: bool
+    gmail_account: str | None
+
+
+class Today(BaseModel):
+    setup: Setup
+    sent_today: int
+    daily_cap: int
+    awaiting_approval: list[OutreachRow]
+    needs_attention: list[OutreachRow]  # NEEDS_HUMAN_EDIT / NEEDS_MANUAL_CHECK
+    queued: int
+    pending_batches: list[BatchOut]
+    replies: list[OutreachRow]  # replied in the last 14 days
+    followups_open: list[OutreachRow]
+    counts: dict[str, int]
+
+
+class Pipeline(BaseModel):
+    counts: dict[str, int]
+    by_kind: dict[str, dict[str, int]]
+    rows: list[OutreachRow]
+
+
+def make_router(
+    cfg: Config, gmail_factory: Callable[[httpx.Client], GmailLike] | None = None
+) -> APIRouter:
+    router = APIRouter(tags=["outreach"])
+    factory = gmail_factory or (lambda http: gmail.Gmail(cfg, http))
+
+    def db() -> Iterator[Session]:
+        with session_scope(cfg) as s:
+            yield s
+
+    DB = Annotated[Session, Depends(db)]
+
+    def owner_request(request: Request) -> None:
+        ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            raise HTTPException(415, "owner actions require Content-Type: application/json")
+        origin = request.headers.get("origin")
+        if origin is not None and origin not in cfg.api.allowed_origins:
+            raise HTTPException(403, f"origin {origin} not allowed")
+
+    Owner = Depends(owner_request)
+
+    def _contact(s: Session, c: Contact) -> ContactOut:
+        return ContactOut(
+            id=c.id, name=c.name, email=c.email, role=c.role, company_id=c.company_id,
+            company_name=c.company_name, greet_as=c.greet_as, source=c.source,
+            source_url=c.source_url, found_on=c.found_on, relevance_note=c.relevance_note,
+            status=c.status, sendable=bool(c.email) and c.status == "active",
+            last_sent_at=queue.last_sent_to(s, c.id),
+        )  # fmt: skip
+
+    def _row(s: Session, o: Outreach) -> OutreachRow:
+        c = s.get(Contact, o.contact_id)
+        opp_id = o.opportunity_id
+        if o.kind == "followup" and o.parent_id:
+            opp_id = s.get(Outreach, o.parent_id).opportunity_id  # type: ignore[union-attr]
+        opp = s.get(Opportunity, opp_id) if opp_id else None
+        return OutreachRow(
+            id=o.id, kind=o.kind, status=o.status, company_id=o.company_id,  # type: ignore[arg-type]
+            company_name=o.company_name, opportunity_id=opp_id,
+            role_title=opp.title if opp else None, contact_id=o.contact_id,
+            contact_name=c.name if c else "?", contact_email=c.email if c else None,
+            parent_id=o.parent_id, variant_id=o.variant_id, batch_id=o.batch_id,
+            sent_at=o.sent_at, replied_at=o.replied_at, updated_at=o.updated_at,
+        )  # fmt: skip
+
+    def _draft(s: Session, d: EmailDraft) -> DraftOut:
+        ids = {cid for x in json.loads(d.sentences_json) for cid in x.get("claim_ids", [])}
+        texts = {c.id: c.text for c in s.scalars(select(Claim).where(Claim.id.in_(ids)))}
+        sents = []
+        for x in json.loads(d.sentences_json):
+            sx = SentenceOut(**{k: v for k, v in x.items() if k in SentenceOut.model_fields})
+            sx.claims = [CitedClaim(id=c, text=texts.get(c, "(unknown claim)"))
+                         for c in sx.claim_ids]  # fmt: skip
+            sents.append(sx)
+        return DraftOut(
+            version=d.version, origin=d.origin, subject=d.subject, sentences=sents, body=d.body,
+            errors=json.loads(d.errors_json), override_reason=d.override_reason,
+            attachment_name=d.attachment_name, attachment_sha256=d.attachment_sha256,
+            gmail_draft_id=d.gmail_draft_id, content_hash=d.content_hash, created_at=d.created_at,
+        )  # fmt: skip
+
+    def _batch(s: Session, b: Batch) -> BatchOut:
+        valid = s.scalar(select(func.count()).where(BatchItem.batch_id == b.id,
+                                                    BatchItem.status == "VALID")) or 0  # fmt: skip
+        return BatchOut(id=b.id, task_type=b.task_type, status=b.status, items=b.item_count,
+                        valid=valid, created_at=b.created_at,
+                        command=f"process batch {b.id}")  # fmt: skip
+
+    def _setup() -> Setup:
+        info = gmail.token_info(cfg)
+        return Setup(owner_address=bool(cfg.secrets().ia_owner_address),
+                     signature=personal.load(cfg).ready,
+                     gmail_client=gmail.client_path(cfg).exists(),
+                     gmail_connected=info is not None,
+                     gmail_account=(info or {}).get("account"))  # fmt: skip
+
+    # ---------------------------------------------------------------- contacts
+
+    @router.get("/contacts", response_model=list[ContactOut], operation_id="listContacts")
+    def list_contacts(s: DB) -> list[ContactOut]:
+        return [_contact(s, c) for c in s.scalars(select(Contact).order_by(Contact.id.desc()))]
+
+    @router.post("/contacts", response_model=ContactOut, operation_id="addContact",
+                 dependencies=[Owner])  # fmt: skip
+    def add_contact(body: ContactIn, s: DB) -> ContactOut:
+        try:
+            c = contacts.add(s, name=body.name, company=body.company, source=body.source,
+                             email=body.email, role=body.role, source_url=body.source_url,
+                             found_on=body.found_on,
+                             relevance_note=body.relevance_note)  # fmt: skip
+        except contacts.ContactError as e:
+            raise HTTPException(422, str(e)) from None
+        return _contact(s, c)
+
+    @router.post("/contacts/import", response_model=ImportOut, operation_id="importContacts",
+                 dependencies=[Owner])  # fmt: skip
+    def import_contacts(body: CsvIn, s: DB) -> ImportOut:
+        tmp = cfg.data_dir / "imports" / f"upload-{utcnow():%Y%m%dT%H%M%S}.csv"
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(body.csv_text, encoding="utf-8")
+        rep = contacts.import_csv(s, tmp)
+        return ImportOut(added=rep.added, skipped=rep.skipped, failed=rep.failed)
+
+    @router.post("/contacts/{contact_id}/status", response_model=ContactOut,
+                 operation_id="setContactStatus", dependencies=[Owner])  # fmt: skip
+    def set_contact_status(contact_id: int, body: ContactStatusIn, s: DB) -> ContactOut:
+        try:
+            c = contacts.set_status(s, contact_id, body.status)
+        except contacts.ContactError as e:
+            raise HTTPException(404, str(e)) from None
+        return _contact(s, c)
+
+    # ---------------------------------------------------------------- outreach
+
+    @router.get("/outreach", response_model=list[OutreachRow], operation_id="listOutreach")
+    def list_outreach(s: DB, status: str | None = None) -> list[OutreachRow]:
+        q = select(Outreach).order_by(Outreach.updated_at.desc())
+        if status:
+            q = q.where(Outreach.status == status)
+        return [_row(s, o) for o in s.scalars(q)]
+
+    @router.post("/outreach", response_model=OutreachRow, operation_id="queueOutreach",
+                 dependencies=[Owner])  # fmt: skip
+    def queue_outreach(body: QueueIn, s: DB) -> OutreachRow:
+        try:
+            o = queue.queue(s, cfg, contact_id=body.contact_id, kind=body.kind,
+                            opportunity_id=body.opportunity_id, company_id=body.company_id,
+                            override_reason=body.override_reason)  # fmt: skip
+        except queue.QueueError as e:
+            raise HTTPException(422, str(e)) from None
+        return _row(s, o)
+
+    def _detail(s: Session, o: Outreach, with_review: bool) -> OutreachDetail:
+        d = compose.last_draft(s, o.id)
+        rv, rv_err = None, None
+        if with_review and o.status == "DRAFTED":
+            try:
+                with httpx.Client(timeout=30) as http:
+                    r = send.review(cfg, factory(http), o.id)
+                n = r.normalized
+                rv = ReviewOut(
+                    sender=r.sender, to=n["to"], subject=n["subject"], body=n["body"],
+                    attachments=n["attachments"], live_hash=r.live_hash,
+                    matches_validated=r.matches,
+                    what_happens=f"This exact email is sent from {r.sender} to "
+                    f"{', '.join(n['to'])}, with {len(n['attachments'])} attachment(s).",
+                )  # fmt: skip
+            except (send.SendError, gmail.GmailError) as e:
+                rv_err = str(e)
+        events = s.scalars(select(EmailEvent).where(EmailEvent.outreach_id == o.id)
+                           .order_by(EmailEvent.at)).all()  # fmt: skip
+        return OutreachDetail(
+            **_row(s, o).model_dump(), contact=_contact(s, s.get(Contact, o.contact_id)),  # type: ignore[arg-type]
+            draft=_draft(s, d) if d else None, review=rv, review_error=rv_err,
+            last_errors=json.loads(o.last_errors_json or "[]"),
+            events=[EventOut(kind=e.kind, at=e.at,
+                             details=json.loads(e.details_json) if e.details_json else None)
+                    for e in events],
+        )  # fmt: skip
+
+    def _get(s: Session, oid: int) -> Outreach:
+        o = s.get(Outreach, oid)
+        if o is None:
+            raise HTTPException(404, f"no outreach {oid}")
+        return o
+
+    @router.get("/outreach/{outreach_id}", response_model=OutreachDetail,
+                operation_id="getOutreach")  # fmt: skip
+    def get_outreach(outreach_id: int, s: DB, review: bool = True) -> OutreachDetail:
+        return _detail(s, _get(s, outreach_id), review)
+
+    @router.post("/outreach/{outreach_id}/edit", response_model=OutreachDetail,
+                 operation_id="editOutreach", dependencies=[Owner])  # fmt: skip
+    def edit_outreach(outreach_id: int, body: EditIn, s: DB) -> OutreachDetail:
+        try:
+            compose.owner_edit(s, cfg, outreach_id, subject=body.subject,
+                               sentences=body.sentences,
+                               override_reason=body.override_reason)  # fmt: skip
+        except (compose.ComposeError, states.InvalidTransition) as e:
+            raise HTTPException(409, str(e)) from None
+        s.flush()
+        return _detail(s, _get(s, outreach_id), False)
+
+    @router.post("/outreach/{outreach_id}/reset", response_model=OutreachRow,
+                 operation_id="resetOutreachDraft", dependencies=[Owner])  # fmt: skip
+    def reset_draft(outreach_id: int, s: DB) -> OutreachRow:
+        """Rewrite the Gmail draft from the validated version (after an edit in Gmail)."""
+        o = _get(s, outreach_id)
+        try:
+            states.transition(s, "outreach", o, str(o.id), "READY", actor="owner",
+                              details={"reset": True})  # fmt: skip
+        except states.InvalidTransition as e:
+            raise HTTPException(409, str(e)) from None
+        return _row(s, o)
+
+    @router.post("/outreach/{outreach_id}/cancel", response_model=OutreachRow,
+                 operation_id="cancelOutreach", dependencies=[Owner])  # fmt: skip
+    def cancel_outreach(outreach_id: int, body: ReasonIn, s: DB) -> OutreachRow:
+        try:
+            o = queue.cancel(s, outreach_id, body.reason)
+        except queue.QueueError as e:
+            raise HTTPException(409, str(e)) from None
+        return _row(s, o)
+
+    @router.post("/outreach/export", response_model=ActionOut, operation_id="exportOutreach",
+                 dependencies=[Owner])  # fmt: skip
+    def export_outreach(s: DB) -> ActionOut:
+        b, problems = compose.export(s, cfg)
+        if b is None:
+            return ActionOut(ok=False, message="nothing queued", details={"problems": problems})
+        return ActionOut(ok=True, message=f"process batch {b.id}",
+                         details={"batch": b.id, "items": b.item_count,
+                                  "problems": problems})  # fmt: skip
+
+    @router.post("/outreach/drafts", response_model=ActionOut, operation_id="pushDrafts",
+                 dependencies=[Owner])  # fmt: skip
+    def push_drafts() -> ActionOut:
+        try:
+            with httpx.Client(timeout=30) as http:
+                out = send.push_drafts(cfg, factory(http))
+        except (send.SendError, gmail.GmailError) as e:
+            return ActionOut(ok=False, message=str(e))
+        return ActionOut(ok=True, message=f"{len(out['drafted'])} Gmail draft(s) ready",
+                         details=out)  # fmt: skip
+
+    @router.post("/outreach/{outreach_id}/send", response_model=ActionOut,
+                 operation_id="approveAndSend", dependencies=[Owner])  # fmt: skip
+    def approve_and_send(outreach_id: int, body: SendIn) -> ActionOut:
+        """The per-email approval. Sends only if the hash is what the owner was shown."""
+        try:
+            with httpx.Client(timeout=60) as http:
+                status = send.approve_and_send(cfg, factory(http), outreach_id, body.content_hash)
+        except (send.SendError, gmail.GmailError) as e:
+            raise HTTPException(409, str(e)) from None
+        return ActionOut(ok=status == "SENT", message=status)
+
+    @router.post("/outreach/{outreach_id}/resolve", response_model=ActionOut,
+                 operation_id="resolveOutreach", dependencies=[Owner])  # fmt: skip
+    def resolve(outreach_id: int, body: ResolveIn) -> ActionOut:
+        try:
+            st = send.resolve_manual(cfg, outreach_id, sent=body.sent, note=body.note)
+        except send.SendError as e:
+            raise HTTPException(409, str(e)) from None
+        return ActionOut(ok=True, message=st)
+
+    @router.post("/sync", response_model=ActionOut, operation_id="syncGmail",
+                 dependencies=[Owner])  # fmt: skip
+    def sync_gmail() -> ActionOut:
+        try:
+            with httpx.Client(timeout=30) as http:
+                rep = sync.sync(cfg, factory(http))
+        except (send.SendError, gmail.GmailError) as e:
+            return ActionOut(ok=False, message=str(e))
+        d = rep.__dict__
+        return ActionOut(ok=not rep.errors,
+                         message=", ".join(f"{len(v)} {k}" for k, v in d.items() if v) or
+                         "nothing new", details=d)  # fmt: skip
+
+    # ---------------------------------------------------------------- views
+
+    def _pending_batches(s: Session) -> list[BatchOut]:
+        q = select(Batch).where(Batch.status.in_(("EXPORTED", "PARTIAL")))
+        return [_batch(s, b) for b in s.scalars(q.order_by(Batch.created_at))]
+
+    @router.get("/batches", response_model=list[BatchOut], operation_id="listBatches")
+    def list_batches(s: DB) -> list[BatchOut]:
+        return [_batch(s, b) for b in s.scalars(select(Batch).order_by(Batch.created_at.desc()))]
+
+    @router.get("/today", response_model=Today, operation_id="getToday")
+    def today(s: DB) -> Today:
+        def rows(*st: str) -> list[OutreachRow]:
+            q = select(Outreach).where(Outreach.status.in_(st)).order_by(Outreach.updated_at)
+            return [_row(s, o) for o in s.scalars(q)]
+
+        since = utcnow() - timedelta(days=14)
+        replies = [
+            r for r in rows("REPLIED") if r.replied_at and queue.as_utc(r.replied_at) >= since
+        ]
+        fups = [_row(s, o) for o in s.scalars(select(Outreach).where(
+            Outreach.kind == "followup", Outreach.status.in_(sync.FOLLOWUP_OPEN)))]  # fmt: skip
+        return Today(
+            setup=_setup(), sent_today=queue.sent_today(s, cfg), daily_cap=cfg.outreach.daily_cap,
+            awaiting_approval=rows("DRAFTED")[: cfg.outreach.daily_cap],
+            needs_attention=rows("NEEDS_HUMAN_EDIT", "NEEDS_MANUAL_CHECK", "SENDING", "READY"),
+            queued=len(rows("QUEUED")), pending_batches=_pending_batches(s), replies=replies,
+            followups_open=fups, counts=compose.counts(s),
+        )  # fmt: skip
+
+    @router.get("/pipeline", response_model=Pipeline, operation_id="getPipeline")
+    def pipeline(s: DB) -> Pipeline:
+        rs = [_row(s, o) for o in s.scalars(select(Outreach).order_by(Outreach.updated_at.desc()))]
+        by_kind: dict[str, dict[str, int]] = {}
+        for r in rs:
+            by_kind.setdefault(r.kind, {}).setdefault(r.status, 0)
+            by_kind[r.kind][r.status] += 1
+        return Pipeline(counts=compose.counts(s), by_kind=by_kind, rows=rs)
+
+    return router

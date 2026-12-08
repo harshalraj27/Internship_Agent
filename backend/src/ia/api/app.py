@@ -35,7 +35,8 @@ class DoctorCheck(BaseModel):
     fix: str | None
 
 
-def create_app(cfg: Config | None = None) -> FastAPI:
+def create_app(cfg: Config | None = None, gmail_factory=None) -> FastAPI:  # noqa: ANN001
+    """`gmail_factory` (tests) replaces the real Gmail client: http -> Gmail-like object."""
     cfg = cfg or get_config()
     app = FastAPI(title="Internship Agent API", version=__version__)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -67,4 +68,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     from ia.api.opportunities import make_router as make_opp_router
 
     app.include_router(make_opp_router(cfg))
+    from ia.api.outreach import make_router as make_outreach_router
+
+    app.include_router(make_outreach_router(cfg, gmail_factory))
     return app
