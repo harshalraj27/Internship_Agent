@@ -900,6 +900,63 @@
           }
         }
       }
+    },
+    "/companies/{company_id}/profile/decide": {
+      "post": {
+        "tags": [
+          "opportunities"
+        ],
+        "summary": "Decide Profile",
+        "description": "Approve/reject the proposed size/stage. Takes effect on the next scout (or\n`ia targets --recompute`).",
+        "operationId": "decideCompanyProfile",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileDecisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Decidecompanyprofile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1296,6 +1353,16 @@
             "type": "object",
             "title": "Signals"
           },
+          "size_stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Signal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computed_at": {
             "anyOf": [
               {
@@ -1341,6 +1408,16 @@
             ],
             "title": "Stage"
           },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pages": {
             "items": {
               "$ref": "#/components/schemas/PageOut"
@@ -1376,10 +1453,12 @@
           "score",
           "open_relevant_interns",
           "signals",
+          "size_stage",
           "computed_at",
           "notes",
           "size",
           "stage",
+          "profile",
           "pages",
           "board_fetches",
           "opportunities"
@@ -1475,6 +1554,16 @@
             "type": "object",
             "title": "Signals"
           },
+          "size_stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Signal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computed_at": {
             "anyOf": [
               {
@@ -1501,6 +1590,7 @@
           "score",
           "open_relevant_interns",
           "signals",
+          "size_stage",
           "computed_at"
         ],
         "title": "CompanyRow"
@@ -2485,6 +2575,132 @@
           "fetched_at"
         ],
         "title": "PageOut"
+      },
+      "ProfileDecisionIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ProfileDecisionIn"
+      },
+      "ProfileOut": {
+        "properties": {
+          "employees": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employees"
+          },
+          "employees_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employees Url"
+          },
+          "employees_quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employees Quote"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "stage_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Url"
+          },
+          "stage_quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Quote"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "proposed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Proposed At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employees",
+          "employees_url",
+          "employees_quote",
+          "stage",
+          "stage_url",
+          "stage_quote",
+          "status",
+          "proposed_at",
+          "decided_at"
+        ],
+        "title": "ProfileOut"
       },
       "ProjectOut": {
         "properties": {

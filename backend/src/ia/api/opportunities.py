@@ -23,6 +23,7 @@ from ia.core.models import (
     BoardFetch,
     Company,
     CompanyPage,
+    CompanyProfile,
     CompanyTarget,
     EligibilityResult,
     JdExtraction,
@@ -33,7 +34,9 @@ from ia.core.models import (
 )
 from ia.opportunities import labels as labels_mod
 from ia.opportunities import pages as pages_mod
+from ia.opportunities import profiles as profiles_mod
 from ia.opportunities import scout as scout_mod
+from ia.opportunities import targets as targets_mod
 
 Verdict = Literal["ELIGIBLE", "INELIGIBLE", "UNCERTAIN"]
 
@@ -139,6 +142,7 @@ class CompanyRow(BaseModel):
     score: float | None
     open_relevant_interns: int
     signals: dict[str, Signal]
+    size_stage: Signal | None  # additive points (startup bonus / large penalty), not a signal
     computed_at: datetime | None
 
 
@@ -166,10 +170,27 @@ class BoardFetchOut(BaseModel):
     error: str | None
 
 
+class ProfileOut(BaseModel):
+    employees: int | None
+    employees_url: str | None
+    employees_quote: str | None
+    stage: str | None
+    stage_url: str | None
+    stage_quote: str | None
+    status: Literal["proposed", "approved", "rejected"]
+    proposed_at: datetime
+    decided_at: datetime | None
+
+
+class ProfileDecisionIn(BaseModel):
+    status: Literal["approved", "rejected"]
+
+
 class CompanyDetail(CompanyRow):
     notes: str | None
     size: str | None
     stage: str | None
+    profile: ProfileOut | None  # proposed size/stage with sources (owner approves)
     pages: list[PageOut]
     board_fetches: list[BoardFetchOut]
     opportunities: list[OpportunityRow]
@@ -273,12 +294,14 @@ def make_router(cfg: Config) -> APIRouter:
         t = s.get(CompanyTarget, c.id)
         sig = json.loads(t.signals_json) if t else {}
         n = int(sig.pop("_open_relevant_interns", {}).get("value", 0))
+        adj = sig.pop("_size_stage", None)
         return CompanyRow(
             id=c.id, name=c.name, ats=f"{c.ats_kind}:{c.ats_token}" if c.ats_kind else None,
             mode=c.mode, careers_url=c.careers_url, removed=c.removed_at is not None,
             flag=t.flag if t else None, eligibility=t.eligibility if t else None,
             score=t.score if t else None, open_relevant_interns=n,
             signals={k: Signal(**v) for k, v in sig.items()},
+            size_stage=Signal(**adj) if adj else None,
             computed_at=t.computed_at if t else None,
         )  # fmt: skip
 
@@ -361,9 +384,11 @@ def make_router(cfg: Config) -> APIRouter:
             ))  # fmt: skip
         pages = s.scalars(select(CompanyPage).where(CompanyPage.company_id == c.id)).all()
         opps = s.scalars(select(Opportunity).where(Opportunity.company_id == c.id)).all()
+        prof = s.get(CompanyProfile, c.id)
         return CompanyDetail(
             **_company_row(s, c).model_dump(),
             notes=entry.get("notes"), size=entry.get("size"), stage=entry.get("stage"),
+            profile=ProfileOut.model_validate(prof, from_attributes=True) if prof else None,
             pages=[PageOut(id=p.id, url=p.url, kind=p.kind, status=p.status,
                            http_status=p.http_status, title=p.title, text=p.text,
                            content_hash=p.content_hash, fetched_at=p.fetched_at)
@@ -379,5 +404,17 @@ def make_router(cfg: Config) -> APIRouter:
             return pages_mod.decide(s, company_id, body.url, body.status)
         except pages_mod.PageError as e:
             raise HTTPException(404, str(e)) from None
+
+    @router.post("/companies/{company_id}/profile/decide", response_model=list[str],
+                 operation_id="decideCompanyProfile", dependencies=[Owner])  # fmt: skip
+    def decide_profile(company_id: str, body: ProfileDecisionIn, s: DB) -> list[str]:
+        """Approve/reject the proposed size/stage. Takes effect on the next scout (or
+        `ia targets --recompute`)."""
+        try:
+            done = profiles_mod.decide(s, company_id, body.status)
+        except profiles_mod.ProfileError as e:
+            raise HTTPException(404, str(e)) from None
+        targets_mod.compute(s, cfg)  # the score shown should reflect the decision now
+        return done
 
     return router

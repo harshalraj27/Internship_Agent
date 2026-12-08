@@ -345,6 +345,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company_id}/profile/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Profile
+         * @description Approve/reject the proposed size/stage. Takes effect on the next scout (or
+         *     `ia targets --recompute`).
+         */
+        post: operations["decideCompanyProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -459,6 +480,7 @@ export interface components {
             signals: {
                 [key: string]: components["schemas"]["Signal"];
             };
+            size_stage: components["schemas"]["Signal"] | null;
             /** Computed At */
             computed_at: string | null;
             /** Notes */
@@ -467,6 +489,7 @@ export interface components {
             size: string | null;
             /** Stage */
             stage: string | null;
+            profile: components["schemas"]["ProfileOut"] | null;
             /** Pages */
             pages: components["schemas"]["PageOut"][];
             /** Board Fetches */
@@ -500,6 +523,7 @@ export interface components {
             signals: {
                 [key: string]: components["schemas"]["Signal"];
             };
+            size_stage: components["schemas"]["Signal"] | null;
             /** Computed At */
             computed_at: string | null;
         };
@@ -814,6 +838,41 @@ export interface components {
              * Format: date-time
              */
             fetched_at: string;
+        };
+        /** ProfileDecisionIn */
+        ProfileDecisionIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "approved" | "rejected";
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Employees */
+            employees: number | null;
+            /** Employees Url */
+            employees_url: string | null;
+            /** Employees Quote */
+            employees_quote: string | null;
+            /** Stage */
+            stage: string | null;
+            /** Stage Url */
+            stage_url: string | null;
+            /** Stage Quote */
+            stage_quote: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "approved" | "rejected";
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Decided At */
+            decided_at: string | null;
         };
         /** ProjectOut */
         ProjectOut: {
@@ -1546,6 +1605,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PageDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decideCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileDecisionIn"];
             };
         };
         responses: {

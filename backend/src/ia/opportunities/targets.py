@@ -12,15 +12,17 @@ never penalized for data we don't have; the breakdown says which ones were used.
   india_presence   any board posting located in India (1/0); pages if there is no board
   intern_history   target-family intern postings seen in any of our snapshots
                    (1.0 in India, 0.5 elsewhere, 0 none)
-  size_stage       only if the owner wrote size/stage in companies.yaml
   skill_overlap    taxonomy skills (rules, no AI) found in its relevant India FT JDs and
                    approved pages: share the owner has confirmed claims for
+Then the size/stage adjustment (profiles.py): additive points (startup bonus, large-company
+penalty) on that score, clamped to 0..100. It is not a renormalized signal: a bonus or a
+penalty has to move the score, and no data adds 0. A company with no signal data at all stays
+unscored. Stored in signals_json as `_size_stage`.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter
 from typing import Any
 
@@ -38,31 +40,9 @@ from ia.core.models import (
     Opportunity,
     utcnow,
 )
-from ia.opportunities import boards, roles, scoring
+from ia.opportunities import boards, profiles, roles, scoring
 
-SIGNALS = ("ft_roles_india", "india_presence", "intern_history", "size_stage", "skill_overlap")
-
-
-def _size_stage(entry: dict[str, Any]) -> tuple[float | None, str]:
-    vals, notes = [], []
-    stage = (entry.get("stage") or "").lower()
-    if stage:
-        if re.search(r"public|ipo|late|growth|series [d-z]", stage):
-            vals.append(1.0)
-        elif re.search(r"series [bc]", stage):
-            vals.append(0.7)
-        elif re.search(r"series a|seed|pre-?seed", stage):
-            vals.append(0.4)
-        else:
-            vals.append(0.5)
-        notes.append(f"stage {entry['stage']}")
-    size = entry.get("size") or ""
-    m = re.search(r"\d[\d,]*", str(size))
-    if m:
-        n = int(m.group(0).replace(",", ""))
-        vals.append(1.0 if n >= 1000 else 0.7 if n >= 200 else 0.4 if n >= 50 else 0.2)
-        notes.append(f"size {size}")
-    return (sum(vals) / len(vals) if vals else None), ", ".join(notes)
+SIGNALS = ("ft_roles_india", "india_presence", "intern_history", "skill_overlap")
 
 
 def signals_for(
@@ -109,10 +89,6 @@ def signals_for(
             "value": v,
             "note": f"{india} in India, {other} elsewhere, over {len(fetches)} snapshot(s)",
         }
-
-    val, note = _size_stage(json.loads(c.entry_json))
-    if val is not None:
-        sig["size_stage"] = {"value": val, "note": note}
 
     texts = [p.text for p in pages]
     if summary and summary.get("relevant_ft_india_ids") and latest and latest.snapshot_path:
@@ -170,6 +146,11 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
         sig = signals_for(session, cfg, c, owner, settings) if flag != "ignored" else {}
         sig["_open_relevant_interns"] = {"value": len(verdicts)}
         val = score({k: v for k, v in sig.items() if not k.startswith("_")}, spec["weights"])
+        adj = profiles.adjustment(profiles.effective(session, c), spec.get("size_stage", {}))
+        if adj is not None and flag != "ignored":
+            sig["_size_stage"] = {"value": adj[0], "note": adj[1]}
+            if val is not None:
+                val = round(min(100.0, max(0.0, val + adj[0])), 1)
         row = session.get(CompanyTarget, c.id) or CompanyTarget(company_id=c.id)
         row.flag = flag
         row.eligibility = "ELIGIBLE" if "ELIGIBLE" in verdicts else "UNCERTAIN"

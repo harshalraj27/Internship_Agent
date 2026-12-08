@@ -40,7 +40,9 @@ def test_lists_detail_and_owner_actions(tcfg):  # noqa: F811
 
     comps = {x["id"]: x for x in c.get("/companies").json()}
     assert comps["acme"]["flag"] == "posting_open" and comps["acme"]["open_relevant_interns"] == 1
-    assert comps["gamma"]["flag"] == "speculative" and comps["gamma"]["score"] == 100.0
+    assert comps["gamma"]["flag"] == "speculative" and comps["gamma"]["score"] is None
+    assert comps["delta"]["size_stage"]["value"] == 8.0
+    assert "_size_stage" not in comps["delta"]["signals"]
     assert comps["skipme"]["flag"] == "ignored"
 
     delta = c.get("/companies/delta").json()

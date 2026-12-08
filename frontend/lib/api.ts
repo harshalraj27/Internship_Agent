@@ -70,5 +70,7 @@ export const labelOpportunity = (id: number, body: Partial<LabelIn>) =>
 export const addOpportunity = (body: AddJob) => send<OpportunityDetail>("POST", "/opportunities", body);
 export const listCompanies = () => request<CompanyRow[]>("/companies");
 export const getCompany = (id: string) => request<CompanyDetail>(`/companies/${encodeURIComponent(id)}`);
-export const decideCompanyPages = (id: string, status: "approved" | "rejected", url?: string) =>
+export const decideCompanyProfile = (id: string, status: "approved" | "rejected") =>
+  send<string[]>("POST", `/companies/${encodeURIComponent(id)}/profile/decide`, { status });
+export const decideCompanyPages =(id: string, status: "approved" | "rejected", url?: string) =>
   send<string[]>("POST", `/companies/${encodeURIComponent(id)}/pages/decide`, { status, url: url ?? null });

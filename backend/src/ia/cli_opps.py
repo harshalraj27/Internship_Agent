@@ -17,6 +17,7 @@ from ia.core.db import session_scope
 from ia.core.models import (
     Company,
     CompanyPage,
+    CompanyProfile,
     CompanyTarget,
     EligibilityResult,
     JdExtraction,
@@ -27,6 +28,7 @@ from ia.core.models import (
 from ia.opportunities import companies as companies_mod
 from ia.opportunities import labels as labels_mod
 from ia.opportunities import pages as pages_mod
+from ia.opportunities import profiles as profiles_mod
 from ia.opportunities import scout as scout_mod
 from ia.opportunities import targets as targets_mod
 from ia.opportunities import web
@@ -267,6 +269,70 @@ def company_pages_reject(
     _decide(company_id, url, "rejected")
 
 
+@company_app.command("profile-propose")
+def company_profile_propose(
+    company_id: str,
+    employees: Annotated[int | None, typer.Option(help="headcount as written in the quote")] = None,
+    employees_url: Annotated[str | None, typer.Option()] = None,
+    employees_quote: Annotated[str | None, typer.Option(help="exact text on that page")] = None,
+    stage: Annotated[str | None, typer.Option(help="|".join(profiles_mod.STAGES))] = None,
+    stage_url: Annotated[str | None, typer.Option()] = None,
+    stage_quote: Annotated[str | None, typer.Option(help="exact text on that page")] = None,
+) -> None:
+    """Propose size/stage from public pages; each quote is checked on the fetched page."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s, web.client() as http:
+            profiles_mod.propose(s, http, company_id, employees=employees,
+                                 employees_url=employees_url, employees_quote=employees_quote,
+                                 stage=stage, stage_url=stage_url,
+                                 stage_quote=stage_quote)  # fmt: skip
+    except profiles_mod.ProfileError as e:
+        _fail(f"{company_id}: {e}")
+    console.print(f"proposed {company_id}: employees={employees} stage={stage}")
+
+
+@company_app.command("profiles")
+def company_profiles() -> None:
+    """Proposed / approved size and stage per company, with the quoted sources."""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        t = Table("company", "status", "employees", "stage", "sources")
+        for p in s.scalars(select(CompanyProfile).order_by(CompanyProfile.company_id)):
+            pairs = ((p.employees_url, p.employees_quote), (p.stage_url, p.stage_quote))
+            src = "\n".join(f"{u}: “{q}”" for u, q in pairs if u)
+            t.add_row(p.company_id, p.status, "-" if p.employees is None else f"{p.employees:,}",
+                      p.stage or "-", src)  # fmt: skip
+        console.print(t)
+
+
+def _decide_profile(company_id: str | None, status: str) -> None:
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            done = profiles_mod.decide(s, company_id, status)
+            targets_mod.compute(s, cfg)
+    except profiles_mod.ProfileError as e:
+        _fail(str(e))
+    console.print(f"{status}: {', '.join(done)} (speculative scores recomputed)")
+
+
+@company_app.command("profile-approve")
+def company_profile_approve(
+    company_id: Annotated[str | None, typer.Argument(help="default: every proposed")] = None,
+) -> None:
+    """Owner: approve proposed size/stage (only approved values change the score)."""
+    _decide_profile(company_id, "approved")
+
+
+@company_app.command("profile-reject")
+def company_profile_reject(
+    company_id: Annotated[str | None, typer.Argument(help="default: every proposed")] = None,
+) -> None:
+    """Owner: reject proposed size/stage."""
+    _decide_profile(company_id, "rejected")
+
+
 @company_app.command("check-urls")
 def company_check_urls() -> None:
     """Re-check that every careers_url and public_pages URL in companies.yaml still loads."""
@@ -288,25 +354,33 @@ def company_check_urls() -> None:
 def targets(
     flag: Annotated[str, typer.Option(help="speculative|posting_open|ignored|all")] = "speculative",
     limit: int = 50,
+    recompute: Annotated[bool, typer.Option(help="recompute from stored data (no fetch)")] = False,
 ) -> None:
     """Companies ranked by hiring signal, with the per-signal breakdown."""
     cfg = get_config()
     with session_scope(cfg) as s:
+        if recompute:
+            targets_mod.compute(s, cfg)
         q = select(CompanyTarget, Company).join(Company, Company.id == CompanyTarget.company_id)
         if flag != "all":
             q = q.where(CompanyTarget.flag == flag)
         rows = s.execute(q).all()
         rows.sort(key=lambda r: (r[0].score is None, -(r[0].score or 0), r[1].id))
-        t = Table("company", "flag", "score", *targets_mod.SIGNALS, "open interns")
+        t = Table("company", "flag", "score", *targets_mod.SIGNALS, "size/stage pts",
+                  "open interns")  # fmt: skip
         for tg, c in rows[:limit]:
             sig = json.loads(tg.signals_json)
             cells = [
                 f"{sig[k]['value']:.2f}" if k in sig else "[dim]n/a[/]" for k in targets_mod.SIGNALS
             ]
+            adj = sig.get("_size_stage")
             t.add_row(c.id, tg.flag, "-" if tg.score is None else f"{tg.score:g}", *cells,
+                      "[dim]n/a[/]" if adj is None else f"{adj['value']:+g}",
                       str(sig.get("_open_relevant_interns", {}).get("value", 0)))  # fmt: skip
         console.print(t)
-        console.print("n/a = no data for that signal; weights are renormalized over the rest.")
+        console.print("n/a = no data for that signal; weights are renormalized over the rest. "
+                      "size/stage points are added after (startup bonus, large-company "
+                      "penalty).")  # fmt: skip
 
 
 # ------------------------------------------------------------------------------- eval
