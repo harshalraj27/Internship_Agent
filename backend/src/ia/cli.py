@@ -35,13 +35,14 @@ def _add_profile_commands() -> None:
 
 
 def _add_opportunity_commands() -> None:
-    from ia.cli_opps import add, company_app, opp_app, scout, targets
+    from ia.cli_opps import add, company_app, eval_app, opp_app, scout, targets
 
     app.command()(scout)
     app.command()(add)
     app.command()(targets)
     app.add_typer(opp_app, name="opp")
     app.add_typer(company_app, name="company")
+    app.add_typer(eval_app, name="eval")
 
 
 _add_profile_commands()

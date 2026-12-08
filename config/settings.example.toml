@@ -24,6 +24,16 @@ size = 10
 # Never hard-code model names in code.
 #
 # Probed OK on 2026-12-06 with a free key: all three models below.
+#
+# Budget per provider:
+#   requests_per_minute  spacing (one request every 60/rpm s, per process)
+#   requests_per_day     optional cap, counted per UTC day from ai_calls; when reached the
+#                        provider is skipped. Take it from the provider's rate-limit page for
+#                        your key (not set here: free limits change and differ per account).
+#   cooldown_s           after a 429, no request to that provider for this long (default 900).
+# When every provider is blocked, `ia scout` defers the remaining JDs to the next run.
+# (2026-12-06: gemini returned "You exceeded your current quota" 53 times in one run, once per
+# JD, before falling through to gemini-lite. The cool-down stops that.)
 
 [[free_api.providers]]
 name = "gemini"

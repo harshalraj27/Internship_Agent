@@ -12,8 +12,8 @@ import respx
 from sqlalchemy import select
 
 from ia.core.ai.base import Backend
-from ia.core.models import CompanyPage, CompanyTarget
-from ia.opportunities import boards, pages, scout, targets, web
+from ia.core.models import Company, CompanyPage, CompanyTarget
+from ia.opportunities import boards, pages, profiles, scout, targets, web
 
 from .profile_env import make_profile_cfg
 from .test_scout import _claims
@@ -35,6 +35,8 @@ COMPANIES = """companies:
     name: Delta
     careers_url: https://delta.example.test/careers
     mode: speculative_only
+    size: "about 120"
+    stage: Series B
     public_pages:
       - {url: "https://delta.example.test/eng", kind: engineering}
   - id: skipme
@@ -128,16 +130,106 @@ def test_signal_breakdown_and_renormalization(session, tcfg):
     assert acme["intern_history"]["value"] == 1.0
     assert acme["skill_overlap"]["found"] == ["docker", "go", "kubernetes", "python"]
     assert acme["skill_overlap"]["matched"] == ["python"]
-    assert "size_stage" not in acme  # owner gave none
+    assert "_size_stage" not in acme  # no size/stage data: no adjustment
     assert abs(sum(v["share"] for k, v in acme.items() if not k.startswith("_")) - 1) < 0.01
 
     gamma = json.loads(target(session, "gamma").signals_json)  # speculative_only: no board
-    assert set(k for k in gamma if not k.startswith("_")) == {"size_stage"}
-    assert target(session, "gamma").score == 100.0  # public, 2,500 people
+    assert set(k for k in gamma if not k.startswith("_")) == set()
+    assert gamma["_size_stage"]["value"] == 0.0  # public, 2,500: neither startup nor large
+    assert target(session, "gamma").score is None  # an adjustment alone is not a score
 
     delta = json.loads(target(session, "delta").signals_json)  # from the approved page only
     assert delta["india_presence"]["value"] == 1.0
     assert delta["skill_overlap"]["matched"] == ["python"]
+    assert delta["_size_stage"] == {
+        "value": 8.0,
+        "note": "startup (120 employees, stage series_b; owner)",
+    }
+    base = targets.score({k: v for k, v in delta.items() if not k.startswith("_")},
+                         {"ft_roles_india": 35, "india_presence": 25, "skill_overlap": 15,
+                          "intern_history": 15})  # fmt: skip
+    assert target(session, "delta").score == min(100.0, base + 8)
+
+
+ADJ = {
+    "startup_employees": [20, 500],
+    "startup_stages": ["seed", "series_a", "series_b", "series_c"],
+    "startup_points": 8,
+    "large_employees_over": 5000,
+    "large_points": -4,
+}
+
+
+@pytest.mark.parametrize(
+    ("employees", "stage", "points"),
+    [
+        (120, "series_b", 8),
+        (120, None, 8),  # unknown stage passes
+        (None, "seed", 8),
+        (None, "public", 0),
+        (900, "series_c", 0),  # stage fits, size doesn't
+        (12, "seed", 0),
+        (20, None, 8),  # inclusive bounds
+        (500, None, 8),
+        (5000, "public", 0),
+        (5001, "public", -4),
+        (80000, None, -4),
+    ],
+)
+def test_size_stage_adjustment(employees, stage, points):
+    ss = profiles.SizeStage(employees, stage, "owner")
+    assert profiles.adjustment(ss, ADJ)[0] == points
+    assert profiles.adjustment(None, ADJ) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "stage"),
+    [("Series B", "series_b"), ("series-e", "series_d_plus"), ("Seed", "seed"),
+     ("Public (NASDAQ)", "public"), ("pre-seed", "pre_seed"), ("unknown", None)],
+)  # fmt: skip
+def test_normalize_stage(text, stage):
+    assert profiles.normalize_stage(text) == stage
+
+
+WIKI = (  # SYNTHETIC page
+    "<html><head><title>Acme - Wikipedia</title></head><body><table>"
+    "<tr><th>Number of employees</th><td>6,200 (2025)</td></tr>"
+    "<tr><th>Traded as</th><td>NYSE: ACME</td></tr></table>"
+    "<p>In 2021 Acme raised a Series B round.</p></body></html>"
+)
+
+
+@respx.mock
+def test_profile_proposal_is_quote_checked_then_owner_decides(session, tcfg):
+    run(session, tcfg)
+    respx.get("https://wiki.test/Acme").mock(
+        return_value=httpx.Response(200, text=WIKI, headers={"content-type": "text/html"})
+    )
+    url = "https://wiki.test/Acme"
+    with web.client() as http:
+        with pytest.raises(profiles.ProfileError, match="not found verbatim"):
+            profiles.propose(session, http, "acme", employees=6200, employees_url=url,
+                             employees_quote="Number of employees 9,999")  # fmt: skip
+        with pytest.raises(profiles.ProfileError, match="does not appear"):
+            profiles.propose(session, http, "acme", employees=6000, employees_url=url,
+                             employees_quote="6,200 (2025)")  # fmt: skip
+        with pytest.raises(profiles.ProfileError, match="does not say public"):
+            profiles.propose(session, http, "acme", stage="public", stage_url=url,
+                             stage_quote="raised a Series B round")  # fmt: skip
+        row = profiles.propose(session, http, "acme", employees=6200, employees_url=url,
+                               employees_quote="Number of employees 6,200 (2025)", stage="public",
+                               stage_url=url, stage_quote="Traded as NYSE: ACME")  # fmt: skip
+    assert row.status == "proposed"
+    acme = session.get(Company, "acme")
+    assert profiles.effective(session, acme) is None  # proposed values don't count yet
+    assert profiles.decide(session, None, "approved") == ["acme"]
+    ss = profiles.effective(session, acme)
+    assert (ss.employees, ss.stage, ss.source) == (6200, "public", "approved proposal")
+    targets.compute(session, tcfg)
+    sig = json.loads(target(session, "acme").signals_json)
+    assert sig["_size_stage"]["value"] == -4.0  # large company
+    with pytest.raises(profiles.ProfileError, match="no proposed"):
+        profiles.decide(session, "acme", "rejected")
 
 
 def test_score_renormalizes_over_available_signals():

@@ -3,10 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { use, useState } from "react";
-import { decideCompanyPages, getCompany } from "@/lib/api";
+import { decideCompanyPages, decideCompanyProfile, getCompany } from "@/lib/api";
 import { Badge, Bar, LoadError, Section, fmtDate } from "@/components/ui";
 
-const SIGNALS = ["ft_roles_india", "india_presence", "intern_history", "size_stage", "skill_overlap"];
+const SIGNALS = ["ft_roles_india", "india_presence", "intern_history", "skill_overlap"];
 
 export default function CompanyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -15,6 +15,13 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
   const [open, setOpen] = useState<number | null>(null);
   const decide = useMutation({
     mutationFn: ({ status, url }: { status: "approved" | "rejected"; url?: string }) => decideCompanyPages(id, status, url),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["company", id] });
+      qc.invalidateQueries({ queryKey: ["companies"] });
+    },
+  });
+  const decideProfile = useMutation({
+    mutationFn: (status: "approved" | "rejected") => decideCompanyProfile(id, status),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["company", id] });
       qc.invalidateQueries({ queryKey: ["companies"] });
@@ -56,12 +63,66 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                 </tr>
               );
             })}
+            <tr className="border-t">
+              <td className="py-1 pr-3">size / stage (points)</td>
+              <td className="py-1 pr-3" colSpan={3}>
+                {c.size_stage ? (
+                  <span className="tabular-nums">{`${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}`}</span>
+                ) : (
+                  <span className="text-xs text-zinc-400">no approved data</span>
+                )}
+              </td>
+              <td className="py-1 text-zinc-500">{c.size_stage?.note ?? "added after the weighted score"}</td>
+            </tr>
           </tbody>
         </table>
         {c.signals.skill_overlap?.found && (
           <p className="text-xs text-zinc-500">
             Skills seen in its India FT JDs and approved pages: {c.signals.skill_overlap.found.join(", ")}
           </p>
+        )}
+      </Section>
+
+      <Section title="Size and stage">
+        {(c.size || c.stage) && (
+          <p className="text-sm">
+            Owner values (companies.yaml, these win): size {c.size ?? "—"} · stage {c.stage ?? "—"}
+          </p>
+        )}
+        {!c.profile && <p className="text-sm text-zinc-500">No proposal.</p>}
+        {c.profile && (
+          <div className="space-y-1 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge value={c.profile.status} />
+              <span>
+                employees {c.profile.employees?.toLocaleString() ?? "—"} · stage {c.profile.stage ?? "—"}
+              </span>
+              {c.profile.status === "proposed" && (
+                <>
+                  <button className="rounded border px-2 text-xs" onClick={() => decideProfile.mutate("approved")}>
+                    approve
+                  </button>
+                  <button className="rounded border px-2 text-xs" onClick={() => decideProfile.mutate("rejected")}>
+                    reject
+                  </button>
+                </>
+              )}
+              {decideProfile.error && <span className="text-red-700">{(decideProfile.error as Error).message}</span>}
+            </div>
+            {[
+              [c.profile.employees_url, c.profile.employees_quote],
+              [c.profile.stage_url, c.profile.stage_quote],
+            ]
+              .filter(([u]) => u)
+              .map(([u, quote]) => (
+                <blockquote key={u} className="border-l-2 pl-2 text-zinc-600">
+                  “{quote}” —{" "}
+                  <a href={u ?? undefined} target="_blank" rel="noreferrer" className="underline">
+                    {u}
+                  </a>
+                </blockquote>
+              ))}
+          </div>
         )}
       </Section>
 

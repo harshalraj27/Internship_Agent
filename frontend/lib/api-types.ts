@@ -277,6 +277,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/opportunities/{opp_id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Label Opportunity */
+        post: operations["labelOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies": {
         parameters: {
             query?: never;
@@ -322,6 +339,27 @@ export interface paths {
         put?: never;
         /** Decide Pages */
         post: operations["decideCompanyPages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company_id}/profile/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Profile
+         * @description Approve/reject the proposed size/stage. Takes effect on the next scout (or
+         *     `ia targets --recompute`).
+         */
+        post: operations["decideCompanyProfile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -442,6 +480,7 @@ export interface components {
             signals: {
                 [key: string]: components["schemas"]["Signal"];
             };
+            size_stage: components["schemas"]["Signal"] | null;
             /** Computed At */
             computed_at: string | null;
             /** Notes */
@@ -450,6 +489,7 @@ export interface components {
             size: string | null;
             /** Stage */
             stage: string | null;
+            profile: components["schemas"]["ProfileOut"] | null;
             /** Pages */
             pages: components["schemas"]["PageOut"][];
             /** Board Fetches */
@@ -483,6 +523,7 @@ export interface components {
             signals: {
                 [key: string]: components["schemas"]["Signal"];
             };
+            size_stage: components["schemas"]["Signal"] | null;
             /** Computed At */
             computed_at: string | null;
         };
@@ -635,6 +676,30 @@ export interface components {
              */
             time: string;
         };
+        /**
+         * LabelIn
+         * @description Send only the part being set; an explicit null clears that part.
+         */
+        LabelIn: {
+            /** Relevance */
+            relevance?: ("relevant" | "maybe" | "no") | null;
+            /** Eligibility Correct */
+            eligibility_correct?: boolean | null;
+        };
+        /** LabelOut */
+        LabelOut: {
+            /** Relevance */
+            relevance: ("relevant" | "maybe" | "no") | null;
+            /** Eligibility Correct */
+            eligibility_correct: boolean | null;
+            /** Verdict At Label */
+            verdict_at_label: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** OpportunityDetail */
         OpportunityDetail: {
             /** Id */
@@ -673,6 +738,7 @@ export interface components {
              * Format: date-time
              */
             last_seen_at: string;
+            label: components["schemas"]["LabelOut"] | null;
             /** Jd Text */
             jd_text: string;
             /** Source Rows */
@@ -772,6 +838,41 @@ export interface components {
              * Format: date-time
              */
             fetched_at: string;
+        };
+        /** ProfileDecisionIn */
+        ProfileDecisionIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "approved" | "rejected";
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Employees */
+            employees: number | null;
+            /** Employees Url */
+            employees_url: string | null;
+            /** Employees Quote */
+            employees_quote: string | null;
+            /** Stage */
+            stage: string | null;
+            /** Stage Url */
+            stage_url: string | null;
+            /** Stage Quote */
+            stage_quote: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "approved" | "rejected";
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Decided At */
+            decided_at: string | null;
         };
         /** ProjectOut */
         ProjectOut: {
@@ -1406,6 +1507,41 @@ export interface operations {
             };
         };
     };
+    labelOpportunity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                opp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpportunityDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listCompanies: {
         parameters: {
             query?: never;
@@ -1469,6 +1605,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PageDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decideCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileDecisionIn"];
             };
         };
         responses: {

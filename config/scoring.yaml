@@ -24,5 +24,12 @@ speculative:
     india_presence: 25
     skill_overlap: 15
     intern_history: 15
-    size_stage: 10
   ft_roles_saturation: 10       # this many relevant FT roles in India = full signal
+  size_stage:           # additive points on the score above (owner request 2026-12-08); no data = 0
+    startup_employees: [20, 500]                              # inclusive
+    startup_stages: [seed, series_a, series_b, series_c]
+    startup_points: 8   # startup: employees in range and stage in list (an unknown one passes)
+    large_employees_over: 5000
+    large_points: -4    # mild penalty
+  # Values: owner `size`/`stage` in companies.yaml, else an owner-approved proposal
+  # (`ia company profiles`; each value is quoted from a public page).

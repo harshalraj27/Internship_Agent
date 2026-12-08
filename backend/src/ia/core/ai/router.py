@@ -18,7 +18,7 @@ import httpx
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ia.core.ai import cache, free_api, rules
+from ia.core.ai import cache, free_api, quota, rules
 from ia.core.ai.base import Backend, TaskSpec, check_allowed, get_spec
 from ia.core.config import Config
 from ia.core.models import AiCall
@@ -92,8 +92,9 @@ def run_task(
                     error=a.error,
                 )
 
+            over = {n for n, why in quota.blocked(session, cfg).items() if why == "daily_quota"}
             try:
-                res = free_api.run(cfg, spec, inp, client=client, on_attempt=on_attempt)
+                res = free_api.run(cfg, spec, inp, client=client, on_attempt=on_attempt, skip=over)
             except free_api.FreeApiUnavailable:
                 continue
             cache.put(

@@ -63,8 +63,14 @@ export const listOpportunities = () => request<OpportunityRow[]>("/opportunities
 export const getOpportunity = (id: number) => request<OpportunityDetail>(`/opportunities/${id}`);
 export const setOpportunityStatus = (id: number, status: "SHORTLISTED" | "SKIPPED" | "NEW") =>
   send<OpportunityRow>("POST", `/opportunities/${id}/status`, { status });
+export type LabelIn = S["LabelIn"];
+// Send only the part being set; null clears it.
+export const labelOpportunity = (id: number, body: Partial<LabelIn>) =>
+  send<OpportunityDetail>("POST", `/opportunities/${id}/label`, body);
 export const addOpportunity = (body: AddJob) => send<OpportunityDetail>("POST", "/opportunities", body);
 export const listCompanies = () => request<CompanyRow[]>("/companies");
 export const getCompany = (id: string) => request<CompanyDetail>(`/companies/${encodeURIComponent(id)}`);
-export const decideCompanyPages = (id: string, status: "approved" | "rejected", url?: string) =>
+export const decideCompanyProfile = (id: string, status: "approved" | "rejected") =>
+  send<string[]>("POST", `/companies/${encodeURIComponent(id)}/profile/decide`, { status });
+export const decideCompanyPages =(id: string, status: "approved" | "rejected", url?: string) =>
   send<string[]>("POST", `/companies/${encodeURIComponent(id)}/pages/decide`, { status, url: url ?? null });

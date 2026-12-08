@@ -2,7 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { use } from "react";
-import { getOpportunity, setOpportunityStatus } from "@/lib/api";
+import {
+  getOpportunity,
+  labelOpportunity,
+  setOpportunityStatus,
+  type LabelIn,
+  type OpportunityDetail,
+} from "@/lib/api";
 import { Badge, Bar, CompanyLink, LoadError, Section, fmtDate } from "@/components/ui";
 
 const DIMS = ["skill_overlap", "project_relevance", "role_alignment", "experience", "preference"];
@@ -18,6 +24,50 @@ function List({ label, items }: { label: string; items: unknown }) {
           <li key={i}>{typeof x === "string" ? x : JSON.stringify(x)}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+const RELEVANCE = ["relevant", "maybe", "no"] as const;
+
+// Owner labels for `ia eval jds`. Clicking the selected choice again clears it.
+function LabelBar({ id, label, verdict }: { id: number; label: OpportunityDetail["label"]; verdict: string | null }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (body: Partial<LabelIn>) => labelOpportunity(id, body),
+    onSuccess: (d) => qc.setQueryData(["opportunity", String(id)], d),
+  });
+  const btn = (on: boolean) =>
+    `rounded border px-2 py-0.5 text-sm disabled:opacity-40 ${on ? "border-zinc-900 bg-zinc-900 text-white" : ""}`;
+  const stale = label?.eligibility_correct != null && label.verdict_at_label !== verdict;
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
+      <span className="text-zinc-500">Label · would you apply?</span>
+      {RELEVANCE.map((r) => (
+        <button
+          key={r}
+          className={btn(label?.relevance === r)}
+          disabled={set.isPending}
+          onClick={() => set.mutate({ relevance: label?.relevance === r ? null : r })}
+        >
+          {r}
+        </button>
+      ))}
+      <span className="pl-3 text-zinc-500" title="UNCERTAIN is correct when the JD really leaves it open">
+        Is “{verdict ?? "—"}” right?
+      </span>
+      {([true, false] as const).map((v) => (
+        <button
+          key={String(v)}
+          className={btn(label?.eligibility_correct === v)}
+          disabled={set.isPending || !verdict}
+          onClick={() => set.mutate({ eligibility_correct: label?.eligibility_correct === v ? null : v })}
+        >
+          {v ? "yes" : "no"}
+        </button>
+      ))}
+      {stale && <span className="text-amber-700">judged on {label?.verdict_at_label}; verdict changed since</span>}
+      {set.error && <span className="text-red-700">{(set.error as Error).message}</span>}
     </div>
   );
 }
@@ -63,6 +113,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
           ))}
           {move.error && <span className="text-sm text-red-700">{(move.error as Error).message}</span>}
         </div>
+        <LabelBar id={Number(id)} label={o.label} verdict={o.verdict} />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

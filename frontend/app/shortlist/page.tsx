@@ -6,12 +6,11 @@ import { useState } from "react";
 import { listCompanies, listOpportunities, setOpportunityStatus, type CompanyRow } from "@/lib/api";
 import { Badge, Bar, CompanyLink, LoadError, Section } from "@/components/ui";
 
-const SIGNALS = ["ft_roles_india", "india_presence", "intern_history", "size_stage", "skill_overlap"] as const;
+const SIGNALS = ["ft_roles_india", "india_presence", "intern_history", "skill_overlap"] as const;
 const LABEL: Record<string, string> = {
   ft_roles_india: "FT roles in India",
   india_presence: "India presence",
   intern_history: "Intern history",
-  size_stage: "Size / stage",
   skill_overlap: "Skill overlap",
 };
 
@@ -110,7 +109,8 @@ function Speculative() {
       <p className="text-sm text-zinc-600">
         Companies with no open relevant intern posting (or set to speculative only), ranked by hiring signal. Eligibility
         is UNCERTAIN: there is no posting to check. n/a = no data for that signal; the weights are renormalized over the
-        rest (the % is each signal&apos;s share). Hover a bar for its source. No email is drafted in Phase 2.
+        rest (the % is each signal&apos;s share). Size / stage points are then added: a bonus for startups, a mild
+        penalty for very large companies (approved values only). Hover for the source. No email is drafted in Phase 2.
       </p>
       <table className="w-full text-sm">
         <thead>
@@ -122,6 +122,7 @@ function Speculative() {
                 {LABEL[k]}
               </th>
             ))}
+            <th className="py-1 pr-3">Size / stage</th>
             <th className="py-1">Mode</th>
           </tr>
         </thead>
@@ -137,6 +138,9 @@ function Speculative() {
                   <SignalCell c={c} k={k} />
                 </td>
               ))}
+              <td className="py-1 pr-3 text-xs tabular-nums" title={c.size_stage?.note}>
+                {c.size_stage ? `${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}` : <span className="text-zinc-400">n/a</span>}
+              </td>
               <td className="py-1 text-xs">{c.mode}</td>
             </tr>
           ))}

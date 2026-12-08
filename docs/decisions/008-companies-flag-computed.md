@@ -20,8 +20,8 @@ CLOSED) that is not INELIGIBLE; otherwise `speculative`. `mode` is the owner's o
 - `careers_url` and `public_pages` must pass a fetch check (HTTP 200, HTML, and the company name on
   the page) before they are added (`ia company check-urls` re-checks them).
 - On 2026-12-07, 12 of the 15 approved no-board companies passed that check. Uber (404/403),
-  Nutanix (403) and Zepto (202 bot challenge) were not added. They are listed in
-  `companies.yaml` comments and PHASE_2.md.
+  Nutanix (403) and Zepto (202 bot challenge) were not added. On 2026-12-08 the owner dropped
+  them for now; a comment in `companies.yaml` records this.
 - `config/companies.yaml` is gitignored, like the other personal lists. The example file is
   committed.
 - A failed board fetch never closes an opportunity. Only a successful fetch where the posting is

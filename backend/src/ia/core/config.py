@@ -36,7 +36,12 @@ class ProviderConfig(BaseModel):
     base_url: str
     key_env: str
     model: str
-    requests_per_minute: int = 10
+    requests_per_minute: int = 10  # spacing: one request every 60/rpm seconds
+    # Requests sent today (UTC day, counted from ai_calls). None = no cap known. Set it from the
+    # provider's own rate-limit page; when reached, the provider is skipped until tomorrow.
+    requests_per_day: int | None = None
+    # After a 429 the provider gets no request for this long (it was wasting one per JD).
+    cooldown_s: float = 900
     timeout_s: float = 60
 
 

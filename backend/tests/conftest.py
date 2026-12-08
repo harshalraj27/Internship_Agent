@@ -53,6 +53,17 @@ def cfg(tmp_path, monkeypatch) -> Config:
     return c
 
 
+@pytest.fixture(autouse=True)
+def _fresh_rate_limiter() -> Iterator[None]:
+    """Spacing and 429 cool-downs are per-process state; no test may inherit another's."""
+    from ia.core.ai import free_api
+
+    free_api._last_call.clear()
+    free_api._cooldown_until.clear()
+    yield
+    free_api._cooldown_until.clear()
+
+
 @pytest.fixture
 def session(cfg) -> Iterator[Session]:
     with session_scope(cfg) as s:

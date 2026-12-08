@@ -3,6 +3,7 @@ Phase 1: projects, evidence_sources, claims, claim_skills, resume_variants, resu
 variant_bullets, bullet_claims, conflicts, claim_caveats.
 Phase 2: companies, board_fetches, opportunities, opportunity_sources, jd_extractions,
 eligibility_results, match_assessments, company_targets, company_pages.
+Phase 2 follow-ups: jd_labels, company_profiles.
 
 Schema changes go through Alembic migrations in backend/migrations; keep these in sync.
 """
@@ -427,3 +428,40 @@ class CompanyPage(Base):
     text: Mapped[str] = mapped_column(Text)
     content_hash: Mapped[str] = mapped_column(String(64))
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class JdLabel(Base):
+    """The owner's label on a job, set while browsing (eval: `ia eval jds`). The verdict and
+    score at labelling time are kept, so accuracy is measured against what the owner saw."""
+
+    __tablename__ = "jd_labels"
+
+    opportunity_id: Mapped[int] = mapped_column(
+        ForeignKey("opportunities.id", ondelete="CASCADE"), primary_key=True
+    )
+    relevance: Mapped[str | None] = mapped_column(String(16))  # relevant | maybe | no
+    eligibility_correct: Mapped[bool | None] = mapped_column(Boolean)
+    verdict_at_label: Mapped[str | None] = mapped_column(String(16))
+    rules_version_at_label: Mapped[str | None] = mapped_column(String(16))
+    score_at_label: Mapped[float | None] = mapped_column()
+    labelled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompanyProfile(Base):
+    """Company size and funding stage, each with the public page and exact quote it came from.
+    Proposed by Claude Code (the quote is checked against the fetched page), approved by the
+    owner; only approved values change the speculative score."""
+
+    __tablename__ = "company_profiles"
+
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    employees: Mapped[int | None] = mapped_column(Integer)
+    employees_url: Mapped[str | None] = mapped_column(Text)
+    employees_quote: Mapped[str | None] = mapped_column(Text)
+    stage: Mapped[str | None] = mapped_column(String(16))
+    stage_url: Mapped[str | None] = mapped_column(Text)
+    stage_quote: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16))  # proposed | approved | rejected
+    proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

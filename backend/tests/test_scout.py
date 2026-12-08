@@ -22,6 +22,7 @@ from ia.core.models import (
     ClaimSkill,
     EligibilityResult,
     EvidenceSource,
+    JdExtraction,
     MatchAssessment,
     Opportunity,
     OpportunitySource,
@@ -306,6 +307,24 @@ def test_scout_stores_eligibility_and_assessment(session, ocfg):
     assert er.verdict == "INELIGIBLE" and er.rules_version == eligibility.RULES_VERSION
     assert ma.variant_id == "main" and ma.weights_version.startswith("w-")
     assert set(json.loads(ma.dims_json)) == set(scoring.DIMENSIONS)
+
+
+@respx.mock
+def test_scout_defers_when_every_keyed_provider_is_out_of_budget(session, ocfg, monkeypatch):
+    """Free API set up but out of budget: no request, no rules fallback; next run extracts."""
+    from ia.core.ai import free_api
+
+    monkeypatch.setenv("GROQ_API_KEY", "gk")  # gemini has no key: not in use
+    gh_route(board(INTERN))
+    groq = respx.post(GROQ).mock(return_value=chat(json.dumps(GOOD)))
+    free_api.start_cooldown(ocfg.free_api.providers[0])
+    rep = scout.scout(session, ocfg)
+    assert dict(rep.extraction) == {"deferred": 1} and groq.call_count == 0
+    assert session.scalar(select(func.count()).select_from(JdExtraction)) == 0
+
+    free_api._cooldown_until.clear()  # cool-down over (a later run)
+    rep = scout.scout(session, ocfg)
+    assert dict(rep.extraction) == {"ok": 1} and groq.call_count == 1
 
 
 # ------------------------------------------------------- regressions from the live scout
