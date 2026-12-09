@@ -201,3 +201,78 @@ def dm_reply(
         console.print(f"[red]{e}[/]")
         raise typer.Exit(1) from None
     console.print(f"outreach {outreach_id}: REPLIED")
+
+def daily(
+    force: Annotated[bool, typer.Option(help="Run again even if today's run is done")] = False,
+    limit: Annotated[int, typer.Option(help="Companies to enrich / look for contacts")] = 40,
+) -> None:
+    """Sync, scout, discover, enrich, contacts, queue (fit >= threshold, <= cap), one batch.
+    Never sends anything."""
+    from ia.discovery import daily as daily_mod
+
+    r = daily_mod.run(get_config(), force=force, limit=limit)
+    if "already" in r:
+        console.print(f"daily run for {r['date']} already done ({r['already']}); --force to rerun")
+    console.print_json(json.dumps(r, default=str))
+
+
+schedule_app = typer.Typer(no_args_is_help=True, help="Windows Task Scheduler (this user only)")
+
+
+@schedule_app.command("install")
+def schedule_install() -> None:
+    """Create/replace the daily (08:30) and approvals-poll tasks."""
+    import tempfile
+
+    from ia import schedule
+
+    for line in schedule.install(get_config(), Path(tempfile.mkdtemp(prefix="ia-tasks-"))):
+        console.print(line)
+
+
+@schedule_app.command("remove")
+def schedule_remove() -> None:
+    from ia import schedule
+
+    for line in schedule.remove(get_config()):
+        console.print(line)
+
+
+@schedule_app.command("status")
+def schedule_status() -> None:
+    from ia import schedule
+
+    for line in schedule.status(get_config()):
+        console.print(line)
+
+
+@schedule_app.command("show")
+def schedule_show() -> None:
+    """Print the task definitions that `install` would register (changes nothing)."""
+    from ia import schedule
+
+    workdir = Path(schedule.__file__).resolve().parents[2]
+    for t in schedule.tasks(get_config()):
+        print(schedule.task_xml(t, workdir, schedule.pythonw(), schedule._user()))
+
+def company_hide(
+    company_id: str,
+    reason: Annotated[str, typer.Option(help="Why (kept in the audit log)")],
+    undo: Annotated[bool, typer.Option("--undo", help="Show it again")] = False,
+) -> None:
+    """Owner: never queue this company automatically (and hide it from Discover)."""
+    from ia.core import audit
+    from ia.discovery import registry as reg
+
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        c = s.get(Company, company_id)
+        if c is None:
+            console.print(f"[red]no company {company_id}[/]")
+            raise typer.Exit(1)
+        m = s.get(DiscoveredCompany, company_id) or reg.upsert_meta(
+            s, company_id, reg.Found(name=c.name, source="owner"))
+        m.hidden = not undo
+        audit.record(s, actor="owner", action="company_hide" if not undo else "company_unhide",
+                     entity_type="company", entity_id=company_id, details={"reason": reason})
+    console.print(f"{company_id}: {'shown' if undo else 'hidden (not queued by ia daily)'}")

@@ -89,6 +89,7 @@ def queue(
     company_id: str | None = None,
     override_reason: str | None = None,
     variant_id: str | None = None,
+    actor: str = "owner",  # "system" when `ia daily` queues a target above the fit threshold
 ) -> Outreach:
     if kind not in KINDS:
         raise QueueError(f"kind must be one of {KINDS}")
@@ -167,7 +168,7 @@ def queue(
                    cooldown_override=(override_reason or "").strip() or None)  # fmt: skip
     session.add(row)
     session.flush()
-    audit.record(session, actor="owner", action="outreach_queue", entity_type="outreach",
+    audit.record(session, actor=actor, action="outreach_queue", entity_type="outreach",
                  entity_id=str(row.id), after="QUEUED",
                  details={"kind": kind, "contact": c.id, "opportunity": row.opportunity_id,
                           "override": row.cooldown_override})  # fmt: skip

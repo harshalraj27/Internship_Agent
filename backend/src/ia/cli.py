@@ -57,6 +57,8 @@ def _add_outreach_commands() -> None:
 def _add_discovery_commands() -> None:
     from ia.cli_discovery import (
         add_x,
+        company_hide,
+        daily,
         discover,
         discovered,
         dm_copy,
@@ -64,6 +66,7 @@ def _add_discovery_commands() -> None:
         dm_sent,
         import_yc,
         propose_contacts,
+        schedule_app,
     )
     from ia.cli_opps import company_app
     from ia.cli_outreach import contact_app, outreach_app
@@ -71,8 +74,11 @@ def _add_discovery_commands() -> None:
     app.command()(discover)
     app.command()(discovered)
     company_app.command("import-yc")(import_yc)
+    company_app.command("hide")(company_hide)
     contact_app.command("propose")(propose_contacts)
     app.command("add-x")(add_x)
+    app.command()(daily)
+    app.add_typer(schedule_app, name="schedule")
     outreach_app.command("dm-copy")(dm_copy)
     outreach_app.command("dm-sent")(dm_sent)
     outreach_app.command("dm-reply")(dm_reply)
