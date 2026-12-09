@@ -54,9 +54,19 @@ def _add_outreach_commands() -> None:
     app.command("sync")(sync_cmd)
 
 
+def _add_discovery_commands() -> None:
+    from ia.cli_discovery import discover, discovered, import_yc
+    from ia.cli_opps import company_app
+
+    app.command()(discover)
+    app.command()(discovered)
+    company_app.command("import-yc")(import_yc)
+
+
 _add_profile_commands()
 _add_opportunity_commands()
 _add_outreach_commands()
+_add_discovery_commands()
 console = Console()
 
 STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}

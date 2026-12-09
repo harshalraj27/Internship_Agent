@@ -140,12 +140,12 @@ def load(cfg: Config, path: Path | None = None) -> list[CompanyEntry]:
     """The owner's companies.yaml, plus discovered companies that are not in it. When a company
     (or its board) is in both files, the owner's entry wins."""
     path = path or companies_path(cfg)
-    if not path.exists():
+    disc = discovered_path(cfg)
+    if not path.exists() and not (path == companies_path(cfg) and disc.exists()):
         raise CompaniesError(
             f"{path} not found. Copy config/companies.example.yaml to config/companies.yaml."
         )
-    owner = _read(path)
-    disc = discovered_path(cfg)
+    owner = _read(path) if path.exists() else []
     if path != companies_path(cfg) or not disc.exists():
         return owner
     ids = {c.id for c in owner}

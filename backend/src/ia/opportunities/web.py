@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import html
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
 import httpx
@@ -26,8 +26,13 @@ class _Text(HTMLParser):
         self.title: str | None = None
         self._in_title = False
         self.cell_sep = cell_sep
+        self.links: list[str] = []  # href of every <a> (Phase 4: careers/contact/mailto)
 
-    def handle_starttag(self, tag: str, attrs: list) -> None:  # noqa: ARG002
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self.links.append(href.strip())
         if tag in _SKIP:
             self.skip += 1
         if tag == "title":
@@ -54,7 +59,7 @@ class _Text(HTMLParser):
             self.parts.append(data)
 
 
-def html_to_text(markup: str, cell_sep: str = "") -> tuple[str, str | None]:
+def _parse(markup: str, cell_sep: str = "") -> tuple[str, str | None, list[str]]:
     """(plain text, <title>). Greenhouse sends HTML-escaped HTML, so unescape that first.
 
     `cell_sep` goes before each table cell. Board JDs keep "" so their text (and content
@@ -71,7 +76,12 @@ def html_to_text(markup: str, cell_sep: str = "") -> tuple[str, str | None]:
     for ln in lines:
         if ln or (out and out[-1]):
             out.append(ln)
-    return "\n".join(out).strip(), p.title
+    return "\n".join(out).strip(), p.title, p.links
+
+
+def html_to_text(markup: str, cell_sep: str = "") -> tuple[str, str | None]:
+    text, title, _ = _parse(markup, cell_sep)
+    return text, title
 
 
 @dataclass
@@ -82,6 +92,7 @@ class Page:
     text: str
     title: str | None
     error: str | None = None
+    links: list[str] = field(default_factory=list)  # raw hrefs, in page order
 
     @property
     def ok(self) -> bool:
@@ -98,8 +109,8 @@ def fetch_page(url: str, client: httpx.Client) -> Page:
         return Page(
             url, str(r.url), r.status_code, "", None, error=None if "html" in ctype else ctype
         )
-    text, title = html_to_text(r.text, cell_sep=" ")
-    return Page(url, str(r.url), r.status_code, text, title)
+    text, title, links = _parse(r.text, cell_sep=" ")
+    return Page(url, str(r.url), r.status_code, text, title, links=links)
 
 
 def client(timeout: float = 25) -> httpx.Client:

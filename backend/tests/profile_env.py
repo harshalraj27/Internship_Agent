@@ -83,6 +83,7 @@ def make_profile_cfg(cfg: Config, tmp_path: Path) -> Config:
         "scoring.yaml",
         "banned_phrases.txt",
         "comparison_terms.txt",
+        "discovery.yaml",
     ):
         shutil.copy(REPO_ROOT / "config" / name, root / "config" / name)
     (root / "config" / "projects.yaml").write_text(PROJECTS_YAML, encoding="utf-8")

@@ -1,0 +1,192 @@
+"""Phase 4 discovery (SYNTHETIC companies, mocked HTTP): buckets, yc-oss filters, registry,
+CSV import, HN parsing, board-probe verification, mailto capture."""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+import respx
+import yaml
+from sqlalchemy import select
+
+from ia.core.models import Company, DiscoveredCompany, HnPost
+from ia.discovery import buckets, hn, importer, probe, registry, sitepages, yc
+from ia.discovery import settings as dsettings
+from ia.opportunities import companies, web
+
+from .profile_env import make_profile_cfg
+
+
+@pytest.fixture
+def cfg(cfg, tmp_path):  # config/ under tmp_path: never the repo's
+    return make_profile_cfg(cfg, tmp_path)
+
+
+def _settings(cfg):
+    return dsettings.load(cfg)
+
+
+def _yc(name, **kw):
+    c = {"name": name, "slug": name.lower(), "website": f"https://{name.lower()}.example",
+         "url": f"https://www.ycombinator.com/companies/{name.lower()}", "status": "Active",
+         "team_size": 12, "tags": ["Developer Tools"], "industries": ["B2B"], "regions": [],
+         "all_locations": "San Francisco, CA, USA", "batch": "Winter 2026", "isHiring": True,
+         "one_liner": "Synthetic tools"}  # fmt: skip
+    c.update(kw)
+    return c
+
+
+# ---------------------------------------------------------------- buckets
+def test_buckets(cfg):
+    st = _settings(cfg)
+    assert buckets.bucket("Bengaluru, KA, India", [], st)[0] == buckets.INDIA
+    assert buckets.bucket("SF", ["Remote", "Fully Remote"], st)[0] == buckets.REMOTE
+    assert buckets.bucket("SF", ["Partly Remote"], st)[0] == buckets.ABROAD  # hybrid
+    assert buckets.bucket("NYC", [], st)[0] == buckets.ABROAD
+    b, why = buckets.bucket("Remote", [], st, extra_text="Remote (US only)")
+    assert b == buckets.ABROAD and "us only" in why
+
+
+# ---------------------------------------------------------------- yc-oss
+def test_yc_filters(cfg):
+    st = _settings(cfg)
+    assert yc.keep(_yc("Okco"), st) is None
+    assert yc.keep(_yc("Big", team_size=900), st).startswith("team size")
+    assert yc.keep(_yc("Gone", status="Inactive"), st).startswith("status")
+    assert yc.keep(_yc("Food", tags=["Food"], industries=["Consumer"]), st) == "tags"
+    # "ai" must match as a word, not inside "retail"
+    assert yc.keep(_yc("Shop", tags=["Retail"], industries=["Consumer"]), st) == "tags"
+
+
+@respx.mock
+def test_yc_discover_adds_once_and_unchanged_is_noop(cfg, session):
+    st = _settings(cfg)
+    data = [_yc("Alphaco", regions=["India"], all_locations="Bengaluru, KA, India"),
+            _yc("Betaco", regions=["Remote"]), _yc("Food", tags=["Food"], industries=[])]
+    respx.get(st["yc"]["hiring_url"]).mock(return_value=httpx.Response(200, json=data))
+    with httpx.Client() as http:
+        r = yc.discover(session, cfg, http, st, day="2026-12-09")
+        assert sorted(r["added"]) == ["alphaco", "betaco"]
+        r2 = yc.discover(session, cfg, http, st, day="2026-12-10")
+    assert r2["sources"]["yc_hiring"] == "unchanged" and r2["added"] == []
+    m = session.get(DiscoveredCompany, "alphaco")
+    assert m.location_bucket == "INDIA" and m.yc_batch == "Winter 2026"
+    assert session.get(Company, "betaco").origin == "discovered"
+    # The owner's companies.yaml is never written; the discovered file is.
+    assert not (cfg.config_dir / "companies.yaml").exists()
+    file = yaml.safe_load(companies.discovered_path(cfg).read_text(encoding="utf-8"))
+    assert {e["id"] for e in file["companies"]} == {"alphaco", "betaco"}
+
+
+def test_owner_entry_wins_and_is_not_duplicated(cfg, session):
+    _settings(cfg)
+    (cfg.config_dir / "companies.yaml").write_text(yaml.safe_dump({"companies": [
+        {"id": "alpha-owner", "name": "Alphaco", "mode": "speculative_only",
+         "careers_url": "https://alphaco.example/careers"}]}), encoding="utf-8")  # fmt: skip
+    companies.sync_db(session, companies.load(cfg))
+    res = registry.add(session, cfg, [registry.Found(name="alphaco", source="yc_oss",
+                                                     yc_page="https://yc.example/a")])  # fmt: skip
+    assert res["known"] == ["alpha-owner"] and res["added"] == []
+    assert session.get(DiscoveredCompany, "alpha-owner") is not None  # metadata only
+
+
+def test_csv_import_skips_existing(cfg, session, tmp_path):
+    st = _settings(cfg)
+    p = tmp_path / "yc.csv"
+    p.write_text(
+        "company,batch,team_size,location,one_liner,website,yc_page,source\n"
+        "Gammaco,Summer 2024,9,\"Pune, MH, India\",Synthetic,https://gamma.example,"
+        "https://www.ycombinator.com/companies/gammaco,test\n"
+        "Nopage,Summer 2024,9,Remote,Synthetic,,,test\n", encoding="utf-8")  # fmt: skip
+    r1 = importer.import_csv(session, cfg, p, st)
+    r2 = importer.import_csv(session, cfg, p, st)
+    assert r1["added"] == ["gammaco"] and r2["added"] == [] and r2["known"] == ["gammaco"]
+    assert any("Nopage" in s for s in r1["skipped"])
+    assert session.get(DiscoveredCompany, "gammaco").yc_slug == "gammaco"
+
+
+# ---------------------------------------------------------------- HN
+def _comment(i, text):
+    return {"id": i, "text": text, "created_at_i": 1796083200}
+
+
+def test_hn_parse_and_relevance(cfg):
+    st = _settings(cfg)
+    text = "Deltaco | Backend Intern | Remote | https://delta.example<p>We hire interns."
+    p = hn.parse_comment(_comment(1, text), st)
+    assert p["company"] == "Deltaco" and p["intern"] and p["bucket"] == buckets.REMOTE
+    assert p["url"] == "https://delta.example" and hn.relevant(p)
+    q = hn.parse_comment(_comment(2, "Epsco | Senior SRE | Onsite NYC<p>10+ years"), st)
+    assert not hn.relevant(q)
+    assert hn.parse_comment(_comment(3, ""), st) is None
+
+
+def test_hn_discover_stores_posts_and_adds_relevant(cfg, session):
+    st = _settings(cfg)
+    items = {"children": [
+        _comment(11, "Deltaco | Intern | Remote | https://delta.example<p>Interns welcome"),
+        _comment(12, "Epsco | Staff Eng | Onsite NYC<p>Senior only")]}  # fmt: skip
+    with httpx.Client() as http:
+        r = hn.discover(session, cfg, http, st, thread=(99, "2026-12"), items=items)
+    assert r["added"] == ["deltaco"]
+    posts = session.scalars(select(HnPost)).all()
+    assert len(posts) == 2
+    assert session.get(HnPost, 11).company_id == "deltaco"
+
+
+# ---------------------------------------------------------------- probe
+def test_linked_boards_and_slugs():
+    links = ["https://jobs.ashbyhq.com/zetaco", "https://boards.greenhouse.io/zeta",
+             "/about", "https://jobs.lever.co/zeta-labs/abc"]  # fmt: skip
+    assert probe.linked_boards(links) == [("ashby", "zetaco"), ("greenhouse", "zeta"),
+                                          ("lever", "zeta-labs")]  # fmt: skip
+    assert probe.slugs("Zeta Labs (YC W26)", "https://www.zetalabs.ai") == [
+        "zetalabs", "zeta-labs", "zetalabsai"]  # fmt: skip
+
+
+@respx.mock
+def test_probe_rejects_same_slug_other_company(cfg):
+    st = _settings(cfg)
+    st["probe"]["kinds"] = ["lever"]
+    other = [{"id": "1", "text": "Intern", "descriptionPlain": "Join Unrelated Corp",
+              "hostedUrl": "https://jobs.lever.co/thetaco/1", "categories": {}}]  # fmt: skip
+    respx.get(url__regex=r"https://api\.lever\.co/.*").mock(
+        return_value=httpx.Response(200, json=other))
+    with httpx.Client() as http:
+        r = probe.probe("Thetaco", "https://thetaco.example", [], http, st)
+    assert r["board"] is None and r["unverified"]
+
+
+@respx.mock
+def test_probe_name_alone_is_not_enough_domain_is(cfg):
+    st = _settings(cfg)
+    st["probe"]["kinds"] = ["lever"]
+    jobs = [{"id": "1", "text": "Intern", "descriptionPlain": "Kappaco is hiring an intern.",
+             "hostedUrl": "https://jobs.lever.co/kappaco/1", "categories": {}}]  # fmt: skip
+    route = respx.get(url__regex=r"https://api\.lever\.co/.*")
+    route.mock(return_value=httpx.Response(200, json=jobs))
+    with httpx.Client() as http:
+        assert probe.probe("Kappaco", "https://kappaco.example", [], http, st)["board"] is None
+        jobs[0]["descriptionPlain"] += " See www.kappaco.example/about."
+        route.mock(return_value=httpx.Response(200, json=jobs))
+        b = probe.probe("Kappaco", "https://kappaco.example", [], http, st)["board"]
+    assert b and b["token"] == "kappaco"
+
+
+# ---------------------------------------------------------------- pages
+def test_mailtos_become_visible_text_and_same_site_links():
+    page = web.Page("https://iota.example", "https://iota.example", 200, "Iota home", "Iota",
+                    links=["mailto:founders@iota.example?subject=hi", "/careers",
+                           "https://other.example/careers", "https://iota.example/blog"])
+    page = sitepages.with_mailtos(page)
+    assert page.text.endswith("Email links: founders@iota.example")
+    assert sitepages.same_site_links("https://iota.example", page.links) == [
+        "https://iota.example/careers"]
+
+
+def test_fetch_page_collects_links():
+    text, title, links = web._parse('<title>T</title><a href="mailto:a@b.example">x</a>')
+    assert links == ["mailto:a@b.example"] and title == "T"
+    assert json.dumps(links)

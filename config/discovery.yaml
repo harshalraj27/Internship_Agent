@@ -30,9 +30,9 @@ yc:
 
 hn:
   enabled: true
-  # Official APIs: Algolia HN search to find the thread, Firebase to read comments.
+  # HN's official Algolia API: search finds the thread; /items/<id> returns it whole (one
+  # request instead of one Firebase call per comment).
   search_url: https://hn.algolia.com/api/v1/search_by_date
-  item_url: https://hacker-news.firebaseio.com/v0/item/{id}.json
   thread_author: whoishiring
   max_comments: 600            # top-level comments read per thread (safety cap)
 
