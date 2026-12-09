@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated
 
@@ -70,6 +71,14 @@ def discover(
             _print_enrich(r["enrich"])
 
 
+def _rank_value(tg: CompanyTarget | None) -> float:
+    """Unclamped total (ties at 100 still ordered); -1 for unscored."""
+    if tg is None or tg.score is None:
+        return -1.0
+    raw = json.loads(tg.signals_json or "{}").get("_raw_score", {}).get("value")
+    return float(raw if raw is not None else tg.score)
+
+
 def discovered(
     bucket: Annotated[str | None, typer.Option(help="INDIA|REMOTE_FRIENDLY|ABROAD_ONSITE")] = None,
     limit: Annotated[int, typer.Option()] = 40,
@@ -83,7 +92,7 @@ def discovered(
         if bucket:
             q = q.where(DiscoveredCompany.location_bucket == bucket)
         rows = s.execute(q).all()
-        rows.sort(key=lambda r: -(r[2].score or 0) if r[2] else 0)
+        rows.sort(key=lambda r: -_rank_value(r[2]))
         t = Table("id", "source", "bucket", "batch", "size", "score", "elig", "one-liner")
         for m, c, tg in rows[:limit]:
             t.add_row(c.id, m.source, m.location_bucket, m.yc_batch or "-",

@@ -210,3 +210,27 @@ def test_enrich_limit_and_no_daily_retry_of_failed_pages(cfg, session):
         n = route.call_count
         r3 = enrich.enrich(session, cfg, http, st, limit=5)
     assert route.call_count == n and "left" not in r3  # failed pages wait 30 days
+
+def test_rank_abroad_lower_never_dropped_with_reason(cfg, session):
+    from ia.core.models import CompanyPage, CompanyTarget, utcnow
+    from ia.opportunities import targets
+
+    _settings(cfg)
+    registry.add(session, cfg, [
+        registry.Found(name="Nuco", source="yc_oss", yc_page="https://yc.example/nuco",
+                       yc_batch="Winter 2026", team_size=30, location_bucket="INDIA"),
+        registry.Found(name="Xico", source="yc_oss", yc_page="https://yc.example/xico",
+                       yc_batch="Winter 2016", team_size=30, location_bucket="ABROAD_ONSITE"),
+    ])  # fmt: skip
+    for cid in ("nuco", "xico"):  # same page text: only the discovery points differ
+        session.add(CompanyPage(company_id=cid, url=f"https://yc.example/{cid}", kind="product",
+                                status="approved", text="Python APIs. We hire interns.",
+                                content_hash=cid, fetched_at=utcnow()))  # fmt: skip
+    session.flush()
+    targets.compute(session, cfg)
+    n, x = session.get(CompanyTarget, "nuco"), session.get(CompanyTarget, "xico")
+    assert n.score is not None and x.score is not None and n.score > x.score
+    assert x.eligibility == "UNCERTAIN" and "work authorization" in x.eligibility_reason
+    items = {i["name"] for i in json.loads(n.signals_json)["_discovery"]["items"]}
+    assert items == {"location", "yc_batch", "intern"}
+    assert "YC directory" in json.loads(n.signals_json)["_size_stage"]["note"]

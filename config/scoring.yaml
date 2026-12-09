@@ -33,3 +33,14 @@ speculative:
     large_points: -4    # mild penalty
   # Values: owner `size`/`stage` in companies.yaml, else an owner-approved proposal
   # (`ia company profiles`; each value is quoted from a public page).
+  # Phase 4 (discovered companies; decision 018). Additive points like size_stage.
+  discovery:
+    location_points:            # bucket from YC locations/regions or the HN post
+      INDIA: 6
+      REMOTE_FRIENDLY: 2        # YC "Remote" region: country limits unknown
+      ABROAD_ONSITE: -6         # never dropped; eligibility UNCERTAIN (work authorization)
+    yc_batch_recent_years: 2    # batch year >= this year - N gets the points
+    yc_batch_points: 4
+    intern_mention_points: 6    # "intern"/"internship" in its HN post or stored pages
+    yc_team_size_as_size: true  # YC directory team size fills size when nothing better exists
+  fit_threshold: 55             # `ia daily` queues speculative emails only at/above this score
