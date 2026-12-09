@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ia.core.config import Config
 from ia.core.models import utcnow
-from ia.discovery import enrich, hn, yc
+from ia.discovery import contacts_auto, enrich, hn, yc
 from ia.discovery import settings as dsettings
 
 
@@ -29,4 +29,5 @@ def discover(session: Session, cfg: Config, http: httpx.Client, *, hn_on: bool =
     session.flush()
     if enrich_on:
         out["enrich"] = enrich.enrich(session, cfg, http, st, limit=limit)
+        out["contacts"] = contacts_auto.propose_due(session, cfg, st, http, limit=limit)
     return out

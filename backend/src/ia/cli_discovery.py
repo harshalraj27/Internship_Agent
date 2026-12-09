@@ -69,6 +69,31 @@ def discover(
             console.print(f"HN: {r['hn']}")
         if r.get("enrich"):
             _print_enrich(r["enrich"])
+        if r.get("contacts"):
+            _print_contacts(r["contacts"])
+
+
+def _print_contacts(r: dict) -> None:
+    console.print(f"contacts: looked at {r['companies']} companies, {len(r['added'])} addresses "
+                  f"added (verbatim, own domain), {r['named']} founder names without address, "
+                  f"{r['skipped']} skipped")  # fmt: skip
+    for a in r["added"]:
+        console.print(f"[green]contact[/] {a}")
+
+
+def propose_contacts(
+    company: Annotated[str | None, typer.Option(help="One company id")] = None,
+    limit: Annotated[int | None, typer.Option()] = None,
+) -> None:
+    """Propose contacts from stored pages, HN posts and GitHub (verbatim addresses only)."""
+    from ia.discovery import contacts_auto
+
+    cfg = get_config()
+    st = dsettings.load(cfg)
+    with session_scope(cfg) as s, web.client() as http:
+        _print_contacts(contacts_auto.propose_due(s, cfg, st, http,
+                                                  only=[company] if company else None,
+                                                  limit=limit))  # fmt: skip
 
 
 def _rank_value(tg: CompanyTarget | None) -> float:

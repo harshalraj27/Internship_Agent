@@ -1,0 +1,277 @@
+"""Automatic contact proposals (Phase 4 step 3). Never guesses or builds an address:
+
+  address  only an address that appears verbatim in text we fetched (a company page, including
+           its mailto links, an HN post, or a GitHub public profile). Accepted automatically,
+           with evidence: URL, the exact text around it, fetched_at.
+  domain   the address must be on the company's own domain exactly; personal, other and
+           sub-domains (demo addresses like x@demo.company.com) are skipped.
+  excluded support@, billing@, privacy@, ... (config); press@ only as a last resort when it is
+           the only address and the page invites general contact.
+  names    founder names from the YC page. A name without an address is stored as `proposed`
+           and is not sendable. An address whose local part is a founder's first name
+           (madhav@vahan.ai, founder "Madhav Krishna") gets that founder's name.
+  greeting "Hi <first name>," for a named person; "Hi <Company> team," for a shared inbox.
+  priority lower first (config contacts.priority): named founder, founders@, careers@, ...
+Obfuscated addresses ("jobs [at] x [dot] com") are not de-obfuscated: that would be
+constructing an address.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ia.core import audit
+from ia.core.config import Config
+from ia.core.models import (
+    Company,
+    CompanyPage,
+    Contact,
+    ContactEvidence,
+    DiscoveredCompany,
+    HnPost,
+    utcnow,
+)
+
+_ADDR = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
+)
+_ROLE = re.compile(r"\b(co-?founder|founder|ceo|cto|coo|cpo|chief)\b", re.I)
+_NAME = re.compile(r"^[A-Z][A-Za-z'.-]+(?: [A-Z][A-Za-z'.-]+){1,3}$")
+_FOUNDERS_HEAD = re.compile(r"^(active )?founders$", re.I)
+GITHUB_API = "https://api.github.com"
+
+
+@dataclass
+class Seen:
+    email: str
+    kind: str  # page | hn_post | github
+    url: str
+    quote: str
+    page_id: int | None = None
+    hn_post_id: int | None = None
+    general_contact: bool = False
+
+
+def company_domain(website: str | None) -> str | None:
+    host = (urlparse(website or "").hostname or "").lower().removeprefix("www.")
+    return host or None
+
+
+def on_domain(email: str, domain: str | None) -> bool:
+    d = email.rsplit("@", 1)[-1].lower()
+    return bool(domain) and d == domain  # subdomains are often demo/system addresses
+
+
+def quote_around(text: str, start: int, end: int, width: int = 80) -> str:
+    return text[max(0, start - width):min(len(text), end + width)].strip()
+
+
+def addresses(text: str) -> list[tuple[str, int, int]]:
+    return [(m.group(0).rstrip("."), m.start(), m.end()) for m in _ADDR.finditer(text or "")]
+
+
+def founders(yc_text: str) -> list[tuple[str, str]]:
+    """(name, role line) pairs from a YC company page's "Active Founders" block."""
+    lines = [ln.strip() for ln in (yc_text or "").splitlines() if ln.strip()]
+    out: list[tuple[str, str]] = []
+    for i, ln in enumerate(lines):
+        if not _FOUNDERS_HEAD.match(ln):
+            continue
+        for j in range(i + 1, min(i + 60, len(lines) - 1)):
+            name, role = lines[j], lines[j + 1]
+            if _NAME.match(name) and _ROLE.search(role) and len(role) < 80:
+                if name not in [n for n, _ in out]:
+                    out.append((name, role))
+        break
+    return out
+
+
+def priority(local: str, settings: dict[str, Any], named: bool) -> int:
+    pr = settings.get("contacts", {}).get("priority", {})
+    if named:
+        return int(pr.get("founder_named", 10))
+    return int(pr.get(local.lower(), pr.get("other", 60)))
+
+
+def collect(session: Session, company_id: str, settings: dict[str, Any]) -> list[Seen]:
+    """Every verbatim address in this company's stored pages and HN posts."""
+    phrases = [p.lower() for p in settings.get("contacts", {}).get("general_contact_phrases", [])]
+    out: list[Seen] = []
+    q = select(CompanyPage).where(CompanyPage.company_id == company_id,
+                                  CompanyPage.status != "rejected")  # fmt: skip
+    for p in session.scalars(q):
+        general = any(ph in (p.text or "").lower() for ph in phrases)
+        for e, a, b in addresses(p.text):
+            out.append(Seen(e, "page", p.url, quote_around(p.text, a, b), page_id=p.id,
+                            general_contact=general))  # fmt: skip
+    for h in session.scalars(select(HnPost).where(HnPost.company_id == company_id)):
+        for e, a, b in addresses(h.text):
+            out.append(Seen(e, "hn_post", f"https://news.ycombinator.com/item?id={h.id}",
+                            quote_around(h.text, a, b), hn_post_id=h.id))  # fmt: skip
+    return out
+
+
+def github_orgs(session: Session, company_id: str) -> list[str]:
+    """GitHub orgs the company's own pages link to (github.com/<org>)."""
+    orgs: list[str] = []
+    for text in session.scalars(select(CompanyPage.text).where(
+            CompanyPage.company_id == company_id, CompanyPage.status != "rejected")):  # fmt: skip
+        for m in re.finditer(r"github\.com/([A-Za-z0-9-]{1,39})(?![A-Za-z0-9-])", text or ""):
+            o = m.group(1)
+            if o.lower() not in {"orgs", "features", "about", "login", "sponsors", "topics"} and \
+                    o not in orgs:  # fmt: skip
+                orgs.append(o)
+    return orgs[:2]
+
+
+def github_seen(cfg: Config, http: httpx.Client, org: str, max_members: int = 30) -> list[Seen]:
+    """Public emails on public profiles of an org's public members. Needs GITHUB_TOKEN."""
+    tok = cfg.secrets().github_token
+    if tok is None or not tok.get_secret_value().strip():
+        return []
+    h = {"Authorization": f"Bearer {tok.get_secret_value().strip()}",
+         "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}  # fmt: skip
+    r = http.get(f"{GITHUB_API}/orgs/{org}/public_members", headers=h,
+                 params={"per_page": max_members})  # fmt: skip
+    if r.status_code != 200:
+        return []
+    out: list[Seen] = []
+    for m in r.json()[:max_members]:
+        u = http.get(f"{GITHUB_API}/users/{m['login']}", headers=h)
+        if u.status_code != 200:
+            continue
+        data = u.json()
+        email = (data.get("email") or "").strip()
+        if email and _ADDR.fullmatch(email):
+            name = data.get("name") or m["login"]
+            url = data.get("html_url") or f"https://github.com/{m['login']}"
+            out.append(Seen(email, "github", url,
+                            f"{name} (public GitHub profile email: {email})"))  # fmt: skip
+    return out
+
+
+def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, Any],
+            http: httpx.Client | None = None) -> dict[str, list[str]]:  # fmt: skip
+    """Add auto contacts for one company. Returns {"added", "named", "skipped"}."""
+    out: dict[str, list[str]] = {"added": [], "named": [], "skipped": []}
+    c = session.get(Company, company_id)
+    meta = session.get(DiscoveredCompany, company_id)
+    if c is None:
+        return out
+    cs = settings.get("contacts", {})
+    website = (meta.website if meta else None) or c.careers_url
+    domain = company_domain(website)
+    seen = collect(session, company_id, settings)
+    if http is not None and cs.get("github_org_members", True):
+        for org in github_orgs(session, company_id):
+            seen += github_seen(cfg, http, org)
+    yc_text = "\n".join(session.scalars(select(CompanyPage.text).where(
+        CompanyPage.company_id == company_id,
+        CompanyPage.url.like("%ycombinator.com/companies/%"))))  # fmt: skip
+    fnames = founders(yc_text)
+    excluded = {x.lower() for x in cs.get("excluded_locals", [])}
+    press = {x.lower() for x in cs.get("press_fallback_locals", [])}
+    good: dict[str, Seen] = {}
+    press_only: dict[str, Seen] = {}
+    for s in seen:
+        e = s.email.lower()
+        local = e.split("@", 1)[0]
+        if not on_domain(e, domain):
+            out["skipped"].append(f"{e}: not on {domain or 'the company domain'}")
+        elif local in press:
+            press_only.setdefault(e, s)
+        elif local in excluded:
+            out["skipped"].append(f"{e}: excluded ({local}@)")
+        else:
+            good.setdefault(e, s)
+    if not good and press_only:
+        for e, s in press_only.items():
+            if s.general_contact:
+                good[e] = s
+    elif press_only:
+        out["skipped"] += [f"{e}: press@ (other addresses exist)" for e in press_only]
+    for e, s in good.items():
+        if session.scalar(select(Contact.id).where(Contact.email == e)):
+            continue
+        local = e.split("@", 1)[0]
+        match = next((n for n, _ in fnames if n.split()[0].lower() == local.split(".")[0]), None)
+        is_press = e in press_only
+        if match:
+            name, greet, pri = match, match.split()[0], priority(local, settings, True)
+            role = next(r for n, r in fnames if n == match)
+        else:
+            name, greet, role = f"{c.name} ({local}@)", f"{c.name} team", None
+            pri = int(cs.get("priority", {}).get("press_fallback", 90)) if is_press else \
+                priority(local, settings, False)  # fmt: skip
+        row = Contact(name=name, email=e, role=role, company_id=c.id, company_name=c.name,
+                      greet_as=greet, source=f"auto: {s.kind}", source_url=s.url,
+                      found_on=utcnow().strftime("%Y-%m-%d"), status="active", origin="auto",
+                      priority=pri,
+                      relevance_note="founder (YC page)" if match else
+                      ("press@ fallback: only address" if is_press else None))  # fmt: skip
+        session.add(row)
+        session.flush()
+        session.add(ContactEvidence(contact_id=row.id, source_kind=s.kind, url=s.url,
+                                    quote=s.quote, page_id=s.page_id, hn_post_id=s.hn_post_id,
+                                    fetched_at=utcnow()))  # fmt: skip
+        audit.record(session, actor="system", action="contact_auto_add", entity_type="contact",
+                     entity_id=str(row.id), after="active",
+                     details={"company": c.id, "kind": s.kind, "url": s.url})  # fmt: skip
+        out["added"].append(e)
+    # Founders with no address: kept as proposed names (never sendable without an address).
+    have = {n.lower() for n in session.scalars(select(Contact.name).where(
+        Contact.company_id == c.id))}  # fmt: skip
+    yc_url = next(iter(session.scalars(select(CompanyPage.url).where(
+        CompanyPage.company_id == company_id,
+        CompanyPage.url.like("%ycombinator.com/companies/%")))), None)  # fmt: skip
+    for name, role in fnames:
+        if name.lower() in have or yc_url is None:
+            continue
+        row = Contact(name=name, email=None, role=role, company_id=c.id, company_name=c.name,
+                      greet_as=name.split()[0], source="auto: yc_page", source_url=yc_url,
+                      found_on=utcnow().strftime("%Y-%m-%d"), status="proposed", origin="auto",
+                      priority=priority("", settings, True),
+                      relevance_note="founder (YC page); no address found")  # fmt: skip
+        session.add(row)
+        session.flush()
+        i = yc_text.find(name)
+        session.add(ContactEvidence(contact_id=row.id, source_kind="yc_page", url=yc_url,
+                                    quote=quote_around(yc_text, i, i + len(name), 40),
+                                    fetched_at=utcnow()))  # fmt: skip
+        out["named"].append(name)
+    return out
+
+
+def propose_due(session: Session, cfg: Config, settings: dict[str, Any], http: httpx.Client | None,
+                *, only: list[str] | None = None, limit: int | None = None,
+                retry_days: int = 30) -> dict[str, Any]:  # fmt: skip
+    """Run `propose` for discovered companies not looked at in `retry_days` (or `only`)."""
+    from datetime import timedelta
+
+    from ia.core.models import DiscoveryFetch
+
+    since = utcnow() - timedelta(days=retry_days)
+    recent = set(session.scalars(select(DiscoveryFetch.key).where(
+        DiscoveryFetch.source == "contacts", DiscoveryFetch.fetched_at >= since)))  # fmt: skip
+    ids = only or [i for i in session.scalars(select(DiscoveredCompany.company_id).order_by(
+        DiscoveredCompany.first_seen_at, DiscoveredCompany.company_id)) if i not in recent]
+    out: dict[str, Any] = {"companies": 0, "added": [], "named": 0, "skipped": 0}
+    for cid in ids[:limit] if limit is not None else ids:
+        if session.scalar(select(CompanyPage.id).where(CompanyPage.company_id == cid)) is None:
+            continue  # no pages yet: try again after enrichment
+        r = propose(session, cfg, cid, settings, http)
+        session.add(DiscoveryFetch(source="contacts", key=cid, status="ok",
+                                   item_count=len(r["added"])))  # fmt: skip
+        out["companies"] += 1
+        out["added"] += [f"{cid}: {e}" for e in r["added"]]
+        out["named"] += len(r["named"])
+        out["skipped"] += len(r["skipped"])
+    session.flush()
+    return out

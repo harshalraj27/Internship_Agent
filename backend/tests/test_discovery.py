@@ -234,3 +234,71 @@ def test_rank_abroad_lower_never_dropped_with_reason(cfg, session):
     items = {i["name"] for i in json.loads(n.signals_json)["_discovery"]["items"]}
     assert items == {"location", "yc_batch", "intern"}
     assert "YC directory" in json.loads(n.signals_json)["_size_stage"]["note"]
+
+# ---------------------------------------------------------------- contact proposals
+YC_TEXT = """Omco
+Active Founders
+Priya Sharma
+Founder/CEO
+Background in ML.
+Arjun Rao
+Co-Founder & CTO
+Jobs"""
+
+
+def _omco(session, cfg, pages):
+    from ia.core.models import CompanyPage, utcnow
+
+    registry.add(session, cfg, [registry.Found(name="Omco", source="yc_oss",
+                                               website="https://omco.example",
+                                               yc_page="https://www.ycombinator.com/companies/omco")])
+    for url, text in pages.items():
+        session.add(CompanyPage(company_id="omco", url=url, kind="product", status="generic",
+                                text=text, content_hash=url, fetched_at=utcnow()))  # fmt: skip
+    session.flush()
+
+
+def test_founders_parsed_from_yc_page():
+    from ia.discovery import contacts_auto as ca
+
+    assert ca.founders(YC_TEXT) == [("Priya Sharma", "Founder/CEO"),
+                                    ("Arjun Rao", "Co-Founder & CTO")]  # fmt: skip
+
+
+def test_contacts_verbatim_own_domain_excluded_and_named(cfg, session):
+    from ia.core.models import Contact, ContactEvidence
+    from ia.discovery import contacts_auto as ca
+
+    st = _settings(cfg)
+    _omco(session, cfg, {
+        "https://www.ycombinator.com/companies/omco": YC_TEXT,
+        "https://omco.example/contact": "Write to priya@omco.example or careers@omco.example. "
+            "Support: support@omco.example. Me: someone@gmail.example. "
+            "Also jobs [at] omco [dot] example.\n\nEmail links: press@omco.example",
+    })  # fmt: skip
+    r = ca.propose(session, cfg, "omco", st)
+    assert sorted(r["added"]) == ["careers@omco.example", "priya@omco.example"]
+    assert r["named"] == ["Arjun Rao"]  # Priya already has an address
+    priya = session.scalar(select(Contact).where(Contact.email == "priya@omco.example"))
+    assert priya.name == "Priya Sharma" and priya.greet_as == "Priya" and priya.priority == 10
+    careers = session.scalar(select(Contact).where(Contact.email == "careers@omco.example"))
+    assert careers.greet_as == "Omco team" and careers.origin == "auto"
+    ev = session.scalar(select(ContactEvidence).where(ContactEvidence.contact_id == careers.id))
+    assert "careers@omco.example" in ev.quote and ev.url.endswith("/contact")
+    arjun = session.scalar(select(Contact).where(Contact.name == "Arjun Rao"))
+    assert arjun.email is None and arjun.status == "proposed"  # not sendable
+    assert any("support@" in s for s in r["skipped"]) and any("gmail" in s for s in r["skipped"])
+    assert ca.propose(session, cfg, "omco", st)["added"] == []  # idempotent
+
+
+def test_press_only_as_last_resort(cfg, session):
+    from ia.discovery import contacts_auto as ca
+
+    st = _settings(cfg)
+    _omco(session, cfg, {"https://omco.example/": "Get in touch: press@omco.example"})
+    r = ca.propose(session, cfg, "omco", st)
+    assert r["added"] == ["press@omco.example"]
+    from ia.core.models import Contact
+
+    row = session.scalar(select(Contact).where(Contact.email == "press@omco.example"))
+    assert row.priority == 90

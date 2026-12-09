@@ -55,12 +55,14 @@ def _add_outreach_commands() -> None:
 
 
 def _add_discovery_commands() -> None:
-    from ia.cli_discovery import discover, discovered, import_yc
+    from ia.cli_discovery import discover, discovered, import_yc, propose_contacts
     from ia.cli_opps import company_app
+    from ia.cli_outreach import contact_app
 
     app.command()(discover)
     app.command()(discovered)
     company_app.command("import-yc")(import_yc)
+    contact_app.command("propose")(propose_contacts)
 
 
 _add_profile_commands()

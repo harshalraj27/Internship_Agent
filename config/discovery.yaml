@@ -65,7 +65,10 @@ contacts:
   # Local parts never used as sendable contacts.
   excluded_locals: [support, billing, privacy, legal, security, noreply, no-reply,
                     donotreply, abuse, press, media, pr, sales, invoices, accounts,
-                    help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon]
+                    help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon,
+                    care, customercare, customer, customersupport, developers, dev, api,
+                    feedback, grievance, grievances, orders, returns, refunds, partners,
+                    partnerships, investors, ir, admin, notifications, alerts]
   # press@ may be kept (low priority) only when it's the company's only address AND the page
   # invites general contact.
   press_fallback_locals: [press]
