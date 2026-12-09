@@ -6,6 +6,8 @@ eligibility_results, match_assessments, company_targets, company_pages.
 Phase 2 follow-ups: jd_labels, company_profiles.
 Phase 3: contacts, outreach, email_drafts, approvals, email_events (follow-ups are outreach rows
 of kind `followup` with a parent; decision 015).
+Phase 4: discovered_companies, discovery_fetches, hn_posts, contact_evidence, x_posts,
+daily_runs, approval_requests.
 
 Schema changes go through Alembic migrations in backend/migrations; keep these in sync.
 """
@@ -298,6 +300,7 @@ class Company(Base):
     mode: Mapped[str] = mapped_column(String(20))  # auto | speculative_only | ignore
     entry_json: Mapped[str] = mapped_column(Text)
     entry_hash: Mapped[str] = mapped_column(String(64))
+    origin: Mapped[str] = mapped_column(String(16), default="owner")  # owner | discovered
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -409,6 +412,7 @@ class CompanyTarget(Base):
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), primary_key=True)
     flag: Mapped[str] = mapped_column(String(16))  # posting_open | speculative | ignored
     eligibility: Mapped[str] = mapped_column(String(16))  # UNCERTAIN for speculative
+    eligibility_reason: Mapped[str | None] = mapped_column(Text)
     score: Mapped[float | None] = mapped_column()
     signals_json: Mapped[str] = mapped_column(Text)
     weights_version: Mapped[str] = mapped_column(String(64))
@@ -492,6 +496,8 @@ class Contact(Base):
     found_on: Mapped[str | None] = mapped_column(String(10))  # YYYY-MM-DD
     relevance_note: Mapped[str | None] = mapped_column(Text)  # "why this person"
     status: Mapped[str] = mapped_column(String(16), default="active")  # active | blacklisted
+    origin: Mapped[str] = mapped_column(String(16), default="owner")  # owner | auto (Phase 4)
+    priority: Mapped[int] = mapped_column(Integer, default=50)  # lower = preferred (proposals)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -532,6 +538,8 @@ class Outreach(Base):
     compose_attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_errors_json: Mapped[str | None] = mapped_column(Text)
     cooldown_override: Mapped[str | None] = mapped_column(Text)  # owner's typed reason
+    owner_notes: Mapped[str | None] = mapped_column(Text)  # REVISE notes for the next batch
+    dm_copied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # x_dm only
     gmail_message_id: Mapped[str | None] = mapped_column(String(64))
     gmail_thread_id: Mapped[str | None] = mapped_column(String(64), index=True)
     send_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -593,3 +601,138 @@ class EmailEvent(Base):
     gmail_message_id: Mapped[str | None] = mapped_column(String(64), unique=True)
     details_json: Mapped[str | None] = mapped_column(Text)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------- Phase 4: discovery
+
+
+class DiscoveredCompany(Base):
+    """What discovery knows about a company it added (or saw) beyond companies.yaml: where it
+    came from, YC metadata, and the location bucket. One row per company."""
+
+    __tablename__ = "discovered_companies"
+
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))  # yc_oss | hn | csv | x
+    yc_slug: Mapped[str | None] = mapped_column(String(128), index=True)
+    yc_batch: Mapped[str | None] = mapped_column(String(32))
+    team_size: Mapped[int | None] = mapped_column(Integer)
+    locations: Mapped[str | None] = mapped_column(Text)
+    location_bucket: Mapped[str] = mapped_column(String(16))  # INDIA|REMOTE_FRIENDLY|ABROAD_ONSITE
+    one_liner: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    tags_json: Mapped[str] = mapped_column(Text, default="[]")
+    website: Mapped[str | None] = mapped_column(Text)
+    yc_page: Mapped[str | None] = mapped_column(Text)
+    is_hiring: Mapped[bool] = mapped_column(Boolean, default=False)
+    probe_json: Mapped[str | None] = mapped_column(Text)  # board probe result
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # owner: hide from Discover
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DiscoveryFetch(Base):
+    """One fetch of a discovery source (yc-oss file, HN thread). Same content hash = no-op."""
+
+    __tablename__ = "discovery_fetches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(32))  # yc_hiring | yc_all | hn_thread
+    key: Mapped[str] = mapped_column(String(64))  # e.g. date, or HN thread id
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(16))  # ok | unchanged | error
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    snapshot_path: Mapped[str | None] = mapped_column(Text)
+    item_count: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class HnPost(Base):
+    """A top-level comment of an "Ask HN: Who is hiring?" thread, parsed by rules."""
+
+    __tablename__ = "hn_posts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)  # HN item id
+    thread_id: Mapped[int] = mapped_column(Integer, index=True)
+    month: Mapped[str] = mapped_column(String(7))  # YYYY-MM
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    company_name: Mapped[str | None] = mapped_column(Text)
+    company_id: Mapped[str | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    text: Mapped[str] = mapped_column(Text)  # plain text of the post (third-party; never to AI)
+    header: Mapped[str | None] = mapped_column(Text)  # first line
+    intern: Mapped[bool] = mapped_column(Boolean, default=False)
+    remote: Mapped[bool] = mapped_column(Boolean, default=False)
+    onsite: Mapped[bool] = mapped_column(Boolean, default=False)
+    india: Mapped[bool] = mapped_column(Boolean, default=False)
+    url: Mapped[str | None] = mapped_column(Text)
+    location_bucket: Mapped[str | None] = mapped_column(String(16))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContactEvidence(Base):
+    """Where an automatically proposed contact's address (or name) was seen, verbatim."""
+
+    __tablename__ = "contact_evidence"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id"), index=True)
+    source_kind: Mapped[str] = mapped_column(String(16))  # page | hn_post | github | yc_page
+    url: Mapped[str] = mapped_column(Text)
+    quote: Mapped[str] = mapped_column(Text)  # exact text around the address/name
+    page_id: Mapped[int | None] = mapped_column(ForeignKey("company_pages.id"))
+    hn_post_id: Mapped[int | None] = mapped_column(ForeignKey("hn_posts.id"))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class XPost(Base):
+    """A post the owner pasted from X (the tool never fetches X)."""
+
+    __tablename__ = "x_posts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(Text, unique=True)
+    handle: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    posted_on: Mapped[str | None] = mapped_column(String(10))
+    classified_as: Mapped[str] = mapped_column(String(16))  # opportunity | company
+    opportunity_id: Mapped[int | None] = mapped_column(ForeignKey("opportunities.id"))
+    company_id: Mapped[str | None] = mapped_column(ForeignKey("companies.id"))
+    contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DailyRun(Base):
+    """One `ia daily` run per local date (idempotency key)."""
+
+    __tablename__ = "daily_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_date: Mapped[str] = mapped_column(String(10), unique=True)  # YYYY-MM-DD (local)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))  # running | ok | partial | error
+    summary_json: Mapped[str] = mapped_column(Text, default="{}")
+    batch_id: Mapped[str | None] = mapped_column(String(32))
+
+
+class ApprovalRequest(Base):
+    """An approval-request email the tool sent to the owner for one exact draft (step 9)."""
+
+    __tablename__ = "approval_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    outreach_id: Mapped[int] = mapped_column(ForeignKey("outreach.id"), index=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("email_drafts.id"))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    hash8: Mapped[str] = mapped_column(String(8))
+    gmail_message_id: Mapped[str | None] = mapped_column(String(64))
+    gmail_thread_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    tool_message_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # open | superseded | approved_held | sent | skipped | revise | expired | error
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    decision_message_id: Mapped[str | None] = mapped_column(String(64))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    result: Mapped[str | None] = mapped_column(Text)
+    seen_message_ids_json: Mapped[str] = mapped_column(Text, default="[]")

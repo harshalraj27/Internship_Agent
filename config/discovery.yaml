@@ -1,0 +1,127 @@
+# Phase 4 discovery, contact proposals, composition defaults, daily run and email approvals
+# (decision 018). Nothing personal belongs here.
+
+yc:
+  hiring_url: https://raw.githubusercontent.com/yc-oss/api/main/companies/hiring.json
+  all_url: https://raw.githubusercontent.com/yc-oss/api/main/companies/all.json
+  all_refresh_days: 7          # all.json is large; hiring.json is fetched daily
+  use_all: false               # all.json adds non-hiring companies; off by default
+  status: [Active]
+  team_size: [3, 500]          # inclusive; unknown size passes
+  # A company is kept if any tag/industry/subindustry contains one of these (case-insensitive).
+  tags_any:
+    - artificial intelligence
+    - machine learning
+    - generative ai
+    - ai
+    - llm
+    - developer tools
+    - infrastructure
+    - devops
+    - data engineering
+    - analytics
+    - b2b
+    - saas
+    - fintech infrastructure
+    - api
+    - search
+    - nlp
+    - automation
+
+hn:
+  enabled: true
+  # Official APIs: Algolia HN search to find the thread, Firebase to read comments.
+  search_url: https://hn.algolia.com/api/v1/search_by_date
+  item_url: https://hacker-news.firebaseio.com/v0/item/{id}.json
+  thread_author: whoishiring
+  max_comments: 600            # top-level comments read per thread (safety cap)
+
+locations:
+  # Indian places are matched by the same rule as job boards (roles.is_india).
+  remote_terms: [remote, fully remote, remote-first, work from anywhere, distributed]
+  # Remote posts that exclude India: treated as ABROAD_ONSITE (work authorization).
+  remote_excluding_terms:
+    - us only
+    - u.s. only
+    - usa only
+    - us-only
+    - remote (us)
+    - remote us
+    - remote (usa)
+    - us/canada only
+    - eu only
+    - uk only
+    - must be located in the us
+    - must reside in the us
+    - us time zones only
+    - north america only
+
+probe:
+  enabled: true
+  kinds: [greenhouse, lever, ashby]
+  max_slugs: 4                 # slug guesses per company per ATS
+
+contacts:
+  # Local parts never used as sendable contacts.
+  excluded_locals: [support, billing, privacy, legal, security, noreply, no-reply,
+                    donotreply, abuse, press, media, pr, sales, invoices, accounts,
+                    help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon]
+  # press@ may be kept (low priority) only when it's the company's only address AND the page
+  # invites general contact.
+  press_fallback_locals: [press]
+  general_contact_phrases: [contact us, get in touch, reach out, write to us, email us]
+  # Lower = preferred within a company.
+  priority:
+    founder_named: 10
+    founders: 20
+    careers: 30
+    jobs: 30
+    hiring: 30
+    talent: 30
+    hello: 40
+    team: 40
+    humans: 40
+    hi: 40
+    contact: 45
+    info: 50
+    other: 60
+    press_fallback: 90
+  github_org_members: true     # needs GITHUB_TOKEN (free, read-only); skipped without it
+
+compose:
+  # First rule whose tags match picks the lead project (company tags + one-liner + pages).
+  lead_project:
+    - project: research-internship-ddpm
+      terms: [ev, electric vehicle, battery, energy, charging, time series, time-series, grid]
+    - project: fact-verification
+      terms: [retrieval, rag, search, nlp, document, documents, legal, compliance,
+              verification, knowledge, fact]
+    - project: agentic-debugger
+      terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,
+              automation, code, coding, api, backend, b2b]
+  default_project: agentic-debugger
+  variant:
+    - variant: backend_sde
+      terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,
+              backend, api, automation, b2b, saas, fintech]
+    - variant: ml_genai
+      terms: [machine learning, ml, research, data, analytics, nlp, computer vision,
+              generative ai, llm, ai]
+  default_variant: ml_genai
+  subject_prefix: "Summer 2027 intern: "
+  subject_suffix: " (IIT Roorkee)"
+
+daily:
+  schedule_time: "08:30"       # local time (Asia/Kolkata)
+  task_name: InternshipAgentDaily
+
+approvals:
+  enabled: true
+  send_window: ["09:00", "21:00"]   # local; an APPROVE outside it is held
+  reply_valid_hours: 48
+  poll_seconds: 180                 # inside `ia serve`
+  schedule_every_minutes: 10        # Task Scheduler, inside the send window
+  task_name: InternshipAgentApprovals
+
+# Extra discovery lists (e.g. investor portfolio pages). Interface only; none configured.
+extra_sources: []

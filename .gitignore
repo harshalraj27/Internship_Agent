@@ -32,3 +32,4 @@ Thumbs.db
 config/projects.yaml
 config/variants.yaml
 config/companies.yaml
+config/companies.discovered.yaml

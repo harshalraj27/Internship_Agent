@@ -99,6 +99,27 @@ def token_info(cfg: Config) -> dict[str, Any] | None:
             "scopes": t.get("scope", "").split()}  # fmt: skip
 
 
+TESTING_TOKEN_DAYS = 7
+
+
+def token_days_left(cfg: Config, now: float | None = None) -> float | None:
+    """Days until the refresh token expires, when the OAuth app is in Testing mode (Google
+    expires those 7 days after consent). None if not in Testing mode, not connected, or the
+    consent time is unknown."""
+    import calendar
+    import time
+
+    if not cfg.outreach.gmail_testing_mode:
+        return None
+    info = token_info(cfg)
+    got = (info or {}).get("obtained_at") or ""
+    try:
+        t0 = calendar.timegm(time.strptime(got, "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return None
+    return TESTING_TOKEN_DAYS - ((now if now is not None else time.time()) - t0) / 86400
+
+
 # ---------------------------------------------------------------- OAuth (owner runs it)
 
 

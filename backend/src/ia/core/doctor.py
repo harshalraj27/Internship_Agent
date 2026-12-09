@@ -7,6 +7,7 @@ the key and that the configured model still exists.
 
 from __future__ import annotations
 
+import math
 import shutil
 import subprocess
 import sys
@@ -182,7 +183,6 @@ def _check_provider_online(c: httpx.Client, i: int, p, key: str, name: str) -> C
 def check_gmail(cfg: Config) -> list[Check]:
     """Offline: client JSON, token age (Testing-mode refresh tokens last ~7 days), owner
     address, signature. Never prints a secret."""
-    import time
 
     from ia.outreach import gmail, personal
 
@@ -220,19 +220,23 @@ def check_gmail(cfg: Config) -> list[Check]:
             )
         else:
             got = info.get("obtained_at") or ""
-            age_d = None
-            try:
-                t0 = time.mktime(time.strptime(got, "%Y-%m-%dT%H:%M:%SZ"))
-                age_d = (time.time() - t0) / 86400
-            except ValueError:
-                pass
-            if age_d is not None and age_d > 6:
+            left = gmail.token_days_left(cfg)
+            if left is not None and left <= 0:
+                out.append(
+                    Check(
+                        "Gmail",
+                        FAIL,
+                        f"token from {got[:10]} expired (Testing mode: 7 days)",
+                        "Run `uv run ia gmail auth` again",
+                    )
+                )
+            elif left is not None and left < 1.5:
                 out.append(
                     Check(
                         "Gmail",
                         WARN,
-                        f"token from {got[:10]} (Testing mode: ~7 days)",
-                        "Run `uv run ia gmail auth` again",
+                        f"token: {math.ceil(left)} day(s) left (Testing mode, from {got[:10]})",
+                        "Run `uv run ia gmail auth` again soon",
                     )
                 )
             elif owner and info.get("account") and info["account"].lower() != owner.lower():
@@ -245,8 +249,11 @@ def check_gmail(cfg: Config) -> list[Check]:
                     )
                 )
             else:
+                days = ""
+                if left is not None:
+                    days = f"; token: {math.ceil(left)} days left (Testing mode)"
                 out.append(
-                    Check("Gmail", OK, f"connected as {info.get('account')} since {got[:10]}")
+                    Check("Gmail", OK, f"connected as {info.get('account')} since {got[:10]}{days}")
                 )
     me = personal.load(cfg)
     out.append(
@@ -260,6 +267,37 @@ def check_gmail(cfg: Config) -> list[Check]:
         )
     )
     return out
+
+
+def check_github(cfg: Config, online: bool, client: httpx.Client | None = None) -> Check:
+    """GITHUB_TOKEN (optional, read-only): OK with the remaining rate limit; never prints it."""
+    tok = cfg.secrets().github_token
+    if tok is None or not tok.get_secret_value().strip():
+        return Check("GitHub token", SKIP, "GITHUB_TOKEN not set (optional: GitHub org members)")
+    if not online:
+        return Check("GitHub token", OK, "present (not checked offline)")
+    fix = "Create a new fine-grained read-only token (no scopes) and replace GITHUB_TOKEN in .env"
+    own = client is None
+    c = client or httpx.Client(timeout=20)
+    try:
+        r = c.get("https://api.github.com/rate_limit", headers={
+            "Authorization": f"Bearer {tok.get_secret_value().strip()}",
+            "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "internship-agent/0.2"})  # fmt: skip
+    except httpx.HTTPError as e:
+        return Check("GitHub token", WARN, f"could not reach GitHub ({type(e).__name__})")
+    finally:
+        if own:
+            c.close()
+    if r.status_code == 401:
+        return Check("GitHub token", FAIL, "rejected by GitHub (invalid or expired)", fix)
+    if r.status_code != 200:
+        return Check("GitHub token", FAIL, f"GitHub answered HTTP {r.status_code}", fix)
+    core = (r.json().get("resources") or {}).get("core") or {}
+    left, limit = core.get("remaining"), core.get("limit")
+    if limit is not None and limit <= 60:
+        return Check("GitHub token", FAIL, f"not applied (anonymous limit {limit}/h)", fix)
+    return Check("GitHub token", OK, f"valid; rate limit {left}/{limit} requests left this hour")
 
 
 def run_all(cfg: Config, *, online: bool = True) -> list[Check]:
@@ -281,6 +319,7 @@ def run_all(cfg: Config, *, online: bool = True) -> list[Check]:
         lambda: check_env_file(cfg),
         lambda: check_providers(cfg, online),
         lambda: check_gmail(cfg),
+        lambda: check_github(cfg, online),
     ]
     results: list[Check] = []
     for step in steps:

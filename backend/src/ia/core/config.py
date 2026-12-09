@@ -40,6 +40,10 @@ class OutreachConfig(BaseModel):
     followup_after_days: int = 7
     followups_enabled: bool = True
     timezone: str = "Asia/Kolkata"  # where "today" is, for the daily cap
+    # Google OAuth app publishing status "Testing": refresh tokens expire 7 days after consent
+    # (developers.google.com/identity/protocols/oauth2#expiration). Set false after moving the
+    # app to Personal mode or production.
+    gmail_testing_mode: bool = True
     word_limits: dict[str, int] = {
         "cold": 150,
         "referral": 170,

@@ -64,6 +64,7 @@ class CompanyEntry(BaseModel):
     public_pages: list[PublicPage] = Field(default_factory=list)
     mode: Mode = "auto"
     notes: str | None = None
+    origin: Literal["owner", "discovered"] = "owner"  # set by load(), never written by hand
 
     @field_validator("id")
     @classmethod
@@ -89,7 +90,7 @@ class CompanyEntry(BaseModel):
 
     @property
     def hash(self) -> str:
-        return sha256_hex(canonical_json(self.model_dump(mode="json", exclude={"notes"})))
+        return sha256_hex(canonical_json(self.model_dump(mode="json", exclude={"notes", "origin"})))
 
 
 class CompaniesFile(BaseModel):
@@ -121,17 +122,44 @@ def companies_path(cfg: Config) -> Path:
     return cfg.config_dir / "companies.yaml"
 
 
-def load(cfg: Config, path: Path | None = None) -> list[CompanyEntry]:
-    path = path or companies_path(cfg)
-    if not path.exists():
-        raise CompaniesError(
-            f"{path} not found. Copy config/companies.example.yaml to config/companies.yaml."
-        )
+def discovered_path(cfg: Config) -> Path:
+    """Tool-written list of discovered companies (Phase 4). Never edited by the owner, and the
+    owner's companies.yaml is never rewritten by the tool."""
+    return cfg.config_dir / "companies.discovered.yaml"
+
+
+def _read(path: Path) -> list[CompanyEntry]:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     try:
         return CompaniesFile.model_validate(data).companies
     except Exception as e:
         raise CompaniesError(f"{path.name}: {e}") from None
+
+
+def load(cfg: Config, path: Path | None = None) -> list[CompanyEntry]:
+    """The owner's companies.yaml, plus discovered companies that are not in it. When a company
+    (or its board) is in both files, the owner's entry wins."""
+    path = path or companies_path(cfg)
+    if not path.exists():
+        raise CompaniesError(
+            f"{path} not found. Copy config/companies.example.yaml to config/companies.yaml."
+        )
+    owner = _read(path)
+    disc = discovered_path(cfg)
+    if path != companies_path(cfg) or not disc.exists():
+        return owner
+    ids = {c.id for c in owner}
+    names = {c.name.lower() for c in owner}
+    boards = {(c.ats.kind, c.ats.token.lower()) for c in owner if c.ats}
+    out = list(owner)
+    for e in _read(disc):
+        board = (e.ats.kind, e.ats.token.lower()) if e.ats else None
+        if e.id in ids or e.name.lower() in names or (board and board in boards):
+            continue
+        if board:
+            boards.add(board)
+        out.append(e.model_copy(update={"origin": "discovered"}))
+    return out
 
 
 def sync_db(session: Session, entries: list[CompanyEntry]) -> dict[str, list[str]]:
@@ -149,13 +177,15 @@ def sync_db(session: Session, entries: list[CompanyEntry]) -> dict[str, list[str
             ats_token=e.ats.token if e.ats else None,
             careers_url=e.careers_url,
             mode=e.mode,
+            origin=e.origin,
             entry_json=canonical_json(e.model_dump(mode="json")),
             entry_hash=e.hash,
         )
         if row is None:
             session.add(Company(id=cid, **fields))
             audit.record(
-                session, actor="owner", action="company_add", entity_type="company",
+                session, actor="owner" if e.origin == "owner" else "system",
+                action="company_add", entity_type="company",
                 entity_id=cid, after=e.mode,
             )  # fmt: skip
             report["added"].append(cid)
