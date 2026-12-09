@@ -8,7 +8,13 @@
   6 queue     follow-ups first (already queued by sync), then speculative targets with
               score >= speculative.fit_threshold, best first, while the day's total
               (sent today + live outreach) stays <= outreach.daily_cap. Companies already
-              contacted in any way are skipped.
+              contacted in any way are skipped. Two gates (owner, 2026-12-09):
+                skill   >= auto_queue_min_skill_matches skills in the company's public text
+                        that the owner has CONFIRMED claims for (points alone never qualify)
+                contact the address's surrounding text is neutral or about hiring/founders
+                        (discovery contacts.off_topic_terms); off-topic contacts are skipped
+`ia daily --dry-run` (plan): recompute scores, apply the context check, and list the top
+candidates with reasons. No network, nothing queued, nothing stored (rolled back).
   7 batch     one Claude Code batch of everything QUEUED (the owner processes it)
   8 summary   stored in daily_runs; one row per local date: a second run that day only
               reports (use --force to run again).
@@ -31,6 +37,7 @@ from ia.core.models import (
     Company,
     CompanyTarget,
     Contact,
+    ContactEvidence,
     DailyRun,
     DiscoveredCompany,
     Outreach,
@@ -58,14 +65,50 @@ def contacted_companies(session: Session) -> set[str]:
     return out - {""}
 
 
-def best_contact(session: Session, cfg: Config, company_id: str) -> Contact | None:
+def best_contact(session: Session, cfg: Config, company_id: str,
+                 settings: dict[str, Any] | None = None,
+                 skipped: list[str] | None = None) -> Contact | None:  # fmt: skip
+    """Best sendable contact: not in cool-down and (auto contacts) not off-topic."""
+    from ia.discovery import contacts_auto
+
     rows = session.scalars(select(Contact).where(
         Contact.company_id == company_id, Contact.status == "active",
         Contact.email.is_not(None)).order_by(Contact.priority, Contact.id))  # fmt: skip
     for c in rows:
-        if queue.in_cooldown(session, cfg, c.id) is None:
-            return c
+        if queue.in_cooldown(session, cfg, c.id) is not None:
+            continue
+        term = contacts_auto.contact_off_topic(session, c, settings or {})
+        if term is not None:
+            if skipped is not None:
+                skipped.append(f"{c.email}: mentions '{term}'")
+            continue
+        return c
     return None
+
+
+def skills_matched(t: CompanyTarget) -> list[str]:
+    return json.loads(t.signals_json or "{}").get("skill_overlap", {}).get("matched", [])
+
+
+def raw_score(t: CompanyTarget) -> float:
+    v = json.loads(t.signals_json or "{}").get("_raw_score", {}).get("value")
+    return float(v if v is not None else t.score or 0)
+
+
+def reasons(t: CompanyTarget) -> str:
+    """One line from the stored breakdown: skill overlap first, then signals, then points."""
+    sig = json.loads(t.signals_json or "{}")
+    parts = []
+    so = sig.get("skill_overlap")
+    parts.append(f"skills {so['note']}" if so else "skills: no data")
+    for k in ("india_presence", "ft_roles_india", "intern_history"):
+        if k in sig:
+            parts.append(f"{k} {sig[k]['value']} ({sig[k].get('note', '')})")
+    if "_size_stage" in sig:
+        parts.append(f"{sig['_size_stage']['value']:+g} {sig['_size_stage']['note']}")
+    for p in sig.get("_discovery", {}).get("items", []):
+        parts.append(f"{p['value']:+g} {p['note']}")
+    return " · ".join(parts)
 
 
 def room(session: Session, cfg: Config) -> int:
@@ -73,8 +116,15 @@ def room(session: Session, cfg: Config) -> int:
     return max(0, cfg.outreach.daily_cap - queue.sent_today(session, cfg) - live)
 
 
-def queue_targets(session: Session, cfg: Config, threshold: float) -> dict[str, Any]:
-    out: dict[str, Any] = {"queued": [], "no_contact": [], "below_threshold": 0, "room": 0}
+def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills: int = 1,
+                  settings: dict[str, Any] | None = None, dry_run: bool = False,
+                  top: int = 10) -> dict[str, Any]:  # fmt: skip
+    """Queue the best speculative targets (or, with dry_run, list the top `top` that would
+    pass both gates, with reasons; `within_cap` says which fit today's room)."""
+    out: dict[str, Any] = {"queued": [], "no_contact": [], "below_threshold": 0,
+                           "no_skill_match": 0, "off_topic_contact": [], "room": 0}  # fmt: skip
+    if dry_run:
+        out["candidates"] = []
     n = out["room"] = room(session, cfg)
     done = contacted_companies(session)
     rows = session.execute(select(CompanyTarget, Company).join(
@@ -82,21 +132,33 @@ def queue_targets(session: Session, cfg: Config, threshold: float) -> dict[str, 
         CompanyTarget.flag == "speculative", Company.removed_at.is_(None),
         CompanyTarget.score.is_not(None))).all()  # fmt: skip
 
-    def raw(t: CompanyTarget) -> float:
-        v = json.loads(t.signals_json or "{}").get("_raw_score", {}).get("value")
-        return float(v if v is not None else t.score or 0)
-
-    for t, c in sorted(rows, key=lambda r: -raw(r[0])):
-        if n <= 0:
+    for t, c in sorted(rows, key=lambda r: -raw_score(r[0])):
+        if (n <= 0 and not dry_run) or (dry_run and len(out["candidates"]) >= top):
             break
         if (t.score or 0) < threshold:
             out["below_threshold"] += 1
             continue
         if c.id.lower() in done or c.name.lower() in done:
             continue
-        who = best_contact(session, cfg, c.id)
+        if len(skills_matched(t)) < min_skills:
+            out["no_skill_match"] += 1
+            continue
+        off: list[str] = []
+        who = best_contact(session, cfg, c.id, settings, off)
+        if off:
+            out["off_topic_contact"] += [f"{c.id}: {x}" for x in off]
         if who is None:
             out["no_contact"].append(c.id)
+            continue
+        if dry_run:
+            ev = session.scalar(select(ContactEvidence).where(
+                ContactEvidence.contact_id == who.id).limit(1))  # fmt: skip
+            out["candidates"].append({
+                "company": c.id, "name": c.name, "score": t.score, "raw": raw_score(t),
+                "skills": skills_matched(t), "reasons": reasons(t),
+                "contact": f"{who.name} <{who.email}>", "contact_source": who.source_url,
+                "quote": ev.quote if ev else None,
+                "within_cap": len(out["candidates"]) < out["room"]})  # fmt: skip
             continue
         try:
             o = queue.queue(session, cfg, contact_id=who.id, kind="speculative",
@@ -110,6 +172,31 @@ def queue_targets(session: Session, cfg: Config, threshold: float) -> dict[str, 
     return out
 
 
+def gates(cfg: Config) -> dict[str, Any]:
+    from ia.opportunities import scoring
+
+    spec = scoring.load_settings(cfg).get("speculative", {})
+    return {"threshold": float(spec.get("fit_threshold", 55)),
+            "min_skills": int(spec.get("auto_queue_min_skill_matches", 1))}  # fmt: skip
+
+
+def plan(cfg: Config, top: int = 10) -> dict[str, Any]:
+    """`ia daily --dry-run`: what the queue step would do now. Local data only; every change
+    (recomputed scores, context marks) is rolled back."""
+    from ia.discovery import contacts_auto
+    from ia.discovery import settings as dsettings
+    from ia.opportunities import targets
+
+    st = dsettings.load(cfg)
+    with session_scope(cfg) as s:
+        targets.compute(s, cfg)
+        low = contacts_auto.recheck_context(s, st)
+        out = queue_targets(s, cfg, **gates(cfg), settings=st, dry_run=True, top=top)
+        out["would_mark_low_priority"] = low
+        s.rollback()
+    return out
+
+
 def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | None = None,
         http: httpx.Client | None = None,
         now: datetime | None = None) -> dict[str, Any]:  # fmt: skip
@@ -118,7 +205,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
     from ia.discovery import contacts_auto, enrich
     from ia.discovery import run as discover_mod
     from ia.discovery import settings as dsettings
-    from ia.opportunities import scoring, scout, targets, web
+    from ia.opportunities import scout, targets, web
     from ia.outreach import compose, gmail, personal, sync
 
     day = local_date(cfg, now)
@@ -175,13 +262,14 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         def do_contacts() -> Any:
             with session_scope(cfg) as s:
                 r = contacts_auto.propose_due(s, cfg, st, http, limit=limit)
-                return {"companies": r["companies"], "added": r["added"], "named": r["named"]}
+                low = contacts_auto.recheck_context(s, st)
+                return {"companies": r["companies"], "added": r["added"], "named": r["named"],
+                        "marked_low_priority": low}  # fmt: skip
 
         def do_queue() -> Any:
             with session_scope(cfg) as s:
                 targets.compute(s, cfg)
-                spec = scoring.load_settings(cfg).get("speculative", {})
-                return queue_targets(s, cfg, float(spec.get("fit_threshold", 55)))
+                return queue_targets(s, cfg, **gates(cfg), settings=st)
 
         def do_batch() -> Any:
             with session_scope(cfg) as s:

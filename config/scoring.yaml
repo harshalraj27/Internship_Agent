@@ -44,3 +44,7 @@ speculative:
     intern_mention_points: 6    # "intern"/"internship" in its HN post or stored pages
     yc_team_size_as_size: true  # YC directory team size fills size when nothing better exists
   fit_threshold: 55             # `ia daily` queues speculative emails only at/above this score
+  # Owner, 2026-12-09: India/size/YC points can't carry a company alone. `ia daily` also needs
+  # at least this many skills found in the company's public text that the owner has CONFIRMED
+  # claims for (skill_overlap "matched").
+  auto_queue_min_skill_matches: 1

@@ -137,8 +137,9 @@ class FakeGmail:
         out = [self._meta_of_sent(m) for m in self.sent if m["threadId"] == thread_id]
         return out + [m for m in self.inbox if m["thread_id"] == thread_id]
 
-    def receive(self, thread_id: str | None, sender: str, **headers: str) -> None:
+    def receive(self, thread_id: str | None, sender: str, at_ms: int = 1_800_000_000_000,
+                **headers: str) -> None:  # fmt: skip
         mid = self._id("r")
         self.inbox.append({"id": mid, "thread_id": thread_id or self._id("t"), "labels": ["INBOX"],
-                           "internal_ms": 1_800_000_000_000,
+                           "internal_ms": at_ms,
                            "headers": {"from": sender, **headers}})  # fmt: skip

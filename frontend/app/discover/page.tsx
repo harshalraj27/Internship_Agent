@@ -43,13 +43,13 @@ export default function DiscoverPage() {
         <label className="inline-flex items-center gap-1">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> hidden only
         </label>
-        <span className="text-zinc-500">Score shown 0–100; order uses the unclamped total. `ia daily` queues only at or above the fit threshold.</span>
+        <span className="text-zinc-500">Companies with a matched skill come first, then by raw (unclamped) score. `ia daily` queues only with at least one matched skill and a score at or above the fit threshold.</span>
       </div>
       <Section title={`Companies (${rows.length}${rows.length === 200 ? "+" : ""})`}>
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-zinc-500">
-              <th>company</th><th>where</th><th>YC</th><th>size</th><th>score</th><th>eligibility</th><th>board</th><th>contacts</th><th></th>
+              <th>company</th><th>skill overlap</th><th>raw (shown)</th><th>where</th><th>YC</th><th>size</th><th>eligibility</th><th>board</th><th>contacts</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -60,10 +60,22 @@ export default function DiscoverPage() {
                   <div className="text-xs text-zinc-500">{r.one_liner}</div>
                   <div className="text-xs text-zinc-400">{r.source}{r.contacted ? " · contacted" : ""}</div>
                 </td>
+                <td className="pr-2 text-xs">
+                  {r.skill_overlap == null ? (
+                    <span className="text-zinc-400">no data</span>
+                  ) : (
+                    <>
+                      <span className={r.skills_matched.length ? "font-medium" : "text-zinc-400"}>
+                        {r.skills_matched.length}/{r.skills_found}
+                      </span>
+                      <div className="text-zinc-500">{r.skills_matched.join(", ") || "none of yours"}</div>
+                    </>
+                  )}
+                </td>
+                <td className="pr-2">{r.raw_score ?? "–"}{r.score != null && r.score !== r.raw_score ? <span className="text-xs text-zinc-400"> ({r.score})</span> : null}</td>
                 <td className="pr-2 text-xs">{r.bucket}</td>
                 <td className="pr-2 text-xs">{r.yc_batch ?? ""}</td>
                 <td className="pr-2 text-xs">{r.team_size ?? ""}</td>
-                <td className="pr-2">{r.score ?? "–"}{r.raw_score != null && r.raw_score > 100 ? <span className="text-xs text-zinc-400"> ({r.raw_score})</span> : null}</td>
                 <td className="pr-2 text-xs">{r.eligibility}<div className="text-zinc-500">{r.eligibility_reason}</div></td>
                 <td className="pr-2 text-xs">{r.board ?? ""}</td>
                 <td className="pr-2 text-xs">{r.contacts || ""}</td>

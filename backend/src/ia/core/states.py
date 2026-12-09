@@ -67,7 +67,7 @@ OUTREACH: dict[str, set[str]] = {
     "SENDING": {"SENT", "NEEDS_MANUAL_CHECK", "DRAFTED"},
     "NEEDS_MANUAL_CHECK": {"SENT", "CANCELLED"},
     "SENT": {"REPLIED", "BOUNCED"},
-    "REPLIED": set(),
+    "REPLIED": {"SENT"},  # only `sync.recheck_replies`: the "reply" was an auto-reply
     "BOUNCED": set(),
     "CANCELLED": set(),
 }

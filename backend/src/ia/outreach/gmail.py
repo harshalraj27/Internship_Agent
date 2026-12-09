@@ -303,7 +303,8 @@ class Gmail:
         d = self._call("GET", f"/messages/{msg_id}", params={
             "format": "metadata",
             "metadataHeaders": ["From", "To", "Subject", "Date", "Message-ID",
-                                "X-Failed-Recipients", "X-IA-Approval"],
+                                "X-Failed-Recipients", "X-IA-Approval", "Auto-Submitted",
+                                "X-Autoreply", "X-Autorespond", "Precedence"],
         })  # fmt: skip
         return _meta(d)
 
@@ -311,7 +312,8 @@ class Gmail:
         d = self._call("GET", f"/threads/{thread_id}", params={
             "format": "metadata",
             "metadataHeaders": ["From", "To", "Subject", "Date", "Message-ID",
-                                "X-Failed-Recipients", "X-IA-Approval"],
+                                "X-Failed-Recipients", "X-IA-Approval", "Auto-Submitted",
+                                "X-Autoreply", "X-Autorespond", "Precedence"],
         })  # fmt: skip
         return [_meta(m) for m in d.get("messages", [])]
 

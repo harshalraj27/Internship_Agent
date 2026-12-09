@@ -12,6 +12,10 @@
            (madhav@vahan.ai, founder "Madhav Krishna") gets that founder's name.
   greeting "Hi <first name>," for a named person; "Hi <Company> team," for a shared inbox.
   priority lower first (config contacts.priority): named founder, founders@, careers@, ...
+  context  the evidence quote around the address must be neutral or about hiring/founders. If
+           it names an off-topic term (customers, sales, demo, support, introductions, ...;
+           config contacts.off_topic_terms) the contact gets off_topic_priority and a note, and
+           `ia daily` never queues it.
 Obfuscated addresses ("jobs [at] x [dot] com") are not de-obfuscated: that would be
 constructing an address.
 """
@@ -90,6 +94,69 @@ def founders(yc_text: str) -> list[tuple[str, str]]:
                 if name not in [n for n, _ in out]:
                     out.append((name, role))
         break
+    return out
+
+
+def own_context(quote: str, email: str | None) -> str:
+    """The part of a quote that belongs to this address: back to the previous address, and
+    forward to the end of the sentence/line or the next address (whose label isn't ours)."""
+    i = quote.lower().find((email or "").lower()) if email else -1
+    if i < 0:
+        return quote
+    before, after = quote[:i], quote[i + len(email or ""):]
+    # "Email links:" is the line sitepages appends (mailto links); text above it is unrelated.
+    before = before.rsplit("Email links:", 1)[-1]
+    prev = list(_ADDR.finditer(before))
+    if prev:
+        before = before[prev[-1].end():]
+    stop = re.search(rf"[.!?](?:\s|$)|\n|{_ADDR.pattern}", after)
+    return before + " " + (after[:stop.start()] if stop else after)
+
+
+def off_topic(quote: str | None, settings: dict[str, Any], email: str | None = None) -> str | None:
+    """The first off-topic term in the text around an address, or None if it is neutral."""
+    terms = settings.get("contacts", {}).get("off_topic_terms", [])
+    text = own_context(quote or "", email)
+    # Addresses and links are not context: "sales" in hi@sales.example says nothing.
+    text = re.sub(r"https?://\S+|www\.\S+", " ", _ADDR.sub(" ", text)).lower()
+    for term in sorted(terms, key=len, reverse=True):
+        if re.search(rf"(?<![a-z]){re.escape(term.lower())}(?![a-z])", text):
+            return term
+    return None
+
+
+def off_topic_note(term: str) -> str:
+    return f"low priority: the text around the address mentions '{term}'"
+
+
+def contact_off_topic(session: Session, contact: Contact, settings: dict[str, Any]) -> str | None:
+    """Off-topic term in any evidence quote of an auto contact (owner-added: never flagged)."""
+    if contact.origin != "auto":
+        return None
+    for q in session.scalars(select(ContactEvidence.quote).where(
+            ContactEvidence.contact_id == contact.id)):  # fmt: skip
+        if term := off_topic(q, settings, contact.email):
+            return term
+    return None
+
+
+def recheck_context(session: Session, settings: dict[str, Any]) -> list[str]:
+    """Apply the context check to auto contacts added before it existed (idempotent)."""
+    low = int(settings.get("contacts", {}).get("off_topic_priority", 95))
+    out: list[str] = []
+    for c in session.scalars(select(Contact).where(Contact.origin == "auto",
+                                                   Contact.email.is_not(None))):  # fmt: skip
+        term = contact_off_topic(session, c, settings)
+        if term is None or (c.priority or 0) >= low:
+            continue
+        before = c.priority
+        c.priority = low
+        c.relevance_note = "; ".join(x for x in (c.relevance_note, off_topic_note(term)) if x)
+        audit.record(session, actor="system", action="contact_context_low",
+                     entity_type="contact", entity_id=str(c.id), before=str(before),
+                     after=str(low), details={"term": term})  # fmt: skip
+        out.append(f"{c.id} {c.email}: '{term}'")
+    session.flush()
     return out
 
 
@@ -210,12 +277,15 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
             name, greet, role = f"{c.name} ({local}@)", f"{c.name} team", None
             pri = int(cs.get("priority", {}).get("press_fallback", 90)) if is_press else \
                 priority(local, settings, False)  # fmt: skip
+        note = "founder (YC page)" if match else \
+            ("press@ fallback: only address" if is_press else None)  # fmt: skip
+        if term := off_topic(s.quote, settings, e):
+            pri = max(pri, int(cs.get("off_topic_priority", 95)))
+            note = "; ".join(x for x in (note, off_topic_note(term)) if x)
         row = Contact(name=name, email=e, role=role, company_id=c.id, company_name=c.name,
                       greet_as=greet, source=f"auto: {s.kind}", source_url=s.url,
                       found_on=utcnow().strftime("%Y-%m-%d"), status="active", origin="auto",
-                      priority=pri,
-                      relevance_note="founder (YC page)" if match else
-                      ("press@ fallback: only address" if is_press else None))  # fmt: skip
+                      priority=pri, relevance_note=note)  # fmt: skip
         session.add(row)
         session.flush()
         session.add(ContactEvidence(contact_id=row.id, source_kind=s.kind, url=s.url,

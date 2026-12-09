@@ -90,6 +90,16 @@ contacts:
     other: 60
     press_fallback: 90
   github_org_members: true     # needs GITHUB_TOKEN (free, read-only); skipped without it
+  # Context check (owner, 2026-12-09): the text around an auto-found address (its evidence
+  # quote, ~80 characters each side) must be neutral or about hiring/founders (careers, jobs,
+  # hiring, join, founders, team). If it names one of these, the contact gets low priority and
+  # `ia daily` never queues it (the owner still can, by hand).
+  off_topic_terms: [customer, customers, client, clients, sales, demo, demos, support,
+                    partner, partners, partnership, partnerships, introduction, introductions,
+                    introduce, intro, insurance claim, insurance claims, claims, billing,
+                    pricing, refund, refunds, complaint, complaints, enquiry, enquiries,
+                    inquiry, inquiries, book a call]
+  off_topic_priority: 95
 
 compose:
   # First rule whose tags match picks the lead project (company tags + one-liner + pages).

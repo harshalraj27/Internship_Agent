@@ -1176,6 +1176,12 @@ export interface components {
             website: string | null;
             /** Yc Page */
             yc_page: string | null;
+            /** Skill Overlap */
+            skill_overlap: number | null;
+            /** Skills Matched */
+            skills_matched: string[];
+            /** Skills Found */
+            skills_found: number;
             /** Score */
             score: number | null;
             /** Raw Score */

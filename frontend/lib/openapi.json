@@ -3347,6 +3347,28 @@
             ],
             "title": "Yc Page"
           },
+          "skill_overlap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Overlap"
+          },
+          "skills_matched": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills Matched"
+          },
+          "skills_found": {
+            "type": "integer",
+            "title": "Skills Found"
+          },
           "score": {
             "anyOf": [
               {
@@ -3426,6 +3448,9 @@
           "one_liner",
           "website",
           "yc_page",
+          "skill_overlap",
+          "skills_matched",
+          "skills_found",
           "score",
           "raw_score",
           "eligibility",

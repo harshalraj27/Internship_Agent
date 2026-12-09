@@ -299,12 +299,19 @@ def gmail_status() -> None:
 # ------------------------------------------------------------------------------ sync
 
 
-def sync_cmd() -> None:
+def sync_cmd(
+    recheck_replies: bool = typer.Option(
+        False, "--recheck-replies", help="Re-read recorded replies; auto-replies go back to SENT."
+    ),
+) -> None:
     """Pull replies and bounces from Gmail; queue due follow-ups."""
     cfg = get_config()
     try:
         with httpx.Client(timeout=30) as http:
-            rep = sync.sync(cfg, _gmail(http))
+            gm = _gmail(http)
+            if recheck_replies:
+                console.print({"reclassified_as_auto_reply": sync.recheck_replies(cfg, gm)})
+            rep = sync.sync(cfg, gm)
     except (send.SendError, gmail.GmailError) as e:
         _fail(str(e))
     console.print({k: v for k, v in rep.__dict__.items()})

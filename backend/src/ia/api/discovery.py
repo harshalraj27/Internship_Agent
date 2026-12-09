@@ -38,8 +38,11 @@ class DiscoverRow(BaseModel):
     one_liner: str | None
     website: str | None
     yc_page: str | None
+    skill_overlap: float | None  # share of skills found that have CONFIRMED claims; None = no data
+    skills_matched: list[str]
+    skills_found: int
     score: float | None
-    raw_score: float | None
+    raw_score: float | None  # unclamped total (the shown score is clamped to 0..100)
     eligibility: str | None
     eligibility_reason: str | None
     board: str | None
@@ -159,19 +162,26 @@ def make_router(cfg: Config) -> APIRouter:
                 sendable[cid] = sendable.get(cid, 0) + 1
         rows = []
         for m, c, t in s.execute(q):
-            raw = json.loads(t.signals_json or "{}").get("_raw_score", {}).get("value") if t \
-                else None  # fmt: skip
+            sig = json.loads(t.signals_json or "{}") if t else {}
+            raw = sig.get("_raw_score", {}).get("value")
+            so = sig.get("skill_overlap")
             ats = json.loads(c.entry_json).get("ats") or {}
             rows.append(DiscoverRow(
                 id=c.id, name=c.name, source=m.source, bucket=m.location_bucket,
                 yc_batch=m.yc_batch, team_size=m.team_size, one_liner=m.one_liner,
-                website=m.website, yc_page=m.yc_page, score=t.score if t else None,
+                website=m.website, yc_page=m.yc_page,
+                skill_overlap=so["value"] if so else None,
+                skills_matched=so.get("matched", []) if so else [],
+                skills_found=len(so.get("found", [])) if so else 0,
+                score=t.score if t else None,
                 raw_score=raw, eligibility=t.eligibility if t else None,
                 eligibility_reason=t.eligibility_reason if t else None,
                 board=f"{ats['kind']}:{ats['token']}" if ats else None,
                 contacts=sendable.get(c.id, 0), hidden=m.hidden,
                 contacted=c.id.lower() in done and not m.hidden))  # fmt: skip
-        rows.sort(key=lambda r: -(r.raw_score if r.raw_score is not None else -1))
+        # Skill overlap first (no matched skill = `ia daily` never queues it), then raw score.
+        rows.sort(key=lambda r: (not r.skills_matched,
+                                 -(r.raw_score if r.raw_score is not None else -1)))  # fmt: skip
         return rows[:limit]
 
     @router.post("/companies/{company_id}/hide", response_model=DiscoverRow | None,

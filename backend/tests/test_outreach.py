@@ -19,6 +19,7 @@ from ia.core.models import (
     ClaimCaveat,
     ClaimSkill,
     Company,
+    EmailEvent,
     EvidenceSource,
     Opportunity,
     Outreach,
@@ -26,6 +27,7 @@ from ia.core.models import (
     utcnow,
 )
 from ia.outreach import compose, contacts, queue, send, sync
+from ia.outreach.queue import as_utc
 
 from .fake_gmail import FakeGmail
 from .test_targets import run, tcfg  # noqa: F401  (fixture)
@@ -296,6 +298,49 @@ def test_reply_bounce_and_followups(env):
     assert st[oid1] == "REPLIED" and st[oid2] == "BOUNCED"
     assert sorted(v for k, v in st.items() if k not in (oid1, oid2)) == ["CANCELLED"] * 2
     assert sync.sync(env, gm, now=later).replied == []  # idempotent
+
+
+def test_auto_replies_are_events_not_replies(env):
+    gm, oid1, oid2 = drafted(env)
+    for oid in (oid1, oid2):
+        send.approve_and_send(env, gm, oid, send.review(env, gm, oid).live_hash)
+    with session_scope(env) as s:
+        t1, t2 = (s.get(Outreach, o).gmail_thread_id for o in (oid1, oid2))
+        sent_ms = int(as_utc(s.get(Outreach, oid2).sent_at).timestamp() * 1000)
+    gm.receive(t1, "Help <askdoubt+noreply@acme.test>")
+    gm.receive(t2, "Bot <hello@delta.test>", at_ms=sent_ms + 5000)  # 5 s later, another address
+    gm.receive(t2, "Dee <dee@delta.test>", **{"auto-submitted": "auto-replied"})
+    gm.receive(t2, "Dee <dee@delta.test>", precedence="bulk")
+    later = utcnow() + timedelta(days=8)
+    rep = sync.sync(env, gm, now=later)
+    assert rep.replied == [] and len(rep.auto_replies) == 4
+    assert len(rep.followups_queued) == 2  # follow-ups still happen
+    with session_scope(env) as s:
+        assert {s.get(Outreach, o).status for o in (oid1, oid2)} == {"SENT"}
+        kinds = [e.kind for e in s.scalars(select(EmailEvent).where(
+            EmailEvent.kind.in_(("reply", "auto_reply"))))]  # fmt: skip
+    assert kinds == ["auto_reply"] * 4
+    gm.receive(t2, "Dee <dee@delta.test>", subject="Re: hi")  # a person, later
+    assert sync.sync(env, gm, now=later).replied == [str(oid2)]
+
+
+def test_recheck_turns_a_recorded_auto_reply_back_to_sent(env, monkeypatch):
+    gm, oid1, _ = drafted(env)
+    send.approve_and_send(env, gm, oid1, send.review(env, gm, oid1).live_hash)
+    with session_scope(env) as s:
+        t1 = s.get(Outreach, oid1).gmail_thread_id
+    gm.receive(t1, "Help <askdoubt+noreply@acme.test>")
+    rule = sync.auto_reply_reason
+    monkeypatch.setattr(sync, "auto_reply_reason", lambda *a: None)  # the old rule
+    assert sync.sync(env, gm).replied == [str(oid1)]
+    monkeypatch.setattr(sync, "auto_reply_reason", rule)
+    assert sync.recheck_replies(env, gm) == [
+        f"{oid1}: no-reply sender (askdoubt+noreply@acme.test)"]
+    with session_scope(env) as s:
+        o = s.get(Outreach, oid1)
+        assert o.status == "SENT" and o.replied_at is None
+    assert sync.recheck_replies(env, gm) == []  # idempotent
+    assert len(sync.sync(env, gm, now=utcnow() + timedelta(days=8)).followups_queued) == 1
 
 
 def test_followup_is_composed_in_thread_without_attachment(env):

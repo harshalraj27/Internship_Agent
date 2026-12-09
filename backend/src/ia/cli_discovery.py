@@ -205,11 +205,25 @@ def dm_reply(
 def daily(
     force: Annotated[bool, typer.Option(help="Run again even if today's run is done")] = False,
     limit: Annotated[int, typer.Option(help="Companies to enrich / look for contacts")] = 40,
+    dry_run: Annotated[bool, typer.Option(
+        "--dry-run", help="List top candidates with reasons (local, nothing stored)")] = False,
+    top: Annotated[int, typer.Option(help="Candidates to list with --dry-run")] = 10,
 ) -> None:
     """Sync, scout, discover, enrich, contacts, queue (fit >= threshold, <= cap), one batch.
     Never sends anything."""
     from ia.discovery import daily as daily_mod
 
+    if dry_run:
+        p = daily_mod.plan(get_config(), top=top)
+        for i, c in enumerate(p.pop("candidates"), 1):
+            cap = "" if c["within_cap"] else "  [over today's cap]"
+            console.print(f"[bold]{i}. {c['name']}[/] ({c['company']})  score {c['score']} "
+                          f"(raw {c['raw']}){cap}")  # fmt: skip
+            console.print(f"   {c['reasons']}", markup=False)
+            console.print(f"   contact {c['contact']} from {c['contact_source']}", markup=False)
+            console.print(f"   quote: {(c['quote'] or '').replace(chr(10), ' ')}", markup=False)
+        console.print_json(json.dumps(p, default=str))
+        return
     r = daily_mod.run(get_config(), force=force, limit=limit)
     if "already" in r:
         console.print(f"daily run for {r['date']} already done ({r['already']}); --force to rerun")
