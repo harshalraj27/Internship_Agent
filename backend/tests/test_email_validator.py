@@ -186,6 +186,19 @@ def test_link_rules(sentence, needle):
     assert any(needle in e for e in found), found
 
 
-def test_at_most_one_link_per_email():
+S_LINK2 = {"text": "Sprocket Server, in progress, is at https://github.com/example/sprocket.",
+           "kind": "link", "claim_ids": ["C-S-001"]}  # fmt: skip
+
+
+def test_two_links_to_different_repos_pass():
+    assert errs(out(S_JOB, S_LINK, S_LINK2, S_CONN), inp(claims=LINK_CLAIMS)) == []
+
+
+def test_same_repo_linked_twice_fails():
     found = errs(out(S_JOB, S_LINK, S_LINK, S_CONN), inp(claims=LINK_CLAIMS))
-    assert "at most one link sentence per email" in found
+    assert "each repo is linked at most once per email" in found
+
+
+def test_at_most_two_links_per_email():
+    found = errs(out(S_JOB, S_LINK, S_LINK2, S_LINK, S_CONN), inp(claims=LINK_CLAIMS))
+    assert "at most 2 link sentences per email" in found

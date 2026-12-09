@@ -1,4 +1,4 @@
-"""Task registry and the data-class rule.
+﻿"""Task registry and the data-class rule.
 
 Each AI task declares a DATA CLASS saying what kind of data its input contains.
 The data class decides which backends may ever see that input:
@@ -137,7 +137,7 @@ REGISTRY: dict[str, TaskSpec] = {
         data_class=DataClass.PERSONAL,
         input_model=schemas.EmailComposeInput,
         output_model=schemas.EmailComposeOutput,
-        prompt_version="email-v2",  # v2: `link` sentence kind
+        prompt_version="email-v3",  # v2: `link` kind; v3: up to 2 links
         instructions=schemas.EMAIL_COMPOSE_INSTRUCTIONS,
         backends=(Backend.CLAUDE_BATCH,),
         semantic_check=_email_is_valid,

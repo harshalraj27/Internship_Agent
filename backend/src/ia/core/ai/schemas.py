@@ -278,7 +278,8 @@ Sentence kinds (each sentence is exactly one of these):
   substring of that page's `text`; every number and skill name appears in the quote.
 - `connective`: greetings-free glue ("I would welcome a short conversation about ...").
   No numbers, no skill names, no claims about what the candidate did.
-- `link`: at most ONE per email. Points to a project's code: the sentence contains exactly one
+- `link`: at most TWO per email, each to a different project's repo. Points to a project's
+  code: the sentence contains exactly one
   URL, which must be the `repo_url` of a cited claim (cite >=1 claim of that project); the rest
   of the sentence follows the `candidate_fact` rules. No other URLs anywhere.
 
@@ -289,7 +290,7 @@ Hard rules:
 - Projects with `project_status` "in_progress" (or claims with qualifier "in_progress") are
   described as "in progress", never as completed. "paused"/"ended" projects: past tense,
   never "ongoing"/"currently"/"completed".
-- No phrase from `banned_phrases`. No URLs (except the one `link` sentence), no email
+- No phrase from `banned_phrases`. No URLs (except in `link` sentences), no email
   addresses, no greeting and no sign-off lines in the sentences. The company name `company`
   appears at least once.
 - Total words in the sentences <= `word_limit`. Short is better: 4-7 sentences.

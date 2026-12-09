@@ -11,7 +11,8 @@ Rules, per sentence kind:
   company_fact     page_id is one of the task's pages and page_quote is an exact substring of
                    its text; same number/skill/first-person rules.
   connective       no numbers, no skill terms, no first-person accomplishment.
-  link             at most one per email; exactly one URL, equal to the `repo_url`
+  link             at most MAX_LINKS (2) per email, each to a different repo; exactly one
+                   URL, equal to the `repo_url`
                    (https://github.com/<owner>/<repo> from projects.yaml) of a cited claim's
                    project; every cited claim is from that project; otherwise candidate_fact
                    rules on the text without the URL.
@@ -41,6 +42,7 @@ _ACCOMPLISHED = re.compile(
 )
 _URL = re.compile(r"https?://|www\.|\b[\w.-]+\.(com|ai|io|in|org|dev|co)\b/", re.I)
 _ANY_URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w.-]+\.(?:com|ai|io|in|org|dev|co)/\S*", re.I)
+MAX_LINKS = 2  # owner, 2026-12-09: e.g. both project repos in one email
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 _GREETING = re.compile(r"^\s*(hi|hello|hey|dear|greetings)\b", re.I)
 _SIGNOFF = re.compile(
@@ -188,8 +190,12 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     errors: list[str] = []
     for i, s in enumerate(out.sentences):
         errors += [f"sentences[{i}]: {e}" for e in check_sentence(inp, s)]
-    if sum(s.kind == "link" for s in out.sentences) > 1:
-        errors.append("at most one link sentence per email")
+    links = [s for s in out.sentences if s.kind == "link"]
+    if len(links) > MAX_LINKS:
+        errors.append(f"at most {MAX_LINKS} link sentences per email")
+    urls = [u.rstrip(".,;:)") for s in links for u in _ANY_URL.findall(s.text)]
+    if len(urls) != len(set(urls)):
+        errors.append("each repo is linked at most once per email")
 
     # caveated result cited anywhere -> no comparison language anywhere
     cited_ids = {cid for s in out.sentences for cid in s.claim_ids if cid in claims}
