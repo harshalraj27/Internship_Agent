@@ -1,9 +1,14 @@
 # Phase 4 — Discovery, daily run, X assist, email approvals
 
 Branch `phase-4` (from main `2e68b0e`), 11 commits, not pushed. The scope below is what the owner
-set in chat on 2026-12-09. SPEC §6 still describes the old Phase 4 (tracking, replies, calendar).
-Replies, bounces and follow-ups were built in Phase 3, and the calendar is still deferred, so
-SPEC §6 needs an update (owner's call; not edited here). Design: decision 018.
+set in chat on 2026-12-09. SPEC §6 Phase 4 was rewritten to match (owner, 2026-12-09).
+Design: decision 018.
+
+**Follow-up (owner, 2026-12-09):** sync ignores auto-replies, and outreach 5 (SuperKalam) is
+back to SENT. Batch B20261209-003 was cancelled and both emails skipped (SureBright:
+customer-introduction address; IMT Care: customer inbox, no skill data). `ia daily` now needs a
+confirmed-claim skill match and a contact whose context is neutral or about hiring.
+`ia daily --dry-run` lists the candidates.
 
 ## What was built
 
