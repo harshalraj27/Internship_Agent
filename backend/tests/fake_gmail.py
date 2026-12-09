@@ -68,9 +68,51 @@ class FakeGmail:
         from email.parser import BytesParser
 
         p = BytesParser(policy=policy.default).parsebytes(m["raw"])
-        return {"id": m["id"], "thread_id": m["threadId"], "labels": ["SENT"], "internal_ms": 0,
-                "headers": {"from": self.owner, "to": str(p["To"]), "subject": str(p["Subject"]),
-                            "message-id": f"<{m['id']}@fake>"}}  # fmt: skip
+        hs = {"from": self.owner, "to": str(p["To"]), "subject": str(p["Subject"]),
+              "message-id": f"<{m['id']}@fake>"}  # fmt: skip
+        if p["X-IA-Approval"]:
+            hs["x-ia-approval"] = str(p["X-IA-Approval"])
+        return {"id": m["id"], "thread_id": m["threadId"], "labels": ["SENT"],
+                "internal_ms": m.get("internal_ms", 0), "headers": hs}  # fmt: skip
+
+    # ---- step 9: messages to the owner's own address, and the owner's replies
+    def send_message(self, raw: bytes, thread_id: str | None = None) -> dict[str, Any]:
+        mid = self._id("m")
+        msg = {"id": mid, "threadId": thread_id or self._id("t"), "raw": raw}
+        self.sent.append(msg)
+        return {"id": mid, "threadId": msg["threadId"]}
+
+    def get_message_raw(self, msg_id: str) -> bytes:
+        for m in self.sent:
+            if m["id"] == msg_id:
+                return m["raw"]
+        raise GmailError("not found", status=404, definite=True)
+
+    def owner_replies(self, thread_id: str, body: str, at_ms: int, *, html: bool = False) -> str:
+        """The owner replies in the thread from their own account (Gmail labels it SENT)."""
+        from email.message import EmailMessage
+
+        m = EmailMessage()
+        m["From"], m["To"], m["Subject"] = self.owner, self.owner, "Re: [Approve?] x"
+        if html:
+            m.set_content(body, subtype="html")
+        else:
+            m.set_content(body)
+        mid = self._id("o")
+        self.sent.append({"id": mid, "threadId": thread_id, "raw": m.as_bytes(),
+                          "internal_ms": at_ms})  # fmt: skip
+        return mid
+
+    def thread_texts(self, thread_id: str) -> list[str]:
+        from email import policy
+        from email.parser import BytesParser
+
+        out = []
+        for m in self.sent:
+            if m["threadId"] == thread_id:
+                p = BytesParser(policy=policy.default).parsebytes(m["raw"])
+                out.append(p.get_body(preferencelist=("plain", "html")).get_content())
+        return out
 
     def list_messages(self, q: str, max_results: int = 20) -> list[str]:
         if q.startswith("in:sent"):

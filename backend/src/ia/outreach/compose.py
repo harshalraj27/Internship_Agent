@@ -169,7 +169,10 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         recipient_name=contact.name,
         recipient_role=contact.role,
         recipient_greeting=contact.greet_as,
-        owner_note=contact.relevance_note,
+        owner_note="\n".join(x for x in (
+            contact.relevance_note,
+            o.owner_notes and f"Owner's revision notes (from a REVISE reply): {o.owner_notes}",
+        ) if x) or None,  # fmt: skip
         jd_text=jd_text,
         pages=pages,
         claims=_claims(session, top),

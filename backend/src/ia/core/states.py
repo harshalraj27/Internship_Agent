@@ -56,12 +56,13 @@ OPPORTUNITY: dict[str, set[str]] = {
 #   SENDING       persisted BEFORE drafts.send is called; never sent again from here
 #   SENT / NEEDS_MANUAL_CHECK   result of the send or of reconciling an unknown result
 #   REPLIED / BOUNCED          from `ia sync`
+# DRAFTED -> QUEUED: the owner replied REVISE to an approval email (notes go to the next batch).
 # SENDING -> DRAFTED only when Gmail answered with a definite error (the message was not sent).
 OUTREACH: dict[str, set[str]] = {
     "QUEUED": {"AWAITING_AI", "CANCELLED"},
     "AWAITING_AI": {"READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "QUEUED", "CANCELLED"},
     "READY": {"DRAFTED", "NEEDS_HUMAN_EDIT", "CANCELLED"},
-    "DRAFTED": {"READY", "DRAFTED", "SENDING", "NEEDS_HUMAN_EDIT", "CANCELLED"},
+    "DRAFTED": {"READY", "DRAFTED", "SENDING", "NEEDS_HUMAN_EDIT", "QUEUED", "CANCELLED"},
     "NEEDS_HUMAN_EDIT": {"READY", "DRAFTED", "CANCELLED"},
     "SENDING": {"SENT", "NEEDS_MANUAL_CHECK", "DRAFTED"},
     "NEEDS_MANUAL_CHECK": {"SENT", "CANCELLED"},

@@ -120,6 +120,18 @@ def token_days_left(cfg: Config, now: float | None = None) -> float | None:
     return TESTING_TOKEN_DAYS - ((now if now is not None else time.time()) - t0) / 86400
 
 
+def token_warning(cfg: Config, now: float | None = None) -> str | None:
+    """From day 6 of a Testing-mode token (2 days or less left): one line for Today and for
+    that day's approval emails."""
+    left = token_days_left(cfg, now)
+    if left is None or left > 2:
+        return None
+    if left <= 0:
+        return "Gmail token expired (Testing mode): run `uv run ia gmail auth`"
+    return (f"Gmail token: about {left * 24:.0f} h left (Testing mode): "
+            "run `uv run ia gmail auth` before it expires")  # fmt: skip
+
+
 # ---------------------------------------------------------------- OAuth (owner runs it)
 
 
@@ -272,6 +284,17 @@ class Gmail:
     def send_draft(self, draft_id: str) -> dict[str, Any]:
         return self._call("POST", "/drafts/send", json={"id": draft_id}, timeout=60)
 
+    def send_message(self, raw: bytes, thread_id: str | None = None) -> dict[str, Any]:
+        """Used only for approval requests/status notes to the owner's own address."""
+        msg: dict[str, Any] = {"raw": b64(raw)}
+        if thread_id:
+            msg["threadId"] = thread_id
+        return self._call("POST", "/messages/send", json=msg, timeout=60)
+
+    def get_message_raw(self, msg_id: str) -> bytes:
+        d = self._call("GET", f"/messages/{msg_id}", params={"format": "raw"})
+        return unb64(d["raw"])
+
     def list_messages(self, q: str, max_results: int = 20) -> list[str]:
         d = self._call("GET", "/messages", params={"q": q, "maxResults": max_results})
         return [m["id"] for m in d.get("messages", [])]
@@ -280,7 +303,7 @@ class Gmail:
         d = self._call("GET", f"/messages/{msg_id}", params={
             "format": "metadata",
             "metadataHeaders": ["From", "To", "Subject", "Date", "Message-ID",
-                                "X-Failed-Recipients"],
+                                "X-Failed-Recipients", "X-IA-Approval"],
         })  # fmt: skip
         return _meta(d)
 
@@ -288,7 +311,7 @@ class Gmail:
         d = self._call("GET", f"/threads/{thread_id}", params={
             "format": "metadata",
             "metadataHeaders": ["From", "To", "Subject", "Date", "Message-ID",
-                                "X-Failed-Recipients"],
+                                "X-Failed-Recipients", "X-IA-Approval"],
         })  # fmt: skip
         return [_meta(m) for m in d.get("messages", [])]
 
@@ -318,9 +341,11 @@ class Attachment:
 
 def build_message(*, sender: str, to: str, subject: str, body: str,
                   attachment: Attachment | None = None, in_reply_to: str | None = None,
-                  ) -> bytes:  # fmt: skip
+                  headers: dict[str, str] | None = None) -> bytes:  # fmt: skip
     m = EmailMessage(policy=policy.SMTP)
     m["From"], m["To"], m["Subject"] = sender, to, subject
+    for k, v in (headers or {}).items():
+        m[k] = v
     if in_reply_to:
         m["In-Reply-To"] = m["References"] = in_reply_to
     m.set_content(body, charset="utf-8")

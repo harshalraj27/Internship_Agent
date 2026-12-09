@@ -57,6 +57,7 @@ def _add_outreach_commands() -> None:
 def _add_discovery_commands() -> None:
     from ia.cli_discovery import (
         add_x,
+        approvals_app,
         company_hide,
         daily,
         discover,
@@ -79,6 +80,7 @@ def _add_discovery_commands() -> None:
     app.command("add-x")(add_x)
     app.command()(daily)
     app.add_typer(schedule_app, name="schedule")
+    app.add_typer(approvals_app, name="approvals")
     outreach_app.command("dm-copy")(dm_copy)
     outreach_app.command("dm-sent")(dm_sent)
     outreach_app.command("dm-reply")(dm_reply)
@@ -113,9 +115,20 @@ def serve(reload: bool = False) -> None:
     import uvicorn
 
     cfg = get_config()
-    uvicorn.run(
-        "ia.api.app:create_app", factory=True, host=cfg.api.host, port=cfg.api.port, reload=reload
-    )
+    import threading
+
+    from ia.outreach import approvals
+
+    stop = threading.Event()
+    if not reload:  # email approvals: one poller thread beside the API (decision 018)
+        threading.Thread(target=approvals.run_loop, args=(cfg, stop), daemon=True).start()
+    try:
+        uvicorn.run(
+            "ia.api.app:create_app", factory=True, host=cfg.api.host, port=cfg.api.port,
+            reload=reload,
+        )
+    finally:
+        stop.set()
 
 
 @app.command()

@@ -276,3 +276,49 @@ def company_hide(
         audit.record(s, actor="owner", action="company_hide" if not undo else "company_unhide",
                      entity_type="company", entity_id=company_id, details={"reason": reason})
     console.print(f"{company_id}: {'shown' if undo else 'hidden (not queued by ia daily)'}")
+
+
+approvals_app = typer.Typer(
+    no_args_is_help=True, help="Approve sends by replying to an email (decision 018)"
+)
+
+
+@approvals_app.command("poll")
+def approvals_poll() -> None:
+    """One cycle: send requests for new drafts, read replies, send approved emails in the window."""
+    import httpx
+
+    from ia.outreach import approvals, gmail
+
+    cfg = get_config()
+    try:
+        with httpx.Client(timeout=30) as http:
+            c = approvals.poll(cfg, gmail.Gmail(cfg, http))
+    except approvals.Busy as e:
+        console.print(f"[yellow]{e}[/yellow]")
+        return
+    except (gmail.GmailError, approvals.send.SendError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+    d = c.as_dict()
+    if not d:
+        console.print("nothing to do")
+    for k, v in d.items():
+        for line in v:
+            console.print(f"{k}: {line}")
+
+
+@approvals_app.command("list")
+def approvals_list(limit: int = 30) -> None:
+    """Recent approval requests and what happened to each."""
+    from ia.core.models import ApprovalRequest
+
+    t = Table("id", "outreach", "hash8", "status", "sent", "decided", "result")
+    with session_scope(get_config()) as s:
+        q = select(ApprovalRequest).order_by(ApprovalRequest.id.desc()).limit(limit)
+        for r in s.scalars(q):
+            t.add_row(str(r.id), str(r.outreach_id), r.hash8, r.status,
+                      f"{r.sent_at:%m-%d %H:%M}" if r.sent_at else "",
+                      f"{r.decided_at:%m-%d %H:%M}" if r.decided_at else "",
+                      (r.result or "")[:60])  # fmt: skip
+    console.print(t)

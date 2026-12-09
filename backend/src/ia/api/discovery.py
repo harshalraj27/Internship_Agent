@@ -259,10 +259,7 @@ def make_router(cfg: Config) -> APIRouter:
         run = s.scalar(select(DailyRun).order_by(DailyRun.run_date.desc()).limit(1))
         left = gmail.token_days_left(cfg)
         days = None if left is None else max(0, int(left + 0.999))
-        warn = None
-        if left is not None and left <= 1.5:
-            warn = (f"Gmail token expires in about {max(left, 0) * 24:.0f} h (Testing mode): "
-                    "run `uv run ia gmail auth` today")  # fmt: skip
+        warn = gmail.token_warning(cfg)  # from day 6 of a Testing-mode token
         dms = []
         for o in s.scalars(select(Outreach).where(Outreach.kind == "x_dm",
                                                   Outreach.status.in_(("READY", "DRAFTED")))):
