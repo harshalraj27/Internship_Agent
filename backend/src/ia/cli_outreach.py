@@ -132,7 +132,7 @@ def outreach_setup() -> None:
 @outreach_app.command("queue")
 def outreach_queue(
     contact_id: int,
-    kind: Annotated[str, typer.Option(help="cold|referral|application|speculative")],
+    kind: Annotated[str, typer.Option(help="cold|referral|application|speculative|x_dm")],
     job: Annotated[int | None, typer.Option(help="opportunity id (job kinds)")] = None,
     company: Annotated[str | None, typer.Option(help="company id (speculative)")] = None,
     override: Annotated[str | None, typer.Option(help="reason to override the 7-day rule")] = None,

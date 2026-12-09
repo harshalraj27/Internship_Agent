@@ -50,6 +50,7 @@ class OutreachConfig(BaseModel):
         "application": 120,
         "speculative": 150,
         "followup": 90,
+        "x_dm": 50,  # the 280-character limit is the real bound (validate.dm_chars)
     }
 
 

@@ -34,7 +34,7 @@ from ia.core.models import (
 from ia.outreach import compose, contacts, gmail, personal, queue, send, sync
 from ia.outreach.send import GmailLike
 
-Kind = Literal["cold", "referral", "application", "speculative", "followup"]
+Kind = Literal["cold", "referral", "application", "speculative", "followup", "x_dm"]
 
 
 class ContactOut(BaseModel):
@@ -81,7 +81,7 @@ class ContactStatusIn(BaseModel):
 
 class QueueIn(BaseModel):
     contact_id: int
-    kind: Literal["cold", "referral", "application", "speculative"]
+    kind: Literal["cold", "referral", "application", "speculative", "x_dm"]
     opportunity_id: int | None = None
     company_id: str | None = None
     override_reason: str | None = None

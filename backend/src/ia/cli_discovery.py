@@ -125,3 +125,79 @@ def discovered(
                       (tg.eligibility if tg else "-"), (m.one_liner or "")[:50])  # fmt: skip
         console.print(t)
         console.print(f"{len(rows)} discovered ({utcnow():%Y-%m-%d})")
+
+
+def add_x(
+    url: Annotated[str, typer.Option(help="https://x.com/<handle>/status/<id> (never fetched)")],
+    company: Annotated[str, typer.Option(help="Company name")],
+    as_: Annotated[str, typer.Option("--as", help="opportunity | company")] = "company",
+    text: Annotated[str | None, typer.Option(help="The post text, pasted")] = None,
+    file: Annotated[Path | None, typer.Option(help="A file with the pasted post text")] = None,
+    name: Annotated[str | None, typer.Option(help="Poster's name as shown on X")] = None,
+    website: Annotated[str | None, typer.Option(help="Company website, if known")] = None,
+    title: Annotated[str | None, typer.Option(help="Job title (opportunity)")] = None,
+    location: Annotated[str | None, typer.Option(help="Location as posted")] = None,
+) -> None:
+    """Add a post you saw on X (pasted text; the tool never opens X)."""
+    from ia.discovery import xassist
+
+    body = file.read_text(encoding="utf-8") if file else (text or "")
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            p = xassist.add_x(s, cfg, url=url, text=body, as_=as_, company=company, name=name,
+                              website=website, title=title, location=location)  # fmt: skip
+            console.print(f"x_post {p.id}: {p.url} -> company {p.company_id}, contact "
+                          f"{p.contact_id}" + (f", job {p.opportunity_id}" if p.opportunity_id
+                                                else ""))  # fmt: skip
+            console.print(f"queue a DM: ia outreach queue {p.contact_id} --kind x_dm")
+    except xassist.XError as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from None
+
+
+def dm_copy(outreach_id: int) -> None:
+    """Show an X DM to paste into X yourself (marks it copied)."""
+    from ia.discovery import xassist
+
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            text = xassist.copy_text(s, outreach_id)
+    except xassist.XError as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from None
+    print(text)  # plain, for copying
+    console.print(f"[dim]{len(text)} characters. After sending it in X: "
+                  f"ia outreach dm-sent {outreach_id}[/]")  # fmt: skip
+
+
+def dm_sent(outreach_id: int) -> None:
+    """You sent the DM in X: record it (counts toward the daily cap)."""
+    from ia.discovery import xassist
+
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            xassist.mark_sent(s, cfg, outreach_id)
+    except xassist.XError as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from None
+    console.print(f"outreach {outreach_id}: SENT (DM)")
+
+
+def dm_reply(
+    outreach_id: int,
+    note: Annotated[str | None, typer.Option(help="What they said, briefly")] = None,
+) -> None:
+    """They replied to your DM in X."""
+    from ia.discovery import xassist
+
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            xassist.mark_replied(s, outreach_id, note)
+    except xassist.XError as e:
+        console.print(f"[red]{e}[/]")
+        raise typer.Exit(1) from None
+    console.print(f"outreach {outreach_id}: REPLIED")

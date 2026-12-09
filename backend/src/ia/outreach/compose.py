@@ -26,6 +26,7 @@ from ia.core.ai import claude_batch
 from ia.core.ai.schemas import (
     ComposeClaim,
     ComposePage,
+    ComposeXPost,
     EmailComposeInput,
     EmailComposeOutput,
     EmailSentence,
@@ -49,6 +50,7 @@ from ia.core.models import (
     Project,
     ResumeVariant,
     ResumeVersion,
+    XPost,
     utcnow,
 )
 from ia.outreach import personal, validate
@@ -128,7 +130,14 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
             raise ComposeError(f"outreach {o.id}: the job's JD text is missing ({opp.jd_path})")
         m = session.get(MatchAssessment, opp.id)
         top = {t["claim_id"] for t in json.loads(m.top_claims_json)} if m else set()
-    if o.kind == "speculative" and o.company_id:
+    x_post = None
+    if o.kind == "x_dm":
+        xp = session.scalar(select(XPost).where(XPost.contact_id == contact.id)
+                            .order_by(XPost.id.desc()).limit(1))  # fmt: skip
+        if xp is None:
+            raise ComposeError(f"outreach {o.id}: no pasted X post for this contact")
+        x_post = ComposeXPost(post_id=xp.id, url=xp.url, handle=xp.handle, text=xp.text)
+    if o.kind in ("speculative", "x_dm") and o.company_id:
         rows = session.scalars(
             select(CompanyPage).where(CompanyPage.company_id == o.company_id,
                                       CompanyPage.status == "approved")
@@ -159,11 +168,13 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         role_title=role,
         recipient_name=contact.name,
         recipient_role=contact.role,
+        recipient_greeting=contact.greet_as,
         owner_note=contact.relevance_note,
         jd_text=jd_text,
         pages=pages,
         claims=_claims(session, top),
         previous_email=previous,
+        x_post=x_post,
         revision=revision,
         skills_taxonomy=_taxonomy(cfg),
         banned_phrases=validate.load_list(cfg.config_dir / "banned_phrases.txt"),
@@ -209,7 +220,10 @@ def export(session: Session, cfg: Config) -> tuple[Batch | None, list[str]]:
 # ------------------------------------------------------------------------- rendering
 
 
-def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | None) -> str:
+def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | None,
+                kind: str | None = None) -> str:  # fmt: skip
+    if kind == "x_dm":  # one line, no signature: pasted into X by the owner
+        return f"Hi {greet_as}, " + " ".join(s.text.strip() for s in sentences)
     paras: list[list[str]] = []
     for s in sentences:
         if s.new_paragraph or not paras:
@@ -227,7 +241,7 @@ def resolve_attachment(
     """(PDF, file name shown, variant id): the recommended variant's PDF, the owner's own PDF
     if listed, else the latest good Tectonic compile. Follow-ups carry no attachment."""
     me = personal.load(cfg)
-    if o.kind == "followup":
+    if o.kind in ("followup", "x_dm"):
         return None, me.attachment_name, None
     vid = o.variant_id or me.default_variant
     if vid is None:
@@ -258,9 +272,9 @@ def _store_draft(session: Session, cfg: Config, o: Outreach, *, origin: str, sub
         parsed = [EmailSentence.model_validate(s) for s in sentences]
     except ValidationError:
         parsed = []
-    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature)
+    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature, o.kind)
     att, att_name, vid = resolve_attachment(session, cfg, o)
-    if o.kind != "followup" and o.variant_id is None:
+    if o.kind not in ("followup", "x_dm") and o.variant_id is None:
         o.variant_id = vid
     d = EmailDraft(
         outreach_id=o.id, version=(prev.version + 1) if prev else 1, origin=origin,

@@ -115,7 +115,8 @@ def push_drafts(cfg: Config, gm: GmailLike) -> dict[str, list[str]]:
         raise SendError(f"no signature yet: write it in {me.path} (see `ia outreach setup`)")
     owner_address(cfg)
     with session_scope(cfg) as s:
-        ids = list(s.scalars(select(Outreach.id).where(Outreach.status == "READY")))
+        ids = list(s.scalars(select(Outreach.id).where(Outreach.status == "READY",
+                                                       Outreach.kind != "x_dm")))  # fmt: skip
     for oid in ids:
         with session_scope(cfg) as s:
             o = s.get(Outreach, oid)
@@ -130,7 +131,7 @@ def push_drafts(cfg: Config, gm: GmailLike) -> dict[str, list[str]]:
             d.body = compose.render_body(s.get(Contact, o.contact_id).greet_as,  # type: ignore[union-attr]
                                          [compose.EmailSentence.model_validate(x)
                                           for x in json.loads(d.sentences_json)],
-                                         me.signature)  # fmt: skip
+                                         me.signature, o.kind)  # fmt: skip
             raw, thread_id = _raw_for(s, cfg, gm, o, d)
             if d.gmail_draft_id:
                 try:
@@ -167,6 +168,8 @@ class Review:
 def review(cfg: Config, gm: GmailLike, outreach_id: int) -> Review:
     with session_scope(cfg) as s:
         o = s.get(Outreach, outreach_id)
+        if o is not None and o.kind == "x_dm":
+            raise SendError(f"outreach {outreach_id} is an X DM: the owner sends it in X")
         if o is None or o.status != "DRAFTED":
             raise SendError(f"outreach {outreach_id} is not waiting for approval")
         d = compose.last_draft(s, outreach_id)
@@ -201,6 +204,8 @@ def approve_and_send(
     now = now or utcnow()
     with session_scope(cfg) as s:
         o = s.get(Outreach, outreach_id)
+        if o is not None and o.kind == "x_dm":
+            raise SendError(f"outreach {outreach_id} is an X DM: the owner sends it in X")
         if o is None or o.status != "DRAFTED":
             raise SendError(f"outreach {outreach_id} is not waiting for approval")
         c = s.get(Contact, o.contact_id)

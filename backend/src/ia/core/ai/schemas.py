@@ -193,8 +193,10 @@ For each claim:
 # One email (outreach or follow-up) per task. Built from the trusted DB copy of the task input;
 # the validator (ia.outreach.validate) checks the output against that copy (SPEC §4.3).
 
-EmailKind = Literal["cold", "referral", "application", "speculative", "followup"]
-SentenceKind = Literal["candidate_fact", "opportunity_fact", "company_fact", "connective", "link"]
+EmailKind = Literal["cold", "referral", "application", "speculative", "followup", "x_dm"]
+SentenceKind = Literal["candidate_fact", "opportunity_fact", "company_fact", "connective", "link",
+                       "post_fact"]  # fmt: skip
+X_DM_CHARS = 280  # an X DM opener: greeting + sentences, decision B (links fit or they don't)
 
 
 class ComposeClaim(Strict):
@@ -217,6 +219,15 @@ class ComposePage(Strict):
     text: str
 
 
+class ComposeXPost(Strict):
+    """A post the owner pasted from X (never fetched). Quotes must be exact substrings."""
+
+    post_id: int
+    url: str
+    handle: str
+    text: str
+
+
 class PreviousEmail(Strict):
     subject: str
     body: str
@@ -235,11 +246,13 @@ class EmailComposeInput(Strict):
     role_title: str | None = None
     recipient_name: str
     recipient_role: str | None = None
+    recipient_greeting: str | None = None  # what follows "Hi " (the app adds it)
     owner_note: str | None = None  # the owner's "why this person" note
     jd_text: str | None = None  # job kinds only; quotes must be exact substrings
     pages: list[ComposePage] = Field(default_factory=list)  # accepted company pages
     claims: list[ComposeClaim]
     previous_email: PreviousEmail | None = None  # follow-ups: the email that was sent
+    x_post: ComposeXPost | None = None  # x_dm: the post the owner is replying to
     revision: Revision | None = None  # second attempt: the first output and its errors
     skills_taxonomy: dict[str, list[str]]
     banned_phrases: list[str]
@@ -253,6 +266,7 @@ class EmailSentence(Strict):
     jd_quote: str | None = None
     page_id: int | None = None
     page_quote: str | None = None
+    post_quote: str | None = None  # post_fact: exact substring of x_post.text
     new_paragraph: bool = False
 
 
@@ -278,6 +292,8 @@ Sentence kinds (each sentence is exactly one of these):
   substring of that page's `text`; every number and skill name appears in the quote.
 - `connective`: greetings-free glue ("I would welcome a short conversation about ...").
   No numbers, no skill names, no claims about what the candidate did.
+- `post_fact`: about the X post (`x_dm` only). `post_quote` is an EXACT substring of
+  `x_post.text`; every number and skill name in the sentence appears in that quote.
 - `link`: at most TWO per email, each to a different project's repo. Points to a project's
   code: the sentence contains exactly one
   URL, which must be the `repo_url` of a cited claim (cite >=1 claim of that project); the rest
@@ -299,7 +315,9 @@ Hard rules:
   whether they would consider referring the candidate for that job), `application` (a short
   note to accompany an application), `speculative` (no open posting: interest in interning,
   tied to something quoted from the company's pages), `followup` (one brief, polite nudge
-  about `previous_email`; no new claims needed, no pressure).
+  about `previous_email`; no new claims needed, no pressure), `x_dm` (a direct message on X
+  replying to `x_post`: one post_fact, one or two candidate facts, at most ONE link; the
+  greeting plus all sentences must fit in 280 characters; `subject` is ignored, put "X DM").
 - `owner_note` explains why the owner picked this person; use it to choose the angle, but it
   is not a fact you may state unless a claim or quote supports it.
 - `new_paragraph`: true to start a new paragraph at this sentence.

@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 
-from ia.core.ai.schemas import EmailComposeInput, EmailComposeOutput, EmailSentence
+from ia.core.ai.schemas import X_DM_CHARS, EmailComposeInput, EmailComposeOutput, EmailSentence
 from ia.profile import wording
 from ia.profile.validator import numbers, skill_mentioned, ws
 
@@ -60,6 +60,11 @@ def load_list(path) -> list[str]:  # noqa: ANN001
 
 def term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w])", re.I)
+
+
+def dm_chars(greet_as: str | None, out: EmailComposeOutput) -> int:
+    """Length of the DM as sent: "Hi <name>, " + sentences joined by spaces."""
+    return len(f"Hi {greet_as or 'x'}, " + " ".join(s.text.strip() for s in out.sentences))
 
 
 def word_count(out: EmailComposeOutput) -> int:
@@ -123,9 +128,11 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
         "claim_ids": bool(s.claim_ids),
         "jd_quote": s.jd_quote is not None,
         "page": s.page_id is not None or s.page_quote is not None,
+        "post_quote": s.post_quote is not None,
     }
     allowed = {"candidate_fact": "claim_ids", "opportunity_fact": "jd_quote",
-               "company_fact": "page", "connective": None, "link": "claim_ids"}[s.kind]  # fmt: skip
+               "company_fact": "page", "connective": None, "link": "claim_ids",
+               "post_fact": "post_quote"}[s.kind]  # fmt: skip
     for k, v in used.items():
         if v and k != allowed:
             errs.append(f"{s.kind} must not carry {k}")
@@ -174,6 +181,15 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
             errs.append(f"page_quote not found verbatim on page {s.page_id}: {s.page_quote[:80]!r}")
         else:
             errs += _check_quoted(s, s.page_quote, inp, "page")
+    elif s.kind == "post_fact":
+        if inp.x_post is None:
+            errs.append("post_fact is only for X DMs (this task has no x_post)")
+        elif not s.post_quote or len(ws(s.post_quote)) < 8:
+            errs.append("post_fact needs a post_quote of at least 8 characters")
+        elif ws(s.post_quote) not in ws(inp.x_post.text):
+            errs.append(f"post_quote not found verbatim in the X post: {s.post_quote[:80]!r}")
+        else:
+            errs += _check_quoted(s, s.post_quote, inp, "post")
     else:  # connective
         if numbers(s.text):
             errs.append(f"connective sentences contain no numbers: {sorted(numbers(s.text))}")
@@ -216,7 +232,12 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
         [claims[c].text for c in cited_ids]
         + [s.jd_quote or "" for s in out.sentences]
         + [s.page_quote or "" for s in out.sentences]
+        + [s.post_quote or "" for s in out.sentences]
     )
+    if inp.kind == "x_dm":
+        n = dm_chars(inp.recipient_greeting, out)
+        if n > X_DM_CHARS:
+            errors.append(f"X DM is {n} characters with the greeting; the limit is {X_DM_CHARS}")
     extra = numbers(out.subject) - numbers(support)
     if extra:
         errors.append(f"subject: numbers not in any cited claim or quote: {sorted(extra)}")

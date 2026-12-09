@@ -35,6 +35,7 @@ class Found:
     description: str | None = None
     tags: list[str] = field(default_factory=list)
     is_hiring: bool = False
+    link: str | None = None  # where the owner saw it (e.g. an X post), if no site/YC page
 
 
 def slugify(name: str) -> str:
@@ -99,7 +100,7 @@ def add(session: Session, cfg: Config, found: list[Found]) -> dict[str, list[str
     for f in found:
         cid = existing_id(session, f.name, f.yc_slug) or by_name.get(f.name.lower())
         if cid is None:
-            if not (_https(f.yc_page) or _https(f.website)):
+            if not (_https(f.yc_page) or _https(f.website) or _https(f.link)):
                 out["skipped"].append(f"{f.name}: no https page or website")
                 continue
             cid = _free_id(taken, f.name)
@@ -108,7 +109,7 @@ def add(session: Session, cfg: Config, found: list[Found]) -> dict[str, list[str
             entry: dict[str, Any] = {"id": cid, "name": f.name, "mode": "speculative_only"}
             if _https(f.website):
                 entry["website"] = _https(f.website)
-            entry["careers_url"] = page or _https(f.website)
+            entry["careers_url"] = page or _https(f.website) or _https(f.link)
             if page:
                 entry["public_pages"] = [{"url": page, "kind": "product"}]
             entries.append(entry)

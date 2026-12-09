@@ -28,7 +28,7 @@ from ia.core.models import (
 from ia.outreach import contacts
 
 JOB_KINDS = ("cold", "referral", "application")
-KINDS = (*JOB_KINDS, "speculative")
+KINDS = (*JOB_KINDS, "speculative", "x_dm")  # x_dm: drafted here, sent by the owner in X
 LIVE = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "SENDING")
 SENT_LIKE = ("SENT", "REPLIED", "BOUNCED", "NEEDS_MANUAL_CHECK")
 
@@ -97,7 +97,12 @@ def queue(
         raise QueueError(f"no contact {contact_id}")
     if c.status != "active":
         raise QueueError(f"contact {contact_id} is {c.status}")
-    if not c.email:
+    if kind == "x_dm":
+        from ia.core.models import XPost
+
+        if session.scalar(select(XPost.id).where(XPost.contact_id == c.id)) is None:
+            raise QueueError(f"contact {contact_id} has no pasted X post (ia add-x); no DM")
+    elif not c.email:
         raise QueueError(f"contact {contact_id} has no email address; it cannot be emailed")
 
     opp = None
