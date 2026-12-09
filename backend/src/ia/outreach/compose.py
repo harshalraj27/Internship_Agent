@@ -53,7 +53,7 @@ from ia.core.models import (
     XPost,
     utcnow,
 )
-from ia.outreach import personal, validate
+from ia.outreach import defaults, personal, validate
 
 PAGE_CHARS = 6000  # per page; quotes must come from the text given in the task
 MAX_PAGES = 3
@@ -175,6 +175,7 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         claims=_claims(session, top),
         previous_email=previous,
         x_post=x_post,
+        **defaults.for_input(session, cfg, o.kind, o.company_id),
         revision=revision,
         skills_taxonomy=_taxonomy(cfg),
         banned_phrases=validate.load_list(cfg.config_dir / "banned_phrases.txt"),

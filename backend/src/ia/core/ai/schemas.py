@@ -253,6 +253,11 @@ class EmailComposeInput(Strict):
     claims: list[ComposeClaim]
     previous_email: PreviousEmail | None = None  # follow-ups: the email that was sent
     x_post: ComposeXPost | None = None  # x_dm: the post the owner is replying to
+    # Phase 4 defaults for first emails (outreach/defaults.py); None = no rule.
+    subject_prefix: str | None = None
+    subject_suffix: str | None = None
+    required_claim_ids: list[str] = Field(default_factory=list)
+    lead_project: str | None = None
     revision: Revision | None = None  # second attempt: the first output and its errors
     skills_taxonomy: dict[str, list[str]]
     banned_phrases: list[str]
@@ -318,6 +323,11 @@ Hard rules:
   about `previous_email`; no new claims needed, no pressure), `x_dm` (a direct message on X
   replying to `x_post`: one post_fact, one or two candidate facts, at most ONE link; the
   greeting plus all sentences must fit in 280 characters; `subject` is ignored, put "X DM").
+- Defaults for first emails: if `subject_prefix`/`subject_suffix` are set, the subject is
+  exactly `subject_prefix` + a short hook about the company + `subject_suffix`. Cite every
+  id in `required_claim_ids` that is in `claims`. Lead with a claim of `lead_project` when
+  one fits. Put one `connective` right after the company fact, tying it to the candidate's
+  interest. At most 150 words, at most 2 links.
 - `owner_note` explains why the owner picked this person; use it to choose the angle, but it
   is not a fact you may state unless a claim or quote supports it.
 - `new_paragraph`: true to start a new paragraph at this sentence.

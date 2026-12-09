@@ -157,6 +157,10 @@ def queue(
     elif opp is not None:
         m = session.get(MatchAssessment, opp.id)
         variant = m.variant_id if m else None
+    elif kind == "speculative":  # Phase 4: by company tags (outreach/defaults.py)
+        from ia.outreach import defaults
+
+        variant = defaults.variant(session, cfg, company_id)
     row = Outreach(kind=kind, opportunity_id=opp.id if opp else None, company_id=company_id,
                    company_name=company_name, contact_id=c.id, status="QUEUED",
                    variant_id=variant, compose_attempts=0,

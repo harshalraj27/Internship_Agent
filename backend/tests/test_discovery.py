@@ -4,6 +4,7 @@ CSV import, HN parsing, board-probe verification, mailto capture."""
 from __future__ import annotations
 
 import json
+import shutil
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ import respx
 import yaml
 from sqlalchemy import select
 
+from ia.core.config import REPO_ROOT
 from ia.core.models import Company, DiscoveredCompany, HnPost
 from ia.discovery import buckets, hn, importer, probe, registry, sitepages, yc
 from ia.discovery import settings as dsettings
@@ -21,7 +23,9 @@ from .profile_env import make_profile_cfg
 
 @pytest.fixture
 def cfg(cfg, tmp_path):  # config/ under tmp_path: never the repo's
-    return make_profile_cfg(cfg, tmp_path)
+    c = make_profile_cfg(cfg, tmp_path)
+    shutil.copy(REPO_ROOT / "config" / "discovery.yaml", c.config_dir / "discovery.yaml")
+    return c
 
 
 def _settings(cfg):

@@ -94,8 +94,8 @@ contacts:
 compose:
   # First rule whose tags match picks the lead project (company tags + one-liner + pages).
   lead_project:
-    - project: research-internship-ddpm
-      terms: [ev, electric vehicle, battery, energy, charging, time series, time-series, grid]
+    # research-internship-ddpm is not a lead project: the owner prefers not to lead with the
+    # internship (2026-12-09). It can still be cited as a supporting fact.
     - project: fact-verification
       terms: [retrieval, rag, search, nlp, document, documents, legal, compliance,
               verification, knowledge, fact]
@@ -113,6 +113,8 @@ compose:
   default_variant: ml_genai
   subject_prefix: "Summer 2027 intern: "
   subject_suffix: " (IIT Roorkee)"
+  # Cited in every first email when CONFIRMED (owner, 2026-12-09: availability claim).
+  required_claims: [C-PROFILE-017]
 
 daily:
   schedule_time: "08:30"       # local time (Asia/Kolkata)

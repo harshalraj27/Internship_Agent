@@ -4,10 +4,12 @@ and the owner-only copy -> sent -> replied flow (the tool never sends a DM)."""
 from __future__ import annotations
 
 import json
+import shutil
 
 import pytest
 
 from ia.core.ai.schemas import ComposeXPost
+from ia.core.config import REPO_ROOT
 from ia.core.models import EmailDraft, Outreach
 from ia.discovery import xassist
 from ia.outreach import queue, send
@@ -47,7 +49,9 @@ def test_dm_limit_is_280_characters_with_greeting():
 
 @pytest.fixture
 def xcfg(cfg, tmp_path):
-    return make_profile_cfg(cfg, tmp_path)
+    c = make_profile_cfg(cfg, tmp_path)
+    shutil.copy(REPO_ROOT / "config" / "discovery.yaml", c.config_dir / "discovery.yaml")
+    return c
 
 
 def test_add_x_never_fetches_and_dm_flow_is_owner_only(xcfg, session):

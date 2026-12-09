@@ -238,7 +238,19 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
         n = dm_chars(inp.recipient_greeting, out)
         if n > X_DM_CHARS:
             errors.append(f"X DM is {n} characters with the greeting; the limit is {X_DM_CHARS}")
-    extra = numbers(out.subject) - numbers(support)
+    subj = out.subject
+    if inp.subject_prefix is not None:
+        pre, suf = inp.subject_prefix, inp.subject_suffix or ""
+        if not (subj.startswith(pre) and subj.endswith(suf) and
+                len(subj) > len(pre) + len(suf) + 2):  # fmt: skip
+            errors.append(f"subject must be {pre!r} + a short hook + {suf!r}")
+        else:
+            subj = subj[len(pre):len(subj) - len(suf)]  # the fixed parts are the owner's
+    have = {c.id for c in inp.claims}
+    for rid in inp.required_claim_ids:
+        if rid in have and rid not in cited_ids:
+            errors.append(f"cite {rid} (required in every first email)")
+    extra = numbers(subj) - numbers(support)
     if extra:
         errors.append(f"subject: numbers not in any cited claim or quote: {sorted(extra)}")
     if _URL.search(out.subject) or _EMAIL.search(out.subject):
