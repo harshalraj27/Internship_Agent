@@ -26,3 +26,8 @@ email and asked for a structural fix for future emails.
 actually about; no free-form URLs. Availability is still owner-confirmed like every other claim.
 
 **Risk.** A private repo would give the recipient a 404; check the repo is public before citing.
+
+**Update (owner, 2026-12-09).** Up to **two** `link` sentences per email (`validate.MAX_LINKS`), each to a
+different repo, so one email can link both the debugger and the fact-verification repos. Each
+link still follows every rule above. Prompt version `email-v3`. The daily send cap was raised from
+5 to 10 in the owner's `config/settings.toml` (gitignored; the default stays 5).
