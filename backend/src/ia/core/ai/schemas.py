@@ -258,6 +258,8 @@ class EmailComposeInput(Strict):
     subject_suffix: str | None = None
     required_claim_ids: list[str] = Field(default_factory=list)
     lead_project: str | None = None
+    restricted_project: str | None = None  # never the lead; see restricted_allowed
+    restricted_allowed: bool = False  # True: at most one supporting sentence, no numbers
     revision: Revision | None = None  # second attempt: the first output and its errors
     skills_taxonomy: dict[str, list[str]]
     banned_phrases: list[str]
@@ -326,7 +328,10 @@ Hard rules:
 - Defaults for first emails: if `subject_prefix`/`subject_suffix` are set, the subject is
   exactly `subject_prefix` + a short hook about the company + `subject_suffix`. Cite every
   id in `required_claim_ids` that is in `claims`. Lead with a claim of `lead_project` when
-  one fits. Put one `connective` right after the company fact, tying it to the candidate's
+  one fits. Claims of `restricted_project` are never the lead: if `restricted_allowed` is
+  false do not cite them; if true, at most ONE candidate_fact sentence citing them, placed
+  after a sentence about another project, past tense, with no numbers or results.
+  Put one `connective` right after the company fact, tying it to the candidate's
   interest. At most 150 words, at most 2 links.
 - `owner_note` explains why the owner picked this person; use it to choose the angle, but it
   is not a fact you may state unless a claim or quote supports it.

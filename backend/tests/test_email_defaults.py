@@ -36,3 +36,23 @@ def test_tag_rules_pick_first_matching_rule():
     rules = [{"project": "fv", "terms": ["rag", "search"]}, {"project": "dbg", "terms": ["ai"]}]
     assert defaults.pick(rules, "project", "voice ai for search teams") == ("fv", "search")
     assert defaults.pick(rules, "project", "retail") == (None, None)  # "ai" inside a word
+
+
+R_FACT = {"text": "I also developed diffusion models during a research internship.",
+          "kind": "candidate_fact", "claim_ids": ["C-R-001"]}  # fmt: skip
+SUBJ = "Summer 2027 intern: search at Acme (IIT Roorkee)"
+
+
+def test_research_internship_never_leads_and_at_most_one_supporting_sentence():
+    ok = out(PAGE, S_CONN, S_FACT, R_FACT, subject=SUBJ)
+    allowed = first(restricted_project="Research", restricted_allowed=True)
+    assert errs(ok, allowed) == []
+    lead = out(PAGE, S_CONN, R_FACT, S_FACT, subject=SUBJ)
+    assert any("only as a supporting" in e for e in errs(lead, allowed))
+    two = out(PAGE, S_CONN, S_FACT, R_FACT, R_FACT, subject=SUBJ)
+    assert any("at most one sentence" in e for e in errs(two, allowed))
+    nums = {**R_FACT, "text": "I also trained 3 diffusion models during a research internship."}
+    assert any("no results" in e for e in errs(out(PAGE, S_CONN, S_FACT, nums, subject=SUBJ),
+                                               allowed))  # fmt: skip
+    off = first(restricted_project="Research", restricted_allowed=False)
+    assert any("not cited for this company" in e for e in errs(ok, off))

@@ -94,8 +94,7 @@ contacts:
 compose:
   # First rule whose tags match picks the lead project (company tags + one-liner + pages).
   lead_project:
-    # research-internship-ddpm is not a lead project: the owner prefers not to lead with the
-    # internship (2026-12-09). It can still be cited as a supporting fact.
+    # research-internship-ddpm is never a lead project (owner, 2026-12-09): see supporting.
     - project: fact-verification
       terms: [retrieval, rag, search, nlp, document, documents, legal, compliance,
               verification, knowledge, fact]
@@ -103,6 +102,13 @@ compose:
       terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,
               automation, code, coding, api, backend, b2b]
   default_project: agentic-debugger
+  # Owner rule (2026-12-09): the research internship is never the lead. At most ONE supporting
+  # sentence, after a lead-project sentence, past tense, no results (no numbers), and only when
+  # the company's tags/description match these terms. Otherwise it is not cited at all.
+  supporting:
+    project: research-internship-ddpm
+    terms: [ev, electric vehicle, energy, battery, batteries, time series, time-series,
+            generative ai, generative, machine learning, ml, modelling, modeling]
   variant:
     - variant: backend_sde
       terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,

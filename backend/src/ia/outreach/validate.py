@@ -62,6 +62,32 @@ def term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w])", re.I)
 
 
+def _check_restricted(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
+    """Owner rule: the restricted project (research internship) is never the lead."""
+    proj = {c.id: c.project for c in inp.claims}
+    name = inp.restricted_project
+    errs: list[str] = []
+    seen_other = False
+    uses = 0
+    for i, s in enumerate(out.sentences):
+        projects = {proj.get(c) for c in s.claim_ids} - {None}
+        if name in projects:
+            uses += 1
+            if not inp.restricted_allowed:
+                errs.append(f"sentences[{i}]: {name} is not cited for this company")
+                continue
+            if s.kind != "candidate_fact" or not seen_other:
+                errs.append(f"sentences[{i}]: {name} only as a supporting candidate_fact after "
+                            "a sentence about another project")  # fmt: skip
+            if numbers(s.text):
+                errs.append(f"sentences[{i}]: no results or numbers about {name}")
+        elif projects:
+            seen_other = True
+    if uses > 1 and inp.restricted_allowed:
+        errs.append(f"at most one sentence about {name}")
+    return errs
+
+
 def dm_chars(greet_as: str | None, out: EmailComposeOutput) -> int:
     """Length of the DM as sent: "Hi <name>, " + sentences joined by spaces."""
     return len(f"Hi {greet_as or 'x'}, " + " ".join(s.text.strip() for s in out.sentences))
@@ -246,6 +272,8 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
             errors.append(f"subject must be {pre!r} + a short hook + {suf!r}")
         else:
             subj = subj[len(pre):len(subj) - len(suf)]  # the fixed parts are the owner's
+    if inp.restricted_project:
+        errors += _check_restricted(inp, out)
     have = {c.id for c in inp.claims}
     for rid in inp.required_claim_ids:
         if rid in have and rid not in cited_ids:

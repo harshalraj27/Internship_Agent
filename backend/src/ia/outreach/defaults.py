@@ -8,6 +8,9 @@
   lead      the project to lead with: first `lead_project` rule whose terms appear in the
             company's tags, one-liner and description (directory data), else its approved pages.
   variant   the resume variant for speculative emails, the same way (`variant` rules).
+  support   `supporting.project` (the research internship) is never the lead: at most one
+            supporting sentence after a lead-project sentence, no numbers, and only when the
+            company matches `supporting.terms`; otherwise it is not cited.
 """
 
 from __future__ import annotations
@@ -83,7 +86,12 @@ def for_input(session: Session, cfg: Config, kind: str, company_id: str | None) 
     s = settings(cfg)
     if not s:
         return {}
+    sup = s.get("supporting") or {}
+    sp = session.get(Project, sup["project"]) if sup.get("project") else None
+    text = company_text(session, company_id)
     return {
+        "restricted_project": sp.name if sp else None,
+        "restricted_allowed": bool(sp and any(_has(text, t) for t in sup.get("terms", []))),
         "subject_prefix": s.get("subject_prefix"),
         "subject_suffix": s.get("subject_suffix"),
         "required_claim_ids": list(s.get("required_claims", [])),
