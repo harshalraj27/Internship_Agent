@@ -121,7 +121,21 @@ public: HTTP 200 without signing in). One connective sentence ("summer 2027 … 
 remote") was sent under an **owner override**, with the reason recorded in the draft and the
 audit log. C-PROFILE-016 (availability) was proposed so future emails can cite it instead.
 
-### 6. Owner sends 5 real emails and reports time per email: **1 of 5, in progress**
+### 6. Owner sends 5 real emails and reports time per email: **done (sent); time per email not reported**
+
+Updated 2026-12-09 (from the DB). 8 real emails, each approved on the dashboard for its exact hash:
+```
+outreach 1: speculative SENT Lab0        | sent 2026-12-08 19:37 UTC | domain lab0.ai
+outreach 2: speculative SENT Coulomb AI  | sent 2026-12-09 09:18 UTC | domain coulomb.ai
+outreach 3: speculative SENT Cardboard   | sent 2026-12-09 09:14 UTC | domain cardboard.ai
+outreach 4: speculative SENT Optifye.ai  | sent 2026-12-09 09:14 UTC | domain optifye.ai
+outreach 5: speculative REPLIED SuperKalam | sent 2026-12-09 09:14 UTC | domain kalam.in
+outreach 6: speculative SENT RamAIn      | sent 2026-12-09 10:11 UTC | domain ramain.ai
+outreach 7: speculative SENT Vahan       | sent 2026-12-09 10:11 UTC | domain vahan.ai
+outreach 8: speculative SENT Landeed     | sent 2026-12-09 10:11 UTC | domain landeed.com
+```
+The SuperKalam "reply" arrived 5 s after sending from a no-reply address: an auto-responder,
+not a person (see PHASE_4 limitations). The owner has not reported a time per email yet.
 
 ### Phase 4 essentials (fake Gmail; no live reply or bounce yet)
 
