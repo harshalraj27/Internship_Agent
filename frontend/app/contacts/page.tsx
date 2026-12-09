@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { addContact, importContacts, listContacts, queueOutreach, setContactStatus, type Contact, type ContactIn, type QueueIn } from "@/lib/api";
+import { addContact, importContacts, listContacts, listProposedContacts, queueOutreach, setContactStatus, type Contact, type ContactIn, type QueueIn } from "@/lib/api";
 import { LoadError, Section, fmtDate } from "@/components/ui";
 
 const EMPTY: ContactIn = { name: "", company: "", source: "", email: null, role: null, source_url: null, found_on: null, relevance_note: null };
@@ -70,9 +70,9 @@ function QueueForm({ c }: { c: Contact }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <select className="rounded border px-1 text-xs" value={kind} onChange={(e) => setKind(e.target.value as QueueIn["kind"])}>
-        {["speculative", "cold", "referral", "application"].map((k) => <option key={k}>{k}</option>)}
+        {["speculative", "cold", "referral", "application", "x_dm"].map((k) => <option key={k}>{k}</option>)}
       </select>
-      {kind !== "speculative" && <input className="w-16 rounded border px-1 text-xs" placeholder="job id" value={job} onChange={(e) => setJob(e.target.value)} />}
+      {kind !== "speculative" && kind !== "x_dm" && <input className="w-16 rounded border px-1 text-xs" placeholder="job id" value={job} onChange={(e) => setJob(e.target.value)} />}
       <input className="w-28 rounded border px-1 text-xs" placeholder="override reason" value={override} onChange={(e) => setOverride(e.target.value)} />
       <button className="rounded border px-2 text-xs" disabled={m.isPending} onClick={() => m.mutate()}>Queue</button>
       {m.data && <Link href={`/outreach/${m.data.id}`} className="text-xs text-green-800 underline">queued #{m.data.id}</Link>}
@@ -81,8 +81,45 @@ function QueueForm({ c }: { c: Contact }) {
   );
 }
 
+// Contacts the tool proposed (Phase 4): an address is used only if it was seen verbatim on a
+// fetched page, HN post or public GitHub profile, on the company's own domain. Each row shows
+// where. Founder names without an address are listed but can never be emailed.
+function Proposed() {
+  const q = useQuery({ queryKey: ["contacts", "proposed"], queryFn: listProposedContacts });
+  if (q.error) return <LoadError error={q.error} />;
+  const rows = q.data ?? [];
+  return (
+    <Section title={`Proposed by the tool (${rows.length})`}>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-zinc-500"><th>company</th><th>name</th><th>email</th><th>priority</th><th>seen at (verbatim)</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((c) => (
+            <tr key={c.id} className="border-t align-top">
+              <td className="py-1 pr-2">{c.company_name}</td>
+              <td className="pr-2">{c.name}{c.role ? <div className="text-xs text-zinc-500">{c.role}</div> : null}</td>
+              <td className="pr-2">{c.email ?? <span className="text-zinc-400">no address: not sendable</span>}</td>
+              <td className="pr-2 text-zinc-500">{c.priority}</td>
+              <td className="text-xs">
+                {c.evidence.map((e, i) => (
+                  <div key={i}>
+                    <a href={e.url} className="underline decoration-zinc-300" target="_blank" rel="noreferrer">{e.source_kind}</a>{" "}
+                    <span className="text-zinc-500">“{e.quote.slice(0, 160)}”</span>
+                  </div>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Section>
+  );
+}
+
 export default function ContactsPage() {
   const qc = useQueryClient();
+  const [tab, setTab] = useState<"mine" | "proposed">("mine");
   const q = useQuery({ queryKey: ["contacts"], queryFn: listContacts });
   const status = useMutation({
     mutationFn: (x: { id: number; s: "active" | "blacklisted" }) => setContactStatus(x.id, x.s),
@@ -92,6 +129,14 @@ export default function ContactsPage() {
   return (
     <main className="mx-auto w-full max-w-6xl p-6 space-y-5">
       <h1 className="text-2xl font-semibold">Contacts</h1>
+      <div className="flex gap-2 text-sm">
+        {(["mine", "proposed"] as const).map((k) => (
+          <button key={k} onClick={() => setTab(k)} className={`rounded border px-3 py-1 ${tab === k ? "bg-zinc-900 text-white" : ""}`}>
+            {k === "mine" ? "All contacts" : "Proposed"}
+          </button>
+        ))}
+      </div>
+      {tab === "proposed" ? <Proposed /> : <>
       <Section title={`Contacts (${q.data?.length ?? "…"})`}>
         <table className="w-full text-sm">
           <thead>
@@ -107,7 +152,7 @@ export default function ContactsPage() {
                 <td className="pr-2 text-xs">{c.relevance_note}</td>
                 <td className="pr-2 text-xs">{c.last_sent_at ? fmtDate(c.last_sent_at) : ""}</td>
                 <td className="space-y-1">
-                  {c.sendable && <QueueForm c={c} />}
+                  {(c.sendable || (c.source === "x_post" && c.status === "active")) && <QueueForm c={c} />}
                   <button className="block text-xs text-zinc-500 underline"
                     onClick={() => status.mutate({ id: c.id, s: c.status === "blacklisted" ? "active" : "blacklisted" })}>
                     {c.status === "blacklisted" ? "un-blacklist" : "blacklist"}
@@ -120,6 +165,7 @@ export default function ContactsPage() {
       </Section>
       <AddForm />
       <CsvImport />
+      </>}
     </main>
   );
 }

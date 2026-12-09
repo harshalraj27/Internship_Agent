@@ -115,3 +115,23 @@ export const syncGmail = () => send<ActionOut>("POST", "/sync", {});
 export const getToday = () => request<Today>("/today");
 export const getPipeline = () => request<Pipeline>("/pipeline");
 export const listBatches = () => request<BatchOut[]>("/batches");
+
+// ---- Phase 4: discovery, proposed contacts, X manual assist, Today extras
+export type DiscoverRow = S["DiscoverRow"];
+export type ProposedContact = S["ProposedContact"];
+export type XIn = S["XIn"];
+export type XOut = S["XOut"];
+export type DmOut = S["DmOut"];
+export type TodayExtra = S["TodayExtra"];
+
+export const listDiscover = (bucket?: string, hidden = false) =>
+  request<DiscoverRow[]>(`/discover?hidden=${hidden}${bucket ? `&bucket=${bucket}` : ""}`);
+export const hideCompany = (id: string, hidden: boolean, reason: string) =>
+  send<null>("POST", `/companies/${encodeURIComponent(id)}/hide`, { hidden, reason });
+export const listProposedContacts = () => request<ProposedContact[]>("/contacts/proposed");
+export const addFromX = (body: XIn) => send<XOut>("POST", "/x", body);
+// The tool never sends DMs: copy, then tell it you sent it yourself in X.
+export const dmCopy = (id: number) => send<DmOut>("POST", `/outreach/${id}/dm-copy`, {});
+export const dmSent = (id: number) => send<DmOut>("POST", `/outreach/${id}/dm-sent`, {});
+export const dmReply = (id: number, note: string) => send<DmOut>("POST", `/outreach/${id}/dm-reply`, { note });
+export const getTodayExtra = () => request<TodayExtra>("/today/extra");

@@ -18,8 +18,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="text-zinc-600 hover:text-zinc-900">
               Today
             </Link>
+            <Link href="/discover" className="text-zinc-600 hover:text-zinc-900">
+              Discover
+            </Link>
             <Link href="/contacts" className="text-zinc-600 hover:text-zinc-900">
               Contacts
+            </Link>
+            <Link href="/x" className="text-zinc-600 hover:text-zinc-900">
+              Add from X
             </Link>
             <Link href="/pipeline" className="text-zinc-600 hover:text-zinc-900">
               Pipeline

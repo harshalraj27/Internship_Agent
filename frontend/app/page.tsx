@@ -3,7 +3,7 @@
 // to paste into Claude Code, new replies, follow-ups, and anything that needs you.
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { exportOutreach, getToday, pushDrafts, syncGmail, type ActionOut, type OutreachRow } from "@/lib/api";
+import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, pushDrafts, syncGmail, type ActionOut, type DmOut, type OutreachRow } from "@/lib/api";
 import { LoadError, Section, fmtDate } from "@/components/ui";
 import { ApprovalCard, StatusBadge } from "@/components/outreach";
 
@@ -45,6 +45,70 @@ function Action({ label, fn }: { label: string; fn: () => Promise<ActionOut> }) 
   );
 }
 
+// An X DM the tool drafted. It never sends it: copy, paste in X yourself, then mark it sent.
+function DmCard({ d }: { d: DmOut }) {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries();
+  const copy = useMutation({
+    mutationFn: async () => {
+      const r = await dmCopy(d.id);
+      if (r.text) await navigator.clipboard.writeText(r.text);
+      return r;
+    },
+    onSettled: done,
+  });
+  const sent = useMutation({ mutationFn: () => dmSent(d.id), onSettled: done });
+  const reply = useMutation({ mutationFn: () => dmReply(d.id, window.prompt("What did they say? (short)") ?? ""), onSettled: done });
+  const err = copy.error ?? sent.error ?? reply.error;
+  return (
+    <div className="rounded border bg-white p-3 text-sm space-y-2">
+      <div className="flex items-center gap-2"><StatusBadge value={d.status} /> <Link className="underline" href={`/outreach/${d.id}`}>#{d.id}</Link> <span className="text-zinc-500">{d.text?.length ?? 0}/280</span></div>
+      <p className="whitespace-pre-wrap">{d.text}</p>
+      <div className="flex gap-2">
+        <button className="rounded border px-2 py-1" onClick={() => copy.mutate()}>{copy.isSuccess ? "Copied ✓" : "Copy"}</button>
+        <button className="rounded border px-2 py-1 disabled:opacity-40" disabled={d.status !== "DRAFTED"} onClick={() => sent.mutate()}>I sent it in X</button>
+        <button className="rounded border px-2 py-1 text-zinc-500" onClick={() => reply.mutate()}>Log reply</button>
+      </div>
+      {err && <p className="text-red-700">{(err as Error).message}</p>}
+    </div>
+  );
+}
+
+function Extra() {
+  const q = useQuery({ queryKey: ["today", "extra"], queryFn: getTodayExtra });
+  if (!q.data) return null;
+  const x = q.data;
+  const run = x.daily;
+  const steps = (run?.summary?.steps ?? {}) as Record<string, Record<string, unknown>>;
+  const queued = (steps.queue?.queued as string[] | undefined) ?? [];
+  return (
+    <>
+      {x.gmail_warning && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{x.gmail_warning}</p>}
+      <Section title="Last daily run">
+        {!run ? <p className="text-sm text-zinc-500">No `ia daily` run yet.</p> : (
+          <div className="text-sm space-y-1">
+            <p>
+              {run.run_date}: <b>{run.status}</b>{run.batch_id ? <> · batch <code className="rounded bg-zinc-100 px-1">{run.batch_id}</code></> : null}
+              {x.gmail_days_left != null ? <span className="text-zinc-500"> · Gmail token: {x.gmail_days_left} days left (Testing mode)</span> : null}
+            </p>
+            <p className="text-zinc-600">
+              Discovered: {Object.entries(x.discovered).map(([k, v]) => `${v} ${k}`).join(", ")} ·{" "}
+              <Link href="/discover" className="underline">Discover</Link> · founder names without an address: {x.proposed_names}
+            </p>
+            {queued.length > 0 && <ul className="list-disc pl-5">{queued.map((s) => <li key={s}>{s}</li>)}</ul>}
+            {(run.summary?.errors as string[] | undefined)?.map((e) => <p key={e} className="text-red-700">{e}</p>)}
+          </div>
+        )}
+      </Section>
+      {x.dms_to_send.length > 0 && (
+        <Section title={`X DMs to send yourself (${x.dms_to_send.length})`}>
+          <div className="space-y-3">{x.dms_to_send.map((d) => <DmCard key={d.id} d={d} />)}</div>
+        </Section>
+      )}
+    </>
+  );
+}
+
 export default function TodayPage() {
   const q = useQuery({ queryKey: ["today"], queryFn: getToday });
   if (q.error) return <LoadError error={q.error} />;
@@ -76,6 +140,8 @@ export default function TodayPage() {
         <Action label={`Export batch (${t.queued} queued)`} fn={exportOutreach} />
         <Action label="Make Gmail drafts" fn={pushDrafts} />
       </div>
+
+      <Extra />
 
       <Section title={`Awaiting your approval (${t.awaiting_approval.length})`}>
         {t.awaiting_approval.length === 0 && <p className="text-sm text-zinc-500">Nothing to approve.</p>}
