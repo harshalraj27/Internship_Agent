@@ -5,6 +5,7 @@ and probe for a job board once. Each step is skipped when already done, so re-ru
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -13,9 +14,11 @@ from sqlalchemy.orm import Session
 
 from ia.core import audit
 from ia.core.config import Config
-from ia.core.models import Company, DiscoveredCompany
+from ia.core.models import Company, CompanyPage, DiscoveredCompany, DiscoveryFetch, utcnow
 from ia.discovery import probe, registry, sitepages
 from ia.opportunities import companies, pages
+
+RETRY_PAGES_DAYS = 30
 
 
 def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str, Any],
@@ -25,24 +28,38 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
                            "unverified": []}  # fmt: skip
     entries = companies.load(cfg)
     want = {e.id for e in entries if e.origin == "discovered"} | set(only or [])
-    yc_pages = pages.sync_yaml_pages(session, [e for e in entries if e.id in want], http)
-    out["pages"]["stored"] += len(yc_pages["stored"])
-    out["pages"]["failed"] += yc_pages["failed"]
+    by_id = {e.id: e for e in entries}
     rows = session.scalars(
         select(DiscoveredCompany).where(DiscoveredCompany.company_id.in_(want))
+        .order_by(DiscoveredCompany.first_seen_at, DiscoveredCompany.company_id)
     ).all()
+    since = utcnow() - timedelta(days=RETRY_PAGES_DAYS)
+    recent = set(session.scalars(select(DiscoveryFetch.key).where(
+        DiscoveryFetch.source == "pages", DiscoveryFetch.fetched_at >= since)))  # fmt: skip
     done = 0
     for m in rows:
-        if limit is not None and done >= limit:
-            break
         c = session.get(Company, m.company_id)
         if c is None or c.removed_at is not None:
             continue
-        need_site = not sitepages.has_site_pages(session, c.id, m.website)
+        e = by_id.get(c.id)
+        tried = c.id in recent
+        need_yc = not tried and e is not None and not _have_pages(
+            session, c.id, [p.url for p in e.public_pages])
+        need_site = not tried and not sitepages.has_site_pages(session, c.id, m.website)
         need_probe = m.probe_json is None and c.origin == "discovered"
-        if not (need_site or need_probe):
+        if not (need_yc or need_site or need_probe):
+            continue
+        if limit is not None and done >= limit:
+            out["left"] = out.get("left", 0) + 1
             continue
         done += 1
+        if need_yc or need_site:
+            # Pages that failed are retried after RETRY_PAGES_DAYS, not every day.
+            session.add(DiscoveryFetch(source="pages", key=c.id, status="ok"))
+        if need_yc:
+            r = pages.sync_yaml_pages(session, [e], http)
+            out["pages"]["stored"] += len(r["stored"])
+            out["pages"]["failed"] += r["failed"]
         links: list[str] = []
         if need_site:
             r = sitepages.fetch_site(session, c.id, http)
@@ -65,3 +82,11 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
     if out["boards"]:
         companies.sync_db(session, companies.load(cfg))
     return out
+
+
+def _have_pages(session: Session, company_id: str, urls: list[str]) -> bool:
+    if not urls:
+        return True
+    have = set(session.scalars(select(CompanyPage.url).where(
+        CompanyPage.company_id == company_id, CompanyPage.url.in_(urls))))  # fmt: skip
+    return have >= set(urls)

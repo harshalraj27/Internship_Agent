@@ -190,3 +190,23 @@ def test_fetch_page_collects_links():
     text, title, links = web._parse('<title>T</title><a href="mailto:a@b.example">x</a>')
     assert links == ["mailto:a@b.example"] and title == "T"
     assert json.dumps(links)
+
+
+@respx.mock
+def test_enrich_limit_and_no_daily_retry_of_failed_pages(cfg, session):
+    from ia.discovery import enrich
+
+    st = _settings(cfg)
+    st["probe"]["enabled"] = False
+    registry.add(session, cfg, [registry.Found(name=n, source="yc_oss",
+                                               website=f"https://{n.lower()}.example",
+                                               yc_page=f"https://yc.example/{n.lower()}")
+                                for n in ("Lamco", "Muco")])  # fmt: skip
+    route = respx.get(url__regex=r"https://.*\.example.*").mock(return_value=httpx.Response(404))
+    with httpx.Client() as http:
+        r1 = enrich.enrich(session, cfg, http, st, limit=1)
+        assert r1["left"] == 1 and r1["pages"]["failed"]
+        enrich.enrich(session, cfg, http, st, limit=5)
+        n = route.call_count
+        r3 = enrich.enrich(session, cfg, http, st, limit=5)
+    assert route.call_count == n and "left" not in r3  # failed pages wait 30 days
