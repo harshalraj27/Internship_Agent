@@ -90,7 +90,7 @@ def read(http: httpx.Client, src: dict[str, Any], pause: float = PAUSE_S,
     base = str(r.url)
     listed = {host_of(h) for h in links if h.startswith("http")}
     urls = detail_links(base, links, src)
-    n: dict[str, int] = {"listed": len(urls), "failed": 0, "no_website": 0, "exited": 0, "elsewhere": 0}
+    n = {"listed": len(urls), "failed": 0, "no_website": 0, "exited": 0, "elsewhere": 0}
     rows: list[dict[str, Any]] = []
     for u in urls:
         time.sleep(pause)
