@@ -57,7 +57,8 @@ def build_input(session: Session, company: Company, spec: dict[str, Any],
         and n.lower() != company.name.lower()]  # fmt: skip
     parts: list[str] = []
     desc = rank.description_text(session, company.id)
-    if desc:
+    meta = session.get(DiscoveredCompany, company.id)
+    if desc and (meta is None or meta.source not in ("hn", "x")):  # their text is a post
         parts.append(desc)
     for url, text in session.execute(select(CompanyPage.url, CompanyPage.text).where(
             CompanyPage.company_id == company.id, CompanyPage.status != "rejected")

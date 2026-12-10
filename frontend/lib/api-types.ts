@@ -1257,6 +1257,13 @@ export interface components {
              */
             created_at: string;
         };
+        /** ElsewhereOut */
+        ElsewhereOut: {
+            /** Email */
+            email: string;
+            /** Url */
+            url: string;
+        };
         /** EventOut */
         EventOut: {
             /** Kind */
@@ -1308,6 +1315,15 @@ export interface components {
             output: {
                 [key: string]: unknown;
             };
+        };
+        /** FounderOut */
+        FounderOut: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Links */
+            links: components["schemas"]["LinkOut"][];
         };
         /** GroupIn */
         GroupIn: {
@@ -1380,6 +1396,39 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** LinkOut */
+        LinkOut: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * NeedsContact
+         * @description A best-fit company with no sendable address. Links are for the owner; never fetched.
+         */
+        NeedsContact: {
+            /** Company */
+            company: string;
+            /** Name */
+            name: string;
+            /** One Liner */
+            one_liner: string;
+            /** Domain */
+            domain: string | null;
+            /** Location */
+            location: string | null;
+            /** Skills */
+            skills: string[];
+            /** Links */
+            links: components["schemas"]["LinkOut"][];
+            /** Founders */
+            founders: components["schemas"]["FounderOut"][];
+            /** Elsewhere */
+            elsewhere: components["schemas"]["ElsewhereOut"][];
+            /** Command */
+            command: string;
         };
         /** OpportunityDetail */
         OpportunityDetail: {
@@ -1913,6 +1962,8 @@ export interface components {
             };
             /** Proposed Names */
             proposed_names: number;
+            /** Needs Contact */
+            needs_contact: components["schemas"]["NeedsContact"][];
         };
         /** TopClaim */
         TopClaim: {

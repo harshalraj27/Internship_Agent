@@ -2,7 +2,7 @@
 
   1 sync      Gmail replies/bounces; due follow-ups are queued (skipped if Gmail isn't set up)
   2 scout     boards -> opportunities -> extraction -> eligibility -> score -> targets
-  3 discover  yc-oss hiring.json (+ all.json weekly) and HN "Who is hiring?" (monthly)
+  3 discover  yc-oss all.json (weekly, hiring or not) and HN "Who is hiring?" (monthly)
   4 enrich    pages + board probes for at most `limit` companies
   5 contacts  verbatim-address proposals for the same companies
   6 queue     follow-ups first (already queued by sync), then speculative targets with
@@ -24,6 +24,7 @@ candidates with reasons. No network, nothing queued, nothing stored (rolled back
 
 from __future__ import annotations
 
+import itertools
 import json
 import traceback
 from datetime import datetime
@@ -145,7 +146,7 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
                   top: int = 10) -> dict[str, Any]:  # fmt: skip
     """Queue the best speculative targets (or, with dry_run, list the top `top` that would
     pass both gates, with reasons; `within_cap` says which fit today's room)."""
-    from ia.discovery import contacts_auto
+    from ia.discovery import contacts_auto, fit
 
     out: dict[str, Any] = {"queued": [], "no_contact": [], "below_threshold": 0,
                            "no_skill_match": 0, "one_skill_only": [],
@@ -159,9 +160,8 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
         CompanyTarget.flag == "speculative", Company.removed_at.is_(None),
         CompanyTarget.score.is_not(None))).all()  # fmt: skip
 
-    for t, c in sorted(rows, key=lambda r: -raw_score(r[0])):
-        if (n <= 0 and not dry_run) or (dry_run and len(out["candidates"]) >= top):
-            break
+    ranked = []
+    for t, c in rows:
         if (t.score or 0) < threshold:
             out["below_threshold"] += 1
             continue
@@ -175,9 +175,15 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
         people = good_contacts(session, cfg, c.id, settings, off)
         if off:
             out["off_topic_contact"] += [f"{c.id}: {x}" for x in off]
+        ranked.append((fit.key(t, people[0].priority if people else None), t, c, people))
+    # Fit (domain + skills), then contact quality, then hiring signals.
+    for _, t, c, people in sorted(ranked, key=lambda r: r[0]):
+        if (n <= 0 and not dry_run) or (dry_run and len(out["candidates"]) >= top):
+            break
         if not people:
             out["no_contact"].append(c.id)
             continue
+        n_skills = len(skills_matched(t))
         # Skill gate: min_skills, or one skill plus a target domain, or one skill plus an
         # address from the company's careers page.
         dom = target_domain(t)
@@ -244,7 +250,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         now: datetime | None = None) -> dict[str, Any]:  # fmt: skip
     """Returns the summary. Each step is isolated: one failing step is recorded and the
     rest still run (status `partial`)."""
-    from ia.discovery import contacts_auto, domains, enrich
+    from ia.discovery import contact_sources, contacts_auto, domains, enrich, fit, needs_contact
     from ia.discovery import run as discover_mod
     from ia.discovery import settings as dsettings
     from ia.opportunities import scoring, scout, targets, web
@@ -259,6 +265,11 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
             prev = DailyRun(run_date=day, status="running")
             s.add(prev)
         prev.status, prev.started_at, prev.finished_at = "running", utcnow(), None
+        # The "needs a contact" list of the last finished run (today's, with --force).
+        last = s.scalar(select(DailyRun).where(DailyRun.summary_json != "{}")
+                        .order_by(DailyRun.run_date.desc()).limit(1))  # fmt: skip
+        shown_before = (json.loads(last.summary_json).get("steps", {}).get("needs_contact", {})
+                        .get("top", []) if last else [])  # fmt: skip
     summary: dict[str, Any] = {"date": day, "steps": {}}
     errors: list[str] = []
 
@@ -308,9 +319,20 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 return {"companies": r["companies"], "added": r["added"], "named": r["named"],
                         "marked_low_priority": low}  # fmt: skip
 
-        def do_domains() -> Any:
+        def do_rank() -> Any:  # new companies get a score, so the next steps take the best first
             with session_scope(cfg) as s:
-                targets.compute(s, cfg)  # new companies get a score before being ranked
+                return targets.compute(s, cfg)
+
+        def do_contacts_deep() -> Any:
+            g = gates(cfg)
+            n = int(st.get("contacts", {}).get("deep_per_run", 20))
+            with session_scope(cfg) as s:
+                targets.compute(s, cfg)
+                it = fit.without_contact(s, cfg, st, **g)
+                ids = [c.id for _, c in itertools.islice(it, n)]
+                return contact_sources.deepen_top(s, cfg, st, http, ids)
+
+        def do_domains() -> Any:
             spec = scoring.load_settings(cfg)["speculative"].get("domain_fit", {})
             return domains.classify_due(cfg, spec)
 
@@ -328,24 +350,36 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                     summary["batch_id"] = b.id
                 return {"batch": b.id if b else None, "problems": problems}
 
-        def do_batch_email() -> Any:
-            if not summary.get("batch_id"):
-                return {"skipped": "nothing to compose"}
+        def do_needs_contact() -> Any:
+            with session_scope(cfg) as s:
+                return {"top": [x["company"] for x in needs_contact.top(s, cfg, st)]}
+
+        def do_owner_email() -> Any:
+            top = summary["steps"].get("needs_contact", {}).get("top", [])
+            if top == shown_before:
+                top = []  # the list is repeated only when it changes
+            if not summary.get("batch_id") and not top:
+                return {"skipped": "nothing to compose, no new company needing a contact"}
             if not connected:
                 return {"skipped": "Gmail not connected"}
             with httpx.Client(timeout=30) as gh, session_scope(cfg) as s:
-                sent = batch_mail.notify(s, cfg, gmail.Gmail(cfg, gh), summary["batch_id"])
+                items = needs_contact.top(s, cfg, st) if top else []
+                sent = batch_mail.notify(s, cfg, gmail.Gmail(cfg, gh),
+                                         summary.get("batch_id"), items)  # fmt: skip
             return {"message": sent}
 
         step("sync", do_sync)
         step("scout", do_scout)
         step("discover", do_discover)
+        step("rank", do_rank)
         step("enrich", do_enrich)
-        step("contacts", do_contacts)
         step("domains", do_domains)
+        step("contacts", do_contacts)
+        step("contacts_deep", do_contacts_deep)
         step("queue", do_queue)
         step("batch", do_batch)
-        step("batch_email", do_batch_email)
+        step("needs_contact", do_needs_contact)
+        step("owner_email", do_owner_email)
     finally:
         if own:
             http.close()

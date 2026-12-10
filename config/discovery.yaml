@@ -2,10 +2,9 @@
 # (decision 018). Nothing personal belongs here.
 
 yc:
-  hiring_url: https://raw.githubusercontent.com/yc-oss/api/main/companies/hiring.json
+  # Every active company, hiring or not (owner, 2026-12-10): isHiring is only a score bonus.
   all_url: https://raw.githubusercontent.com/yc-oss/api/main/companies/all.json
-  all_refresh_days: 7          # all.json is large; hiring.json is fetched daily
-  use_all: false               # all.json adds non-hiring companies; off by default
+  all_refresh_days: 7
   status: [Active]
   team_size: [3, 500]          # inclusive; unknown size passes
   # A company is kept if any tag/industry/subindustry contains one of these (case-insensitive).
@@ -90,6 +89,8 @@ contacts:
     other: 60
     press_fallback: 90
   github_org_members: true     # needs GITHUB_TOKEN (free, read-only); skipped without it
+  # Deeper search (contact_sources.py) for this many best-fit companies without an address.
+  deep_per_run: 20
   # Context check (owner, 2026-12-09): the text around an auto-found address (its evidence
   # quote, ~80 characters each side) must be neutral or about hiring/founders (careers, jobs,
   # hiring, join, founders, team). If it names one of these, the contact gets low priority and

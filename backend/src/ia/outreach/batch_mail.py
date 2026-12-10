@@ -1,7 +1,7 @@
 """The "[Batch ready]" email: after `ia daily` exports a batch, tell the owner which command to
 run and for whom. Owner -> owner only, so it is not outreach and does not count toward the cap.
 Header X-IA-Approval: status, and it starts its own thread, so the approvals poll never reads it
-as a command. No batch, no email."""
+as a command. No batch and no new "Needs a contact" list: no email."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ia.core import audit
 from ia.core.config import Config
 from ia.core.models import Contact, Outreach
+from ia.discovery import needs_contact
 from ia.outreach import approvals, send
 from ia.outreach.gmail import build_message
 
@@ -42,9 +43,16 @@ def render(session: Session, batch_id: str) -> tuple[str, str] | None:
     return f"[Batch ready] process batch {batch_id} ({n})", "\n".join(lines)
 
 
-def notify(session: Session, cfg: Config, gm: Sender, batch_id: str) -> str | None:
-    """Send the email; returns its Gmail message ID, or None if there was nothing to say."""
-    mail = render(session, batch_id)
+def notify(session: Session, cfg: Config, gm: Sender, batch_id: str | None,
+           needs: list[dict[str, Any]] | None = None) -> str | None:  # fmt: skip
+    """Send the email; returns its Gmail message ID, or None if there was nothing to say.
+    `needs` (the "Needs a contact" list) is appended, or sent alone when there is no batch."""
+    mail = render(session, batch_id) if batch_id else None
+    if needs:
+        text = needs_contact.render(needs)
+        s = "y" if len(needs) == 1 else "ies"
+        mail = (mail[0], f"{mail[1]}\n\n{'-' * 40}\n\n{text}") if mail else \
+            (f"[Needs a contact] {len(needs)} compan{s}", text)  # fmt: skip
     if mail is None:
         return None
     me = send.owner_address(cfg)
@@ -52,5 +60,5 @@ def notify(session: Session, cfg: Config, gm: Sender, batch_id: str) -> str | No
                         headers={approvals.HEADER: "status"})  # fmt: skip
     res = gm.send_message(raw)
     audit.record(session, actor="system", action="batch_ready_email", entity_type="batch",
-                 entity_id=batch_id, details={"message": res["id"]})  # fmt: skip
+                 entity_id=batch_id or "-", details={"message": res["id"]})  # fmt: skip
     return res["id"]

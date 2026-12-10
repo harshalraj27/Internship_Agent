@@ -56,7 +56,7 @@ def discover(
     enrich: Annotated[bool, typer.Option(help="Fetch pages and probe boards")] = True,
     limit: Annotated[int | None, typer.Option(help="Enrich at most N companies this run")] = None,
 ) -> None:
-    """Find startups: yc-oss hiring.json (+ HN), then pages and board probes for new ones."""
+    """Find startups: yc-oss (hiring or not) + HN, then pages and board probes."""
     from ia.discovery import run as run_mod
 
     cfg = get_config()

@@ -3659,6 +3659,24 @@
         ],
         "title": "DraftOut"
       },
+      "ElsewhereOut": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "url"
+        ],
+        "title": "ElsewhereOut"
+      },
       "EventOut": {
         "properties": {
           "kind": {
@@ -3799,6 +3817,32 @@
           "output"
         ],
         "title": "ExtractionOut"
+      },
+      "FounderOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "links"
+        ],
+        "title": "FounderOut"
       },
       "GroupIn": {
         "properties": {
@@ -4017,6 +4061,109 @@
           "updated_at"
         ],
         "title": "LabelOut"
+      },
+      "LinkOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "LinkOut"
+      },
+      "NeedsContact": {
+        "properties": {
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "one_liner": {
+            "type": "string",
+            "title": "One Liner"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "founders": {
+            "items": {
+              "$ref": "#/components/schemas/FounderOut"
+            },
+            "type": "array",
+            "title": "Founders"
+          },
+          "elsewhere": {
+            "items": {
+              "$ref": "#/components/schemas/ElsewhereOut"
+            },
+            "type": "array",
+            "title": "Elsewhere"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company",
+          "name",
+          "one_liner",
+          "domain",
+          "location",
+          "skills",
+          "links",
+          "founders",
+          "elsewhere",
+          "command"
+        ],
+        "title": "NeedsContact",
+        "description": "A best-fit company with no sendable address. Links are for the owner; never fetched."
       },
       "OpportunityDetail": {
         "properties": {
@@ -5790,6 +5937,13 @@
           "proposed_names": {
             "type": "integer",
             "title": "Proposed Names"
+          },
+          "needs_contact": {
+            "items": {
+              "$ref": "#/components/schemas/NeedsContact"
+            },
+            "type": "array",
+            "title": "Needs Contact"
           }
         },
         "type": "object",
@@ -5799,7 +5953,8 @@
           "gmail_warning",
           "dms_to_send",
           "discovered",
-          "proposed_names"
+          "proposed_names",
+          "needs_contact"
         ],
         "title": "TodayExtra"
       },

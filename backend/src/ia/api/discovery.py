@@ -115,6 +115,37 @@ class DailyOut(BaseModel):
     summary: dict
 
 
+class LinkOut(BaseModel):
+    label: str
+    url: str
+
+
+class FounderOut(BaseModel):
+    name: str
+    title: str
+    links: list[LinkOut]
+
+
+class ElsewhereOut(BaseModel):
+    email: str
+    url: str
+
+
+class NeedsContact(BaseModel):
+    """A best-fit company with no sendable address. Links are for the owner; never fetched."""
+
+    company: str
+    name: str
+    one_liner: str
+    domain: str | None
+    location: str | None
+    skills: list[str]
+    links: list[LinkOut]
+    founders: list[FounderOut]
+    elsewhere: list[ElsewhereOut]  # addresses seen on another domain, not used
+    command: str
+
+
 class TodayExtra(BaseModel):
     daily: DailyOut | None
     gmail_days_left: int | None  # Testing mode only
@@ -122,6 +153,7 @@ class TodayExtra(BaseModel):
     dms_to_send: list[DmOut]
     discovered: dict[str, int]
     proposed_names: int  # founder names without an address (not sendable)
+    needs_contact: list[NeedsContact]
 
 
 def make_router(cfg: Config) -> APIRouter:
@@ -264,6 +296,8 @@ def make_router(cfg: Config) -> APIRouter:
 
     @router.get("/today/extra", response_model=TodayExtra, operation_id="getTodayExtra")
     def today_extra(s: DB) -> TodayExtra:
+        from ia.discovery import needs_contact
+        from ia.discovery import settings as dsettings
         from ia.outreach import compose, gmail
 
         run = s.scalar(select(DailyRun).order_by(DailyRun.run_date.desc()).limit(1))
@@ -286,6 +320,8 @@ def make_router(cfg: Config) -> APIRouter:
                            batch_id=run.batch_id, summary=json.loads(run.summary_json))
             if run else None,
             gmail_days_left=days, gmail_warning=warn, dms_to_send=dms, discovered=counts,
-            proposed_names=names)  # fmt: skip
+            proposed_names=names,
+            needs_contact=[NeedsContact(**x) for x in
+                           needs_contact.top(s, cfg, dsettings.load(cfg))])  # fmt: skip
 
     return router

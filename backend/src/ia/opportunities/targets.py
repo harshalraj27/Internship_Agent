@@ -160,6 +160,9 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
             # Remote work needs no Indian office: no India presence is "no data", not 0.
             sig.pop("india_presence")
         dom = domains.signal(session, c, spec.get("domain_fit", {}))
+        if dom is None and (old := session.get(CompanyTarget, c.id)) is not None:
+            # New page text not classified yet: the last answer stands until it is.
+            dom = json.loads(old.signals_json or "{}").get("_domain")
         if dom is not None and flag == "speculative":
             sig["_domain"] = dom  # daily's skill gate; not part of the score
         sig["_open_relevant_interns"] = {"value": len(verdicts)}

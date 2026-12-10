@@ -1,5 +1,6 @@
 """yc-oss (github.com/yc-oss/api): a public, daily-updated JSON mirror of the YC directory.
-hiring.json daily; all.json weekly when `use_all` is on. Filters and tags in discovery.yaml.
+all.json, weekly. Every active company that passes the filters in discovery.yaml is a candidate;
+isHiring is never a gate (it only adds a few score points, rank.py).
 The data is a mirror and can lag; each company's YC page is fetched directly afterwards."""
 
 from __future__ import annotations
@@ -67,12 +68,14 @@ def parse(raw: bytes, settings: dict[str, Any]) -> tuple[list[registry.Found], d
 
 def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[str, Any],
              *, day: str, refresh_all: bool = False) -> dict[str, Any]:  # fmt: skip
-    """Fetch hiring.json (and all.json if enabled and due). An unchanged file adds nothing."""
+    """Fetch all.json when due. An unchanged file adds nothing."""
     y = settings["yc"]
     out: dict[str, Any] = {"sources": {}}
-    sources = [("yc_hiring", y["hiring_url"])]
-    if y.get("use_all") and (refresh_all or _all_due(session, y)):
+    sources = []
+    if refresh_all or _all_due(session, y):
         sources.append(("yc_all", y["all_url"]))
+    else:
+        out["sources"]["yc_all"] = "not due"
     found: list[registry.Found] = []
     for name, url in sources:
         got = fetchcache.fetch(session, cfg, http, source=name, key=day, url=url)

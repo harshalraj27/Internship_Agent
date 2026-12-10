@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ia.core import audit
 from ia.core.config import Config
 from ia.core.models import Company, CompanyPage, DiscoveredCompany, DiscoveryFetch, utcnow
-from ia.discovery import probe, registry, sitepages
+from ia.discovery import fit, probe, registry, sitepages
 from ia.opportunities import companies, pages
 
 RETRY_PAGES_DAYS = 30
@@ -33,6 +33,8 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
         select(DiscoveredCompany).where(DiscoveredCompany.company_id.in_(want))
         .order_by(DiscoveredCompany.first_seen_at, DiscoveredCompany.company_id)
     ).all()
+    pos = {cid: i for i, cid in enumerate(fit.order(session))}  # best fit first
+    rows = sorted(rows, key=lambda m: pos.get(m.company_id, len(pos)))
     since = utcnow() - timedelta(days=RETRY_PAGES_DAYS)
     recent = set(session.scalars(select(DiscoveryFetch.key).where(
         DiscoveryFetch.source == "pages", DiscoveryFetch.fetched_at >= since)))  # fmt: skip

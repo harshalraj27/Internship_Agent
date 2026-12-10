@@ -3,7 +3,7 @@
 // to paste into Claude Code, new replies, follow-ups, and anything that needs you.
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, pushDrafts, syncGmail, type ActionOut, type DmOut, type OutreachRow } from "@/lib/api";
+import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, pushDrafts, syncGmail, type ActionOut, type DmOut, type OutreachRow, type TodayExtra } from "@/lib/api";
 import { LoadError, Section, fmtDate } from "@/components/ui";
 import { ApprovalCard, StatusBadge } from "@/components/outreach";
 
@@ -74,6 +74,34 @@ function DmCard({ d }: { d: DmOut }) {
   );
 }
 
+// Links open in a new tab; the tool itself never fetches LinkedIn or X.
+function Links({ links }: { links: { label: string; url: string }[] }) {
+  return (
+    <>
+      {links.map((l) => (
+        <a key={l.label + l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="underline decoration-zinc-300">
+          {l.label}
+        </a>
+      ))}
+    </>
+  );
+}
+
+function NeedsContactCard({ c }: { c: TodayExtra["needs_contact"][number] }) {
+  return (
+    <div className="rounded border bg-white p-3 text-sm space-y-1">
+      <p className="flex flex-wrap gap-x-3"><b>{c.name}</b> <Links links={c.links} /></p>
+      <p>{c.one_liner}</p>
+      <p className="text-zinc-500">{c.domain ?? "domain not classified"} · {c.skills.join(", ") || "no skills matched"}{c.location ? ` · ${c.location}` : ""}</p>
+      {c.founders.map((f) => (
+        <p key={f.name} className="flex flex-wrap gap-x-3">{f.name}{f.title ? ` (${f.title})` : ""} <Links links={f.links} /></p>
+      ))}
+      {c.elsewhere.map((e) => <p key={e.email} className="text-zinc-500">Seen, not used (other domain): {e.email}</p>)}
+      <code className="block overflow-x-auto rounded bg-zinc-100 px-1 text-xs">{c.command}</code>
+    </div>
+  );
+}
+
 function Extra() {
   const q = useQuery({ queryKey: ["today", "extra"], queryFn: getTodayExtra });
   if (!q.data) return null;
@@ -100,6 +128,12 @@ function Extra() {
           </div>
         )}
       </Section>
+      {x.needs_contact.length > 0 && (
+        <Section title={`Needs a contact (${x.needs_contact.length})`}>
+          <p className="text-sm text-zinc-500">Best-fit companies with no usable address. Find one yourself, then run the command.</p>
+          <div className="mt-2 space-y-3">{x.needs_contact.map((c) => <NeedsContactCard key={c.company} c={c} />)}</div>
+        </Section>
+      )}
       {x.dms_to_send.length > 0 && (
         <Section title={`X DMs to send yourself (${x.dms_to_send.length})`}>
           <div className="space-y-3">{x.dms_to_send.map((d) => <DmCard key={d.id} d={d} />)}</div>

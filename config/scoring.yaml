@@ -42,6 +42,7 @@ speculative:
     yc_batch_recent_years: 2    # batch year >= this year - N gets the points
     yc_batch_points: 4
     intern_mention_points: 6    # "intern"/"internship" in its HN post or stored pages
+    hiring_points: 2            # YC isHiring, or a post in the HN hiring thread; never a gate
     yc_team_size_as_size: true  # YC directory team size fills size when nothing better exists
   fit_threshold: 55             # `ia daily` queues speculative emails only at/above this score
   # Owner, 2026-12-09: India/size/YC points can't carry a company alone. `ia daily` also needs

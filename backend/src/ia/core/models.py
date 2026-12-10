@@ -626,6 +626,8 @@ class DiscoveredCompany(Base):
     yc_page: Mapped[str | None] = mapped_column(Text)
     is_hiring: Mapped[bool] = mapped_column(Boolean, default=False)
     probe_json: Mapped[str | None] = mapped_column(Text)  # board probe result
+    # {"founders": [{name, title, links}], "company": {github, x, linkedin}, "elsewhere": [...]}
+    links_json: Mapped[str | None] = mapped_column(Text)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # owner: hide from Discover
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

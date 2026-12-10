@@ -56,6 +56,9 @@ def points(session: Session, meta: DiscoveredCompany, cfg: dict[str, Any],
     if why:
         out.append({"name": "intern", "value": float(cfg.get("intern_mention_points", 6)),
                     "note": why})  # fmt: skip
+    if meta.is_hiring and cfg.get("hiring_points"):
+        out.append({"name": "hiring", "value": float(cfg["hiring_points"]),
+                    "note": "says it is hiring"})  # fmt: skip
     return out
 
 

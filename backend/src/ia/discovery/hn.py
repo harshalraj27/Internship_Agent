@@ -77,8 +77,10 @@ def parse_comment(c: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]
 
 
 def relevant(p: dict[str, Any]) -> bool:
-    """Posts that become company targets: India or remote-friendly, and intern/new-grad."""
-    return p["bucket"] in (buckets.INDIA, buckets.REMOTE) and (p["intern"] or p["newgrad"])
+    """Any company in the thread counts (owner, 2026-12-10): no intern or location condition.
+    Only a post whose first line isn't a "Company | Role | ..." header is left out."""
+    name = p["company"] or ""
+    return "|" in p["header"] and 2 <= len(name) <= 60 and "http" not in name
 
 
 def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[str, Any],
@@ -94,7 +96,9 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
         DiscoveryFetch.source == "hn_thread", DiscoveryFetch.key == str(tid),
         DiscoveryFetch.status == "ok"))  # fmt: skip
     if done is not None and items is None:
-        return {"status": f"thread {tid} ({month}) already read", "added": []}
+        # Posts stored before the rule changed (or not linked yet) still become companies.
+        res = _register(session, cfg, tid)
+        return {"status": f"thread {tid} ({month}) already read", "added": res["added"]}
     if items is None:
         got = fetchcache.fetch(session, cfg, http, source="hn_thread", key=str(tid),
                                url=ITEMS_URL.format(id=tid))  # fmt: skip
@@ -107,7 +111,6 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
     else:
         got = None
     cap = int(settings.get("hn", {}).get("max_comments", 600))
-    found: list[registry.Found] = []
     stored = kept = 0
     for c in (items.get("children") or [])[:cap]:
         p = parse_comment(c, settings)
@@ -121,17 +124,29 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
                       location_bucket=p["bucket"], fetched_at=utcnow())  # fmt: skip
         session.add(post)
         stored += 1
-        if relevant(p) and p["company"]:
-            kept += 1
-            found.append(registry.Found(name=p["company"], source="hn", website=p["url"],
-                                        locations=p["header"], location_bucket=p["bucket"],
-                                        one_liner=p["header"][:200],
-                                        is_hiring=True))  # fmt: skip
+        kept += relevant(p)
     if got is not None:
         got.row.item_count = stored
     session.flush()
+    res = _register(session, cfg, tid)
+    return {"status": f"thread {tid} ({month}): {stored} posts, {kept} relevant",
+            "added": res["added"], "skipped": res.get("skipped", [])}
+
+
+def _register(session: Session, cfg: Config, tid: int) -> dict[str, list[str]]:
+    """Unlinked posts of a thread -> companies, then link posts to companies by name."""
+    found: list[registry.Found] = []
+    for post in session.scalars(select(HnPost).where(HnPost.thread_id == tid,
+                                                     HnPost.company_id.is_(None))):  # fmt: skip
+        p = {"company": post.company_name, "header": post.header or ""}
+        if relevant(p):
+            found.append(registry.Found(name=post.company_name or "", source="hn",
+                                        website=post.url, locations=post.header,
+                                        location_bucket=post.location_bucket or buckets.ABROAD,
+                                        one_liner=p["header"][:200],
+                                        is_hiring=True))  # fmt: skip
     res = registry.add(session, cfg, found) if found else {"added": [], "known": [],
-                                                            "skipped": []}  # fmt: skip
+                                                           "skipped": []}  # fmt: skip
     # Link posts to companies (by name) so signals and contact proposals can use them.
     for post in session.scalars(select(HnPost).where(HnPost.thread_id == tid,
                                                      HnPost.company_id.is_(None))):  # fmt: skip
@@ -139,5 +154,5 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
             cid = registry.existing_id(session, post.company_name)
             if cid and session.get(Company, cid) is not None:
                 post.company_id = cid
-    return {"status": f"thread {tid} ({month}): {stored} posts, {kept} relevant",
-            "added": res["added"], "skipped": res.get("skipped", [])}
+    session.flush()
+    return res

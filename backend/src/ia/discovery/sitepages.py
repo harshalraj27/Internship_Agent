@@ -1,5 +1,5 @@
 """Public pages of discovered companies: the YC page (approved, quotable), the website home
-page, and up to three same-site careers/contact/about pages found in its links (stored under
+page, and up to five same-site careers/contact/about pages found in its links (stored under
 the decision-014 rule, so home/careers/contact pages are `generic`: kept for contact
 proposals and signals, never quoted in emails).
 
@@ -24,7 +24,7 @@ from ia.core.models import Company, CompanyPage, DiscoveredCompany
 from ia.opportunities import pages, web
 
 _PAGE_WORDS = re.compile(r"career|jobs|join|hiring|contact|about|team|company", re.I)
-MAX_EXTRA = 3
+MAX_EXTRA = 5
 
 
 def mailtos(links: list[str]) -> list[str]:
@@ -57,7 +57,16 @@ def same_site_links(base: str, links: list[str]) -> list[str]:
             continue
         if _PAGE_WORDS.search(p.path) and u.rstrip("/") != base.rstrip("/") and u not in out:
             out.append(u)
-    return out[:MAX_EXTRA]
+    return sorted(out, key=_link_rank)[:MAX_EXTRA]
+
+
+def _link_rank(url: str) -> int:
+    """Pages most likely to show a person's or a hiring address first (sort is stable)."""
+    path = urlparse(url).path.lower()
+    for i, words in enumerate((r"contact", r"team|about", r"career|jobs|join|hiring")):
+        if re.search(words, path):
+            return i + 10 * (path.rstrip("/").count("/") > 1)  # /jobs/123 after every section
+    return 20
 
 
 def _store_page(session: Session, c: Company, url: str, kind: str, page: web.Page) -> CompanyPage:

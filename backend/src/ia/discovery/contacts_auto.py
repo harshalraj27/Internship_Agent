@@ -259,8 +259,10 @@ def github_seen(cfg: Config, http: httpx.Client, org: str, max_members: int = 30
 
 
 def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, Any],
-            http: httpx.Client | None = None) -> dict[str, list[str]]:  # fmt: skip
-    """Add auto contacts for one company. Returns {"added", "named", "skipped"}."""
+            http: httpx.Client | None = None,
+            extra: list[Seen] | None = None) -> dict[str, list[str]]:  # fmt: skip
+    """Add auto contacts for one company. Returns {"added", "named", "skipped"}. `extra` is
+    what contact_sources.py saw elsewhere; the same rules apply to it."""
     out: dict[str, list[str]] = {"added": [], "named": [], "skipped": []}
     c = session.get(Company, company_id)
     meta = session.get(DiscoveredCompany, company_id)
@@ -269,7 +271,7 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
     cs = settings.get("contacts", {})
     website = (meta.website if meta else None) or c.careers_url
     domain = company_domain(website)
-    seen = collect(session, company_id, settings)
+    seen = collect(session, company_id, settings) + (extra or [])
     if http is not None and cs.get("github_org_members", True):
         for org in github_orgs(session, company_id):
             seen += github_seen(cfg, http, org)
@@ -362,12 +364,15 @@ def propose_due(session: Session, cfg: Config, settings: dict[str, Any], http: h
     from datetime import timedelta
 
     from ia.core.models import DiscoveryFetch
+    from ia.discovery import fit
 
     since = utcnow() - timedelta(days=retry_days)
     recent = set(session.scalars(select(DiscoveryFetch.key).where(
         DiscoveryFetch.source == "contacts", DiscoveryFetch.fetched_at >= since)))  # fmt: skip
     ids = only or [i for i in session.scalars(select(DiscoveredCompany.company_id).order_by(
         DiscoveredCompany.first_seen_at, DiscoveredCompany.company_id)) if i not in recent]
+    pos = {cid: i for i, cid in enumerate(fit.order(session))}  # best fit first
+    ids = ids if only else sorted(ids, key=lambda i: pos.get(i, len(pos)))
     out: dict[str, Any] = {"companies": 0, "added": [], "named": 0, "skipped": 0}
     for cid in ids[:limit] if limit is not None else ids:
         if session.scalar(select(CompanyPage.id).where(CompanyPage.company_id == cid)) is None:

@@ -67,14 +67,16 @@ def test_yc_filters(cfg):
 @respx.mock
 def test_yc_discover_adds_once_and_unchanged_is_noop(cfg, session):
     st = _settings(cfg)
-    data = [_yc("Alphaco", regions=["India"], all_locations="Bengaluru, KA, India"),
+    data = [_yc("Alphaco", regions=["India"], all_locations="Bengaluru, KA, India", isHiring=False),
             _yc("Betaco", regions=["Remote"]), _yc("Food", tags=["Food"], industries=[])]
-    respx.get(st["yc"]["hiring_url"]).mock(return_value=httpx.Response(200, json=data))
+    respx.get(st["yc"]["all_url"]).mock(return_value=httpx.Response(200, json=data))
     with httpx.Client() as http:
         r = yc.discover(session, cfg, http, st, day="2026-12-09")
         assert sorted(r["added"]) == ["alphaco", "betaco"]
-        r2 = yc.discover(session, cfg, http, st, day="2026-12-10")
-    assert r2["sources"]["yc_hiring"] == "unchanged" and r2["added"] == []
+        assert yc.discover(session, cfg, http, st, day="2026-12-10")["sources"] == {
+            "yc_all": "not due"}  # weekly
+        r2 = yc.discover(session, cfg, http, st, day="2026-12-10", refresh_all=True)
+    assert r2["sources"]["yc_all"] == "unchanged" and r2["added"] == []
     m = session.get(DiscoveredCompany, "alphaco")
     assert m.location_bucket == "INDIA" and m.yc_batch == "Winter 2026"
     assert session.get(Company, "betaco").origin == "discovered"
@@ -123,7 +125,8 @@ def test_hn_parse_and_relevance(cfg):
     assert p["company"] == "Deltaco" and p["intern"] and p["bucket"] == buckets.REMOTE
     assert p["url"] == "https://delta.example" and hn.relevant(p)
     q = hn.parse_comment(_comment(2, "Epsco | Senior SRE | Onsite NYC<p>10+ years"), st)
-    assert not hn.relevant(q)
+    assert hn.relevant(q)  # any company in the thread counts (2026-12-10)
+    assert not hn.relevant(hn.parse_comment(_comment(4, "Is anyone hiring juniors?"), st))
     assert hn.parse_comment(_comment(3, ""), st) is None
 
 
@@ -131,12 +134,13 @@ def test_hn_discover_stores_posts_and_adds_relevant(cfg, session):
     st = _settings(cfg)
     items = {"children": [
         _comment(11, "Deltaco | Intern | Remote | https://delta.example<p>Interns welcome"),
-        _comment(12, "Epsco | Staff Eng | Onsite NYC<p>Senior only")]}  # fmt: skip
+        _comment(12, "Epsco | Staff Eng | Onsite NYC | https://epsco.example<p>Senior only"),
+        _comment(13, "Who pays well?")]}  # fmt: skip
     with httpx.Client() as http:
         r = hn.discover(session, cfg, http, st, thread=(99, "2026-12"), items=items)
-    assert r["added"] == ["deltaco"]
+    assert r["added"] == ["deltaco", "epsco"]
     posts = session.scalars(select(HnPost)).all()
-    assert len(posts) == 2
+    assert len(posts) == 3
     assert session.get(HnPost, 11).company_id == "deltaco"
 
 

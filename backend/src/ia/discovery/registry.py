@@ -142,13 +142,13 @@ def upsert_meta(session: Session, cid: str, f: Found) -> DiscoveredCompany:
     for k in ("yc_slug", "yc_batch", "team_size", "locations", "one_liner", "description",
               "website", "yc_page"):  # fmt: skip
         v = getattr(f, k)
-        if v not in (None, ""):
+        if v not in (None, "") and (f.source == "yc_oss" or getattr(row, k) in (None, "")):
             setattr(row, k, v)
     if f.tags:
         row.tags_json = json.dumps(sorted(set(json.loads(row.tags_json or "[]")) | set(f.tags)))
     if f.source == "yc_oss" or row.location_bucket is None:
         row.location_bucket = f.location_bucket
-    row.is_hiring = row.is_hiring or f.is_hiring
+    row.is_hiring = f.is_hiring if f.source == "yc_oss" else (row.is_hiring or f.is_hiring)
     row.last_seen_at = now
     return row
 
