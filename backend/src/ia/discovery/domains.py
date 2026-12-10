@@ -40,8 +40,12 @@ def redact(text: str, names: list[str]) -> str:
     text = re.sub(r"(?m)^Email links:.*$", "", text)
     text = contacts_auto._ADDR.sub("[email]", text)
     text = _PHONE.sub("[number]", text)
+    # Full names and each part of them ("Sanket led engineering at ..."): capitalised words only,
+    # so a first name like "Will" doesn't blank the ordinary word.
     for n in sorted(names, key=len, reverse=True):
         text = re.sub(re.escape(n), "[name]", text, flags=re.I)
+    for part in {p for n in names for p in n.split() if len(p) > 2}:
+        text = re.sub(rf"\b{re.escape(part)}\b", "[name]", text)
     return text
 
 

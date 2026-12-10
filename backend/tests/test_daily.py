@@ -190,3 +190,35 @@ def test_hidden_and_cancelled_companies_are_not_queued(dcfg, session):
     queue.cancel(session, o.id, "owner skip")
     dcfg.outreach.daily_cap = 10
     assert daily.queue_targets(session, dcfg, 55)["queued"] == []
+
+# ---------------------------------------------------------------- "[Batch ready]" email
+class _Mailbox:
+    def __init__(self):
+        self.raw = []
+
+    def send_message(self, raw, thread_id=None):
+        self.raw.append(raw)
+        return {"id": "m1", "threadId": "t1"}
+
+
+def test_batch_ready_email_to_owner_only(dcfg, session, monkeypatch):
+    from email import policy
+    from email.parser import BytesParser
+
+    from ia.outreach import batch_mail
+
+    monkeypatch.setenv("IA_OWNER_ADDRESS", "owner@test.example")
+    gm = _Mailbox()
+    assert batch_mail.notify(session, dcfg, gm, "B1") is None and gm.raw == []  # nothing to do
+    cid = _company(session, dcfg, "Uno", 90)
+    c = _contact(session, cid, "jobs@uno.example", 30)
+    o = queue.queue(session, dcfg, contact_id=c.id, kind="speculative", company_id=cid)
+    o.batch_id, o.status = "B1", "AWAITING_AI"
+    session.flush()
+    assert batch_mail.notify(session, dcfg, gm, "B1") == "m1"
+    m = BytesParser(policy=policy.default).parsebytes(gm.raw[0])
+    assert m["To"] == "owner@test.example" and "owner@test.example" in m["From"]
+    assert m["Subject"] == "[Batch ready] process batch B1 (1 draft)"
+    assert m["X-IA-Approval"] == "status"
+    body = m.get_content()
+    assert "    process batch B1" in body and "jobs@uno.example" in body and "uno" in body.lower()

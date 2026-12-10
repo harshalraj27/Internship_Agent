@@ -248,7 +248,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
     from ia.discovery import run as discover_mod
     from ia.discovery import settings as dsettings
     from ia.opportunities import scoring, scout, targets, web
-    from ia.outreach import compose, gmail, personal, sync
+    from ia.outreach import batch_mail, compose, gmail, personal, sync
 
     day = local_date(cfg, now)
     with session_scope(cfg) as s:
@@ -328,6 +328,15 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                     summary["batch_id"] = b.id
                 return {"batch": b.id if b else None, "problems": problems}
 
+        def do_batch_email() -> Any:
+            if not summary.get("batch_id"):
+                return {"skipped": "nothing to compose"}
+            if not connected:
+                return {"skipped": "Gmail not connected"}
+            with httpx.Client(timeout=30) as gh, session_scope(cfg) as s:
+                sent = batch_mail.notify(s, cfg, gmail.Gmail(cfg, gh), summary["batch_id"])
+            return {"message": sent}
+
         step("sync", do_sync)
         step("scout", do_scout)
         step("discover", do_discover)
@@ -336,6 +345,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         step("domains", do_domains)
         step("queue", do_queue)
         step("batch", do_batch)
+        step("batch_email", do_batch_email)
     finally:
         if own:
             http.close()
