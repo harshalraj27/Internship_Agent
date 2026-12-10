@@ -75,7 +75,7 @@ def parse_detail(url: str, markup: str, src: dict[str, Any], listed: set[str],
     india = m is None or "india" in m.group(1).lower()
     one = _meta(markup)
     return {"name": name, "website": f"https://{urlparse(best).hostname}",
-            "one_liner": None if len(one) < 20 or one.startswith("Founded in") else one[:300],
+            "one_liner": one[:300] if len(one) >= 20 and one[:10] != "Founded in" else None,
             "bucket": buckets.INDIA if india else buckets.ABROAD,
             "exited": bool(_EXITED.search(text)),
             "wanted": re.search(src.get("require", ""), text, re.I) is not None}  # fmt: skip
