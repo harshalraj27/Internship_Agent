@@ -7,7 +7,8 @@ mentioned interns or new grads. Contacts, not companies, were the bottleneck.
 **Choice.**
 - YC pool: all.json, weekly. isHiring only adds `hiring_points` (2). HN: every post with a
   "Company | ..." header counts; the same 2 points.
-- Order: fit (matched skills, plus 2 for a target domain), then the best contact's priority, then
+- Order: fit (target domain, then matched skills up to 3, so a large company's long job ads do not
+  win), then the best contact's priority, then
   the hiring-signal score. Page fetching and contact search use the same order.
 - Contact search (`contact_sources.py`) for the 20 best-fit companies without an address: YC page
   data, contact/about/team pages, linked GitHub profiles and the org's README, SECURITY.md and

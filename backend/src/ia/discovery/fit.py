@@ -13,24 +13,25 @@ from sqlalchemy.orm import Session
 from ia.core.config import Config
 from ia.core.models import Company, CompanyTarget
 
-TARGET_DOMAIN_POINTS = 2  # a target domain counts like two matched skills
+MAX_SKILLS = 3  # beyond this, more skills only mean more job text (large companies' boards)
 
 
 def signals(t: CompanyTarget) -> dict[str, Any]:
     return json.loads(t.signals_json or "{}")
 
 
-def points(sig: dict[str, Any]) -> int:
+def points(sig: dict[str, Any]) -> tuple[int, int]:
+    """(1 if its domain is a target, matched skills up to MAX_SKILLS); higher is better."""
     n = len(sig.get("skill_overlap", {}).get("matched", []))
-    return n + (TARGET_DOMAIN_POINTS if sig.get("_domain", {}).get("target") else 0)
-
+    return int(bool(sig.get("_domain", {}).get("target"))), min(n, MAX_SKILLS)
 
 def key(t: CompanyTarget, contact_priority: int | None = None) -> tuple:
     """Sort key, best first: fit, then the best contact's priority (lower is better; no
     contact last), then the hiring-signal score."""
     sig = signals(t)
     raw = sig.get("_raw_score", {}).get("value")
-    return (-points(sig), 999 if contact_priority is None else contact_priority,
+    domain, skills = points(sig)
+    return (-domain, -skills, 999 if contact_priority is None else contact_priority,
             -(raw if raw is not None else t.score or 0), t.company_id)  # fmt: skip
 
 
