@@ -60,6 +60,7 @@ class ProviderConfig(BaseModel):
     key_env: str
     model: str
     requests_per_minute: int = 10  # spacing: one request every 60/rpm seconds
+    tokens_per_minute: int | None = None  # spaces out large requests; None = not limited
     # Requests sent today (UTC day, counted from ai_calls). None = no cap known. Set it from the
     # provider's own rate-limit page; when reached, the provider is skipped until tomorrow.
     requests_per_day: int | None = None

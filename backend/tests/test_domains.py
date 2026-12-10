@@ -11,7 +11,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from ia.core.ai.schemas import CompanyDomainInput
+from ia.core.ai.schemas import CompanyDomainBatchInput, CompanyDomainInput
 from ia.core.config import REPO_ROOT
 from ia.core.db import session_scope
 from ia.core.models import (
@@ -23,7 +23,7 @@ from ia.core.models import (
     utcnow,
 )
 from ia.discovery import contacts_auto as ca
-from ia.discovery import daily, domains, registry
+from ia.discovery import daily, domains, fit, registry
 from ia.discovery import settings as dsettings
 
 from .profile_env import make_profile_cfg
@@ -155,16 +155,20 @@ def test_skill_gate_two_skills_or_one_with_domain_or_careers_page(dcfg, session)
 # ---------------------------------------------------------------- domain classification
 
 
-def _reply(domain, quote):
-    body = {"choices": [{"message": {"content": json.dumps({"domain": domain, "quote": quote})}}]}
+def _reply(answer):
+    """A fake provider: answer(company) -> (domain, quote) for each company in the request."""
     sent = []
 
     def handler(req):
+        body = json.loads(req.content)
         sent.append(req.content.decode())
-        return httpx.Response(200, json=body)
+        user = body["messages"][1]["content"].split("\n")[1]
+        res = [dict(zip(("id", "domain", "quote"), (c["id"], *answer(c)), strict=True))
+               for c in json.loads(user)["companies"]]  # fmt: skip
+        content = json.dumps({"results": res})
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
     return httpx.Client(transport=httpx.MockTransport(handler)), sent
-
 
 def _provider(cfg, monkeypatch):
     from ia.core.config import ProviderConfig
@@ -182,7 +186,7 @@ def test_classified_once_per_text_without_contacts(dcfg, session, monkeypatch):
     page(session, cid, "https://acme.example/", "Reach Person One at p1@acme.example or "
          "+91 98765 43210.\n\nEmail links: p1@acme.example")  # fmt: skip
     session.commit()
-    client, sent = _reply("agents_llm", "agents that answer support tickets")
+    client, sent = _reply(lambda c: ("agents_llm", "agents that answer support tickets"))
     assert domains.classify_due(dcfg, SPEC, client=client)["classified"] == 1
     assert domains.classify_due(dcfg, SPEC, client=client)["classified"] == 0 and len(sent) == 1
     for private in ("p1@acme", "98765", "Person One", "Person Two"):
@@ -200,13 +204,70 @@ def test_bad_answers_are_refused_and_the_run_is_capped(dcfg, session, monkeypatc
     for n in ("Aa", "Bb", "Cc"):
         company(session, dcfg, n)
     session.commit()
-    client, sent = _reply("made_up_domain", "not in the text at all")
+    client, sent = _reply(lambda c: ("made_up_domain", "not in the text at all"))
     r = domains.classify_due(dcfg, SPEC, limit=2, client=client)
-    assert (r["classified"], r["failed"], len(sent)) == (0, 2, 2) and r["stopped"]
+    assert (r["classified"], r["failed"], len(sent)) == (0, 2, 2)  # one request, one retry
+    assert "max 2 companies" in r["stopped"]
     dcfg.free_api.providers[0].requests_per_day = 2  # already used today
     r = domains.classify_due(dcfg, SPEC, client=client)
     assert r["failed"] == 0 and "no free-API budget" in r["stopped"] and len(sent) == 2
 
+
+def test_one_request_classifies_many_and_one_bad_answer_costs_one(dcfg, session, monkeypatch):
+    _provider(dcfg, monkeypatch)
+    for n in ("Aa", "Bb", "Cc", "Dd", "Ee"):
+        company(session, dcfg, n)
+    session.commit()
+    quote = " makes agents that answer support tickets"
+    # Cc's quote is another company's text: refused for Cc only.
+    client, sent = _reply(lambda c: ("agents_llm", ("Aa" if c["company"] == "Cc"
+                                                    else c["company"]) + quote))  # fmt: skip
+    r = domains.classify_due(dcfg, {**SPEC, "batch_size": 5}, client=client)
+    assert (r["classified"], r["failed"], r["left"], len(sent)) == (4, 1, 1, 2)
+    with session_scope(dcfg) as s:
+        assert domains.due(s, SPEC) == ["cc"]
+
+
+def test_providers_take_turns(dcfg, session, monkeypatch):
+    _provider(dcfg, monkeypatch)
+    p = dcfg.free_api.providers[0]
+    dcfg.free_api.providers = [p, p.model_copy(update={"name": "u", "model": "m2"})]
+    for n in ("Aa", "Bb", "Cc", "Dd"):
+        company(session, dcfg, n)
+    session.commit()
+    client, sent = _reply(lambda c: ("other", c["text"][:20]))
+    domains.classify_due(dcfg, {**SPEC, "batch_size": 1}, client=client)
+    assert [json.loads(x)["model"] for x in sent] == ["m", "m2", "m", "m2"]
+
+
+def test_batch_input_refuses_addresses():
+    with pytest.raises(ValidationError):
+        CompanyDomainBatchInput.model_validate({
+            "companies": [{"id": "1", "company": "A", "text": "write to a@b.co please, thanks"}],
+            "domains": {"a": "b", "c": "d"}})  # fmt: skip
+
+
+def test_equal_fit_prefers_india_and_remote_over_abroad(session, dcfg):
+    for name, bucket in (("Aab", "ABROAD_ONSITE"), ("Rem", "REMOTE_FRIENDLY"), ("Ind", "INDIA"),
+                         ("Fit", "ABROAD_ONSITE")):  # fmt: skip
+        skills = ("python", "llm") if name == "Fit" else ("python",)
+        t = session.get(CompanyTarget, company(session, dcfg, name, skills, "agents_llm"))
+        sig = json.loads(t.signals_json)
+        sig["_discovery"] = {"items": [{"name": "location", "value": 0, "note": bucket}]}
+        t.signals_json = json.dumps(sig)
+    session.flush()
+    assert fit.order(session) == ["fit", "ind", "rem", "aab"]  # better fit still comes first
+
+
+def test_named_personal_address_greets_that_person(dcfg, session):
+    st = dsettings.load(dcfg)
+    cid = company(session, dcfg, "Evi")
+    for email, who in (("charles@evi.example", "Charles Winter"), ("evi@evi.example", "Evi"),
+                       ("hello@evi.example", "Hello"), ("ops@evi.example", "Sam Lee")):  # fmt: skip
+        contact(session, cid, email, quote=f"{who} (public GitHub profile email: {email})")
+    ca.recheck_context(session, st)
+    got = {c.email.split("@")[0]: c.greet_as for c in session.query(Contact)}
+    assert got == {"charles": "Charles", "evi": "Team", "hello": "Team", "ops": "Team"}
 
 def test_input_model_refuses_addresses_and_extra_fields():
     ok = {"company": "A", "text": "x" * 30, "domains": {"a": "b", "c": "d"}}

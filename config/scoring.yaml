@@ -54,7 +54,9 @@ speculative:
   # target_domains, or the address is on the company's careers/jobs/join page.
   auto_queue_min_skill_matches: 2
   domain_fit:          # free API, public company text only (discovery/domains.py, decision 019)
-    max_per_run: 60    # requests per `ia daily`, after job descriptions had their turn
+    max_companies_per_run: 600   # per `ia daily`, after job descriptions had their turn
+    batch_size: 15               # companies per request (at most 20)
+    batch_chars: 12000           # ...and at most this much company text per request
     target_domains: [agents_llm, dev_tools, ml_infra, retrieval_nlp, data_platforms, backend_infra]
     domains:
       agents_llm: AI agents or applications whose core is a large language model

@@ -7,8 +7,9 @@ Text sent  company name, YC one-liner/description, and the company's own stored 
            of contacts/founders we know are removed first: contacts never go to a free API.
 Cache      the AI cache key includes the exact text, so a company is classified again only when
            its stored text (or the domain list) changes. Nothing else is stored.
-Budget     at most domain_fit.max_per_run requests per run, stopping as soon as every provider
-           is cooling down or over its daily cap. The rest wait for the next run.
+Budget     batch_size companies per request, at most max_companies_per_run per run, the free
+           providers taken in turn. It stops as soon as every provider is cooling down or over
+           its daily cap; the rest wait for the next run.
 """
 
 from __future__ import annotations
@@ -22,9 +23,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ia.core.ai import cache, quota
-from ia.core.ai.base import get_spec
+from ia.core.ai.base import domain_results, get_spec
 from ia.core.ai.router import run_task
-from ia.core.ai.schemas import CompanyDomainInput, CompanyDomainOutput
+from ia.core.ai.schemas import (
+    CompanyDomainBatchInput,
+    CompanyDomainInput,
+    CompanyDomainItem,
+    CompanyDomainOutput,
+)
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import Company, CompanyPage, CompanyTarget, Contact, DiscoveredCompany
@@ -111,29 +117,79 @@ def due(session: Session, spec: dict[str, Any]) -> list[str]:
     return [r[-1] for r in sorted(rows)]
 
 
+def _chunks(rows: list[tuple[str, CompanyDomainInput]], size: int, chars: int,
+            ) -> list[list[tuple[str, CompanyDomainInput]]]:  # fmt: skip
+    """Groups of at most `size` companies and `chars` characters of text (one always fits)."""
+    out: list[list[tuple[str, CompanyDomainInput]]] = []
+    used = 0
+    for row in rows:
+        n = len(row[1].text)
+        if not out or len(out[-1]) >= size or used + n > chars:
+            out.append([])
+            used = 0
+        out[-1].append(row)
+        used += n
+    return out
+
+
+def classify_batch(session: Session, cfg: Config, rows: list[tuple[str, CompanyDomainInput]], *,
+                   rotate: int = 0, client: httpx.Client | None = None,
+                   ) -> dict[str, CompanyDomainOutput]:  # fmt: skip
+    """One request for several companies. Usable answers go in the cache under each company's
+    own single-company key, so nothing downstream knows about batches."""
+    inp = CompanyDomainBatchInput(
+        companies=[CompanyDomainItem(id=str(i), company=x.company, text=x.text)
+                   for i, (_, x) in enumerate(rows, 1)],
+        domains=rows[0][1].domains)  # fmt: skip
+    res = run_task(session, cfg, "company_domain_batch", inp, client=client, rotate=rotate)
+    if res.output is None:
+        return {}
+    good = domain_results(inp, res.output)
+    out: dict[str, CompanyDomainOutput] = {}
+    for i, (cid, x) in enumerate(rows, 1):
+        if (ans := good.get(str(i))) is not None:
+            cache.put(session, get_spec("company_domain"), x, ans, backend=res.backend or "",
+                      provider=res.provider, model=res.model)  # fmt: skip
+            out[cid] = ans
+    return out
+
+
 def classify_due(cfg: Config, spec: dict[str, Any], *, limit: int | None = None,
                  client: httpx.Client | None = None) -> dict[str, Any]:  # fmt: skip
-    out: dict[str, Any] = {"classified": 0, "failed": 0, "left": 0, "stopped": None}
+    """Classify up to `limit` companies, `batch_size` per request, taking the free providers in
+    turn. Companies without a usable answer get one more try at the end of the run."""
+    out: dict[str, Any] = {"classified": 0, "failed": 0, "requests": 0, "no_text": 0,
+                           "left": 0, "stopped": None}  # fmt: skip
     if not spec.get("domains"):
         return out
+    limit = int(spec.get("max_companies_per_run", 600)) if limit is None else limit
+    size, chars = int(spec.get("batch_size", 15)), int(spec.get("batch_chars", 12000))
+    rows: list[tuple[str, CompanyDomainInput]] = []
     with session_scope(cfg) as s:
-        ids = due(s, spec)
-    limit = int(spec.get("max_per_run", 60)) if limit is None else limit
-    tried = 0
-    for cid in ids:
-        if tried >= limit:
-            out["stopped"] = f"max {limit} per run"
-            break
-        with session_scope(cfg) as s:  # one transaction per company: the DB isn't held
-            if not quota.available(s, cfg):
-                out["stopped"] = f"no free-API budget: {quota.blocked(s, cfg)}"
-                break
+        for cid in due(s, spec):
             c = s.get(Company, cid)
             inp = build_input(s, c, spec) if c else None
             if inp is None:
-                continue
-            tried += 1
-            res = run_task(s, cfg, "company_domain", inp, client=client)
-            out["classified" if res.output is not None else "failed"] += 1
-    out["left"] = len(ids) - tried
+                out["no_text"] += 1
+            else:
+                rows.append((cid, inp))
+    todo, waiting = rows[:limit], len(rows) - min(limit, len(rows))
+    if waiting:
+        out["stopped"] = f"max {limit} companies per run"
+    done: set[str] = set()
+    tried: set[str] = set()
+    for _ in range(2):  # second pass: the ones that got no usable answer
+        for chunk in _chunks([r for r in todo if r[0] not in done], size, chars):
+            with session_scope(cfg) as s:  # one transaction per request
+                if not quota.available(s, cfg):
+                    out["stopped"] = f"no free-API budget: {quota.blocked(s, cfg)}"
+                    break
+                got = classify_batch(s, cfg, chunk, rotate=out["requests"], client=client)
+            out["requests"] += 1
+            tried |= {cid for cid, _ in chunk}
+            done |= got.keys()
+        if out["stopped"] and "budget" in out["stopped"]:
+            break
+    out["classified"], out["failed"] = len(done), len(tried - done)
+    out["left"] = len(rows) - len(done)
     return out

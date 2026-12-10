@@ -99,7 +99,7 @@ contacts:
                     partner, partners, partnership, partnerships, introduction, introductions,
                     introduce, intro, insurance claim, insurance claims, claims, billing,
                     pricing, refund, refunds, complaint, complaints, enquiry, enquiries,
-                    inquiry, inquiries, book a call,
+                    inquiry, inquiries, book a call, use case, use cases,
                     "fraud*", "scam*", suspicious, phishing, "impersonat*"]   # * = any ending
   # Shared inboxes that are low priority (never auto-queued) unless the address is on one of the
   # company's careers/jobs/join pages (owner, 2026-12-10).

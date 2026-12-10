@@ -232,7 +232,7 @@ def daily(
 
 
 def domains_cmd(
-    limit: Annotated[int | None, typer.Option(help="max requests (default: config)")] = None,
+    limit: Annotated[int | None, typer.Option(help="max companies (default: config)")] = None,
 ) -> None:
     """Classify companies' product domain from public text (free API, cached per text)."""
     from ia.discovery import domains

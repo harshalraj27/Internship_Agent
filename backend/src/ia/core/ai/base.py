@@ -125,7 +125,44 @@ def _domain_is_grounded(inp: BaseModel, out: BaseModel) -> list[str]:
     return errors
 
 
+def domain_results(inp: BaseModel, out: BaseModel) -> dict[str, schemas.CompanyDomainOutput]:
+    """The usable results of a batch, by company id. Each is checked exactly like a single
+    classification (known domain, quote verbatim in that company's own text), so one bad answer
+    costs one company, not the batch."""
+    assert isinstance(inp, schemas.CompanyDomainBatchInput)
+    assert isinstance(out, schemas.CompanyDomainBatchOutput)
+    by_id = {c.id: c for c in inp.companies}
+    good: dict[str, schemas.CompanyDomainOutput] = {}
+    for r in out.results:
+        c = by_id.get(r.id)
+        if c is None or r.id in good:
+            continue
+        one = schemas.CompanyDomainInput(company=c.company, text=c.text, domains=inp.domains)
+        ok, _ = validate_output(REGISTRY["company_domain"], one,
+                                {"domain": r.domain, "quote": r.quote})  # fmt: skip
+        if ok is not None:
+            good[r.id] = ok  # type: ignore[assignment]
+    return good
+
+
+def _batch_is_mostly_grounded(inp: BaseModel, out: BaseModel) -> list[str]:
+    assert isinstance(inp, schemas.CompanyDomainBatchInput)
+    n = len(domain_results(inp, out))
+    return [] if 2 * n >= len(inp.companies) else [
+        f"only {n} of {len(inp.companies)} results are usable"]  # fmt: skip
+
+
 REGISTRY: dict[str, TaskSpec] = {
+    "company_domain_batch": TaskSpec(
+        name="company_domain_batch",
+        data_class=DataClass.PUBLIC_COMPANY,
+        input_model=schemas.CompanyDomainBatchInput,
+        output_model=schemas.CompanyDomainBatchOutput,
+        prompt_version="domain-batch-v1",
+        instructions=schemas.COMPANY_DOMAIN_BATCH_INSTRUCTIONS,
+        backends=(Backend.FREE_API,),
+        semantic_check=_batch_is_mostly_grounded,
+    ),
     "company_domain": TaskSpec(
         name="company_domain",
         data_class=DataClass.PUBLIC_COMPANY,

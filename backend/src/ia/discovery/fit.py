@@ -1,5 +1,6 @@
 """Fit-first order for speculative companies (owner, 2026-12-10): domain + skills, then contact
-quality, then hiring signals. No posting or "hiring" flag is ever required."""
+quality, then hiring signals; at equal fit, India/remote before abroad-onsite. No posting or
+"hiring" flag is ever required."""
 
 from __future__ import annotations
 
@@ -25,13 +26,21 @@ def points(sig: dict[str, Any]) -> tuple[int, int]:
     n = len(sig.get("skill_overlap", {}).get("matched", []))
     return int(bool(sig.get("_domain", {}).get("target"))), min(n, MAX_SKILLS)
 
+
+def abroad_onsite(sig: dict[str, Any]) -> bool:
+    return any(p.get("name") == "location" and p.get("note") == "ABROAD_ONSITE"
+               for p in sig.get("_discovery", {}).get("items", []))  # fmt: skip
+
+
 def key(t: CompanyTarget, contact_priority: int | None = None) -> tuple:
-    """Sort key, best first: fit, then the best contact's priority (lower is better; no
-    contact last), then the hiring-signal score."""
+    """Sort key, best first: fit, then India/remote-friendly before abroad-onsite (owner,
+    2026-12-11), then the best contact's priority (lower is better; no contact last), then
+    the hiring-signal score."""
     sig = signals(t)
     raw = sig.get("_raw_score", {}).get("value")
     domain, skills = points(sig)
-    return (-domain, -skills, 999 if contact_priority is None else contact_priority,
+    return (-domain, -skills, abroad_onsite(sig),
+            999 if contact_priority is None else contact_priority,
             -(raw if raw is not None else t.score or 0), t.company_id)  # fmt: skip
 
 

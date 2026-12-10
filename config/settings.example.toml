@@ -73,4 +73,5 @@ base_url = "https://api.groq.com/openai/v1"
 key_env = "GROQ_API_KEY"
 model = "openai/gpt-oss-120b"
 requests_per_minute = 20
+tokens_per_minute = 8000     # commonly reported free limit; spaces out large requests
 timeout_s = 60

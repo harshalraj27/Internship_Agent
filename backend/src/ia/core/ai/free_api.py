@@ -66,9 +66,13 @@ def start_cooldown(provider: ProviderConfig) -> None:
     _cooldown_until[provider.name] = time.monotonic() + provider.cooldown_s
 
 
-def _wait_for_slot(provider: ProviderConfig, sleep: Callable[[float], None] = time.sleep) -> None:
-    """Simple per-process limiter: at most `requests_per_minute` calls, evenly spaced."""
+def _wait_for_slot(provider: ProviderConfig, sleep: Callable[[float], None] = time.sleep,
+                   tokens: int = 0) -> None:  # fmt: skip
+    """Simple per-process limiter: at most `requests_per_minute` calls, evenly spaced, and
+    further apart when a request's estimated `tokens` would pass `tokens_per_minute`."""
     interval = 60.0 / max(provider.requests_per_minute, 1)
+    if provider.tokens_per_minute:
+        interval = max(interval, 60.0 * tokens / provider.tokens_per_minute)
     with _lock:
         now = time.monotonic()
         wait = _last_call.get(provider.name, -1e9) + interval - now
@@ -90,6 +94,11 @@ def build_messages(spec: TaskSpec, inp: BaseModel) -> list[dict[str, str]]:
         "<<<END_UNTRUSTED_DATA>>>"
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def estimate_tokens(spec: TaskSpec, inp: BaseModel) -> int:
+    """Rough size of a request: ~4 characters per token, plus room for the answer."""
+    return sum(len(m["content"]) for m in build_messages(spec, inp)) // 4 + 1500
 
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
@@ -163,6 +172,7 @@ def run(
     client: httpx.Client | None = None,
     on_attempt: Callable[[Attempt], None] = lambda a: None,
     skip: Collection[str] = (),
+    rotate: int = 0,
 ) -> FreeApiResult:
     """`skip`: providers the router found out of budget (quota.blocked); no request, no log."""
     check_allowed(spec, Backend.FREE_API)  # defence in depth: router already checked
@@ -170,7 +180,9 @@ def run(
     own_client = client is None
     client = client or httpx.Client()
     try:
-        for provider in cfg.free_api.providers:
+        ps = list(cfg.free_api.providers)
+        k = rotate % len(ps) if ps else 0
+        for provider in ps[k:] + ps[:k]:
             if provider.name in skip or cooling(provider.name):
                 continue
             key = cfg.secret(provider.key_env)
@@ -181,7 +193,7 @@ def run(
                 attempts.append(a)
                 on_attempt(a)
                 continue
-            _wait_for_slot(provider)
+            _wait_for_slot(provider, tokens=estimate_tokens(spec, inp))
             output, a = call_provider(client, provider, key, spec, inp)
             attempts.append(a)
             on_attempt(a)

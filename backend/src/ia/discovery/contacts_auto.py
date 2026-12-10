@@ -214,6 +214,43 @@ def founder_greeting(session: Session, company_id: str | None) -> str | None:
     return first[0] if len(first) == 1 else f"{', '.join(first[:-1])} and {first[-1]}"
 
 
+_PROFILE = re.compile(r"^(.{2,60}?) \(public GitHub profile email: ")
+
+
+def named_person(email: str, quote: str, settings: dict[str, Any]) -> str | None:
+    """Whose address it is, when the source itself says so: a GitHub profile's name that the
+    address also carries (Charles -> charles@). Never worked out from the address alone."""
+    cs = settings.get("contacts", {})
+    local = email.lower().split("@", 1)[0].split("+", 1)[0]
+    m = _PROFILE.match(quote or "")
+    if m is None or local in {*cs.get("generic_locals", []), *cs.get("shared_locals", [])}:
+        return None
+    name = m.group(1).strip()
+    words = [w for w in re.findall(r"[^\W\d_]+", name.lower()) if len(w) >= 3]
+    if not words or not name[0].isupper():
+        return None
+    parts = re.split(r"[._-]", local)
+    return name if words[0] in parts or (len(words) > 1 and words[-1] in local) else None
+
+
+def greet_named_person(session: Session, contact: Contact, settings: dict[str, Any]) -> None:
+    if contact.origin != "auto" or not is_shared(contact):
+        return
+    if contact.email.split("@", 1)[0] == _slug(contact.company_name):
+        return  # an inbox named after the company (acme@acme.com)
+    for q in session.scalars(select(ContactEvidence.quote).where(
+            ContactEvidence.contact_id == contact.id)):  # fmt: skip
+        if name := named_person(contact.email, q, settings):
+            contact.name, contact.greet_as = name, name.split()[0]
+            audit.record(session, actor="system", action="contact_named", entity_type="contact",
+                         entity_id=str(contact.id), after=contact.greet_as)  # fmt: skip
+            return
+
+
+def _slug(name: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
+
+
 def greet_founders(session: Session, contact: Contact, settings: dict[str, Any]) -> None:
     """Names the founders at a small target company's inbox, only when the inbox is a known
     shared one: charles@ may be a person we don't know, so it keeps the team greeting."""
@@ -243,6 +280,7 @@ def recheck_context(session: Session, settings: dict[str, Any]) -> list[str]:
                 audit.record(session, actor="system", action="contact_inbox_allowed",
                              entity_type="contact", entity_id=str(c.id),
                              after=str(c.priority))  # fmt: skip
+            greet_named_person(session, c, settings)
             greet_founders(session, c, settings)
             continue
         if (c.priority or 0) >= low:
@@ -401,6 +439,7 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
             row.priority = max(pri, int(cs.get("off_topic_priority", 95)))
             row.relevance_note = "; ".join(x for x in (note, f"low priority: {why}") if x)
         else:
+            greet_named_person(session, row, settings)
             greet_founders(session, row, settings)
         audit.record(session, actor="system", action="contact_auto_add", entity_type="contact",
                      entity_id=str(row.id), after="active",
