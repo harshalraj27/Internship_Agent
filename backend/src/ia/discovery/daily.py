@@ -302,7 +302,8 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
             with session_scope(cfg) as s:
                 r = discover_mod.discover(s, cfg, http, hn=True, enrich=False)
                 return {"yc": r["yc"]["sources"], "new": len(r["yc"].get("added", [])),
-                        "hn": r.get("hn", {}).get("status")}  # fmt: skip
+                        "hn": r.get("hn", {}).get("status"),
+                        "lists": r.get("lists", {})}  # fmt: skip
 
         st = dsettings.load(cfg)
 

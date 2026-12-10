@@ -104,6 +104,8 @@ contacts:
   # Shared inboxes that are low priority (never auto-queued) unless the address is on one of the
   # company's careers/jobs/join pages (owner, 2026-12-10).
   generic_locals: [contactus, contact, info, hello]
+  # ...or (owner, 2026-12-10) the company is in a target domain with a known team size up to this:
+  generic_ok_team_size: 50
   off_topic_priority: 95
 
 compose:
@@ -149,5 +151,23 @@ approvals:
   schedule_every_minutes: 10        # Task Scheduler, inside the send window
   task_name: InternshipAgentApprovals
 
-# Extra discovery lists (e.g. investor portfolio pages). Interface only; none configured.
-extra_sources: []
+# Investor portfolio pages (discovery/portfolios.py; owner, 2026-12-10). `link`: path of a company
+# page on the list; `title_drop`: the part of a company page's title that is the investor's name.
+# Companies are taken as India-based unless their page names another region.
+extra_sources:
+  - {name: peakxv, label: Peak XV, list_url: "https://www.peakxv.com/our-companies",
+     link: "/companies/[a-z0-9-]+", title_drop: [peak xv], refresh_days: 30}
+  - {name: surge, label: Peak XV Surge, list_url: "https://surge.peakxv.com/companies",
+     link: "/companies/[a-z0-9-]+", title_drop: [peak xv], refresh_days: 30}
+  # Accel's list is global; `require`: the company page names an Accel partner based in India.
+  - {name: accel_india, label: Accel India, refresh_days: 30, title_drop: [accel],
+     list_url: "https://www.accel.com/sitemap.xml", link: "/companies/[a-z0-9-]+",
+     require: "based in\\s+(bangalore|bengaluru|india)"}
+  - {name: elevation, label: Elevation, list_url: "https://www.elevationcapital.com/portfolio",
+     link: "/portfolio/[a-z0-9-]+", title_drop: [elevation capital], refresh_days: 30}
+  - {name: blume, label: Blume, list_url: "https://blume.vc/startups", link: "/[a-z0-9-]+",
+     title_drop: [blume], refresh_days: 30,
+     skip: [startups, exits, spotlight, funds, library, about, contact, team, jobs, news, events]}
+  - {name: lightspeed_india, label: Lightspeed India, refresh_days: 30,
+     list_url: "https://lsip.com/companies/?investments=lsip",
+     link: "/company/[a-z0-9-]+", title_drop: [lightspeed]}

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ia.core.config import Config
 from ia.core.models import utcnow
-from ia.discovery import contacts_auto, enrich, hn, yc
+from ia.discovery import contacts_auto, enrich, hn, portfolios, yc
 from ia.discovery import settings as dsettings
 
 
@@ -26,6 +26,7 @@ def discover(session: Session, cfg: Config, http: httpx.Client, *, hn_on: bool =
             out["hn"] = hn.discover(session, cfg, http, st)
         except httpx.HTTPError as e:
             out["hn"] = {"status": f"error: {type(e).__name__}"}
+    out["lists"] = portfolios.discover(session, cfg, http, st)
     session.flush()
     if enrich_on:
         out["enrich"] = enrich.enrich(session, cfg, http, st, limit=limit)

@@ -64,7 +64,7 @@ def page(session, cid, url, text):
 
 
 def contact(session, cid, email, url="https://x.example", quote=None):
-    c = Contact(name=f"{cid} ({email})", email=email, company_id=cid, company_name=cid,
+    c = Contact(name=f"{cid} ({email.split('@')[0]}@)", email=email, company_id=cid, company_name=cid,
                 greet_as="Team", source="test", status="active", origin="auto", priority=40)
     session.add(c)
     session.flush()

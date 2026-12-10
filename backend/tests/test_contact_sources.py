@@ -13,7 +13,8 @@ import respx
 from ia.core.config import REPO_ROOT
 from ia.core.models import Company, CompanyTarget, Contact, DiscoveredCompany
 from ia.discovery import contact_sources as cs
-from ia.discovery import daily, fit, needs_contact, rank, registry
+from ia.discovery import contacts_auto as ca
+from ia.discovery import daily, fit, needs_contact, portfolios, rank, registry
 from ia.discovery import settings as dsettings
 from ia.outreach import batch_mail
 
@@ -89,7 +90,8 @@ def test_deepen_verbatim_own_domain_only_and_never_fetches_linkedin_or_x(dcfg, s
     respx.get("https://acme.example/about").mock(
         return_value=httpx.Response(200, headers=ht, text="<html>Acme team</html>"))
     respx.get("https://priyasharma.dev").mock(return_value=httpx.Response(
-        200, headers=ht, text="<html>me@priyasharma.dev or priya@acme.example</html>"))
+        200, headers=ht, text="<html>hi@priyasharma.dev or priya@acme.example, design by "
+                               "studio@other.example</html>"))  # fmt: skip
     gh = "https://api.github.com"
     respx.get(f"{gh}/users/acmeorg").mock(return_value=httpx.Response(
         200, json={"type": "Organization", "login": "acmeorg", "email": None}))
@@ -104,10 +106,16 @@ def test_deepen_verbatim_own_domain_only_and_never_fetches_linkedin_or_x(dcfg, s
     st = dsettings.load(dcfg)
     with httpx.Client() as http:
         r = cs.deepen(session, dcfg, cid, st, http)
-    assert sorted(r["added"]) == ["founders@acme.example", "priya@acme.example"]
+    assert sorted(r["added"]) == ["founders@acme.example", "hi@priyasharma.dev",
+                                  "priya@acme.example"]  # fmt: skip
+    own = session.query(Contact).filter_by(email="hi@priyasharma.dev").one()
+    assert (own.name, own.greet_as, own.source_url) == (
+        "Priya Sharma", "Priya", "https://priyasharma.dev")
+    assert ca.low_reason(session, own, st) is None  # hi@ her own site is not a generic inbox
     assert "security@acme.example: excluded (security@)" in r["skipped"]
     info = json.loads(session.get(DiscoveredCompany, cid).links_json)
-    assert info["elsewhere"] == [{"email": "me@priyasharma.dev", "url": "https://priyasharma.dev"}]
+    assert info["elsewhere"] == [{"email": "studio@other.example",
+                                  "url": "https://priyasharma.dev"}]  # fmt: skip
     assert info["founders"][0]["links"]["website"] == "https://priyasharma.dev"
     hosts = {c.request.url.host for c in respx.calls}
     assert not any("linkedin" in h or h == "x.com" for h in hosts)
@@ -176,3 +184,55 @@ def test_needs_contact_list_and_email(dcfg, session):
     assert "[Needs a contact] 1 company" in sent[0] and "Priya Sharma (CEO)" in sent[0]
     assert "X-IA-Approval: status" in sent[0]
     session.get(Company, cid)
+
+
+def test_shared_inbox_is_sendable_only_for_small_target_companies(dcfg, session):
+    st = dsettings.load(dcfg)
+    for name, target, size in (("Small", True, 20), ("Large", True, 200),
+                               ("Unknown", True, None), ("Off", False, 20)):  # fmt: skip
+        cid = company(session, dcfg, name, target=target)
+        m = session.get(DiscoveredCompany, cid)
+        m.team_size = size
+        m.links_json = json.dumps({"founders": [{"name": "Priya Sharma"}, {"name": "Arjun Rao"}]})
+        ca.propose(session, dcfg, cid, st, None,
+                   extra=[ca.Seen(f"hello@{cid}.example", "page", f"https://{cid}.example",
+                                  f"Write to hello@{cid}.example"),
+                          ca.Seen(f"sales@{cid}.example", "page", "https://x.example", "s")])
+        # Marked low by the older rule: the recheck lifts it only where it is now allowed.
+        row = session.query(Contact).filter_by(email=f"hello@{cid}.example").one()
+        row.priority, row.relevance_note = 95, "low priority: generic inbox (hello@)"
+    session.flush()
+    ca.recheck_context(session, st)
+    got = {c.email: (c.priority, c.greet_as) for c in session.query(Contact)}
+    assert got == {"hello@small.example": (40, "Priya and Arjun"),
+                   "hello@large.example": (95, "Large team"),
+                   "hello@unknown.example": (95, "Unknown team"),
+                   "hello@off.example": (95, "Off team")}  # fmt: skip
+    r = daily.queue_targets(session, dcfg, 55, min_skills=2, settings=st, dry_run=True)
+    assert [c["company"] for c in r["candidates"]] == ["small"]
+
+
+@respx.mock
+def test_portfolio_page_adds_companies_once(dcfg, session):
+    src = {"name": "fund", "label": "Fund", "list_url": "https://fund.example/companies",
+           "link": "/companies/[a-z-]+", "title_drop": ["fund"], "require": "based in india"}
+    ht = {"content-type": "text/html"}
+    pages = {"good": "<title>Good Co | Fund</title><a href='https://linkedin.com/x'>l</a>"
+                     "<a href='https://goodco.example/?ref=1'>w</a> based in India",
+             "gone": "<title>Gone | Fund</title><a href='https://gone.example'>w</a>"
+                     "<p>Status: Acquired</p> based in India",
+             "far": "<title>Far | Fund</title><a href='https://far.example'>w</a> based in US",
+             "nosite": "<title>Nosite | Fund</title>based in India"}  # fmt: skip
+    respx.get(src["list_url"]).mock(return_value=httpx.Response(200, headers=ht, text="".join(
+        f"<a href='/companies/{p}'>x</a>" for p in pages) + "<a href='/about'>a</a>"))
+    for p, text in pages.items():
+        respx.get(f"https://fund.example/companies/{p}").mock(
+            return_value=httpx.Response(200, headers=ht, text=text))
+    st = {**dsettings.load(dcfg), "extra_sources": [src]}
+    with httpx.Client() as http:
+        r = portfolios.discover(session, dcfg, http, st, pause=0)
+        assert r["fund"] == {"listed": 4, "failed": 0, "no_website": 1, "exited": 1,
+                             "elsewhere": 1, "usable": 1, "added": 1, "already_known": 0}
+        assert portfolios.discover(session, dcfg, http, st, pause=0) == {"fund": "not due"}
+    m = session.get(DiscoveredCompany, "good-co")
+    assert (m.website, m.source, m.is_hiring) == ("https://goodco.example", "portfolio", False)

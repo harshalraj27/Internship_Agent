@@ -8,9 +8,9 @@ we fetched, on the company's own domain; nothing is guessed or assembled.
              org's profile email, README, SECURITY.md and CONTRIBUTING.md
   founders   personal websites linked from those pages (the host carries the founder's name)
 
-LinkedIn and X addresses are kept as links for the owner and never fetched. Addresses seen on
-another domain (a founder's personal one) are not contacts: they are listed for the owner, who
-can decide to add one with `ia contact add`.
+LinkedIn and X addresses are kept as links for the owner and never fetched. A personal address is
+a contact only when the founder published it on their own website or GitHub profile (owner,
+2026-12-10). Any other address on another domain is only listed for the owner.
 """
 
 from __future__ import annotations
@@ -116,6 +116,14 @@ def personal_sites(urls: list[str], founders: list[str], own_domain: str | None)
     return out[:MAX_PERSONAL_SITES]
 
 
+def is_own(email: str, site: str, founder: str, *, only: bool) -> bool:
+    """Is an address on a founder's site the founder's own: on that site's domain, carrying
+    their name, or the only address there?"""
+    local, _, dom = email.lower().partition("@")
+    named = any(len(p) >= 4 and p in local for p in founder.lower().split())
+    return only or named or dom == host_of(site)
+
+
 def _gh(cfg: Config, http: httpx.Client, path: str, *, raw: bool = False) -> httpx.Response | None:
     tok = cfg.secrets().github_token
     if tok is None or not tok.get_secret_value().strip():
@@ -150,7 +158,8 @@ def github_contacts(cfg: Config, http: httpx.Client, logins: list[str], founders
             continue
         if ca._ADDR.fullmatch(email):
             seen.append(ca.Seen(email, "github", url,
-                                f"{name or login} (public GitHub profile email: {email})"))
+                                f"{name or login} (public GitHub profile email: {email})",
+                                founder=by_name.get(name.lower())))  # fmt: skip
     for org in orgs[:1]:
         repos = _gh(cfg, http, f"/orgs/{org}/repos?type=public&sort=pushed&per_page=50")
         own = [x for x in (repos.json() if repos is not None else []) if not x.get("fork")]
@@ -215,13 +224,18 @@ def deepen(session: Session, cfg: Config, cid: str, settings: dict[str, Any],
         if not p.ok or never_fetch(p.final_url):
             continue
         sitepages.with_mailtos(p)
-        for e, a, b in ca.addresses(p.text):
-            seen.append(ca.Seen(e, "founder_site", u, ca.quote_around(p.text, a, b)))
+        mine = [n for n in names if personal_sites([u], [n], domain)]
+        found = ca.addresses(p.text)
+        for e, a, b in found:
+            seen.append(ca.Seen(e, "founder_site", u, ca.quote_around(p.text, a, b),
+                                founder=mine[0] if len(mine) == 1 and is_own(
+                                    e, u, mine[0], only=len({x[0].lower() for x in found}) == 1)
+                                else None))  # fmt: skip
         for f in info["founders"]:
             if personal_sites([u], [f["name"]], domain):
                 f["links"]["website"] = u
     info["elsewhere"] = list({s.email.lower(): {"email": s.email.lower(), "url": s.url}
-                              for s in seen if not ca.on_domain(s.email, domain)
+                              for s in seen if not ca.on_domain(s.email, domain) and not s.founder
                               and (s.kind == "founder_site" or s.url in people.values())
                               }.values())[:5]  # fmt: skip
     meta.links_json = json.dumps(info)

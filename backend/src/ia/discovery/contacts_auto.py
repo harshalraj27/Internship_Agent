@@ -3,8 +3,10 @@
   address  only an address that appears verbatim in text we fetched (a company page, including
            its mailto links, an HN post, or a GitHub public profile). Accepted automatically,
            with evidence: URL, the exact text around it, fetched_at.
-  domain   the address must be on the company's own domain exactly; personal, other and
-           sub-domains (demo addresses like x@demo.company.com) are skipped.
+  domain   the address must be on the company's own domain exactly; other and sub-domains
+           (demo addresses like x@demo.company.com) are skipped. One exception (owner,
+           2026-12-10): an address a founder published on their own website or GitHub profile,
+           linked from the YC page or the company site (contact_sources.py).
   excluded support@, billing@, privacy@, ... (config); press@ only as a last resort when it is
            the only address and the page invites general contact.
   names    founder names from the YC page. A name without an address is stored as `proposed`
@@ -22,6 +24,7 @@ constructing an address.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -36,6 +39,7 @@ from ia.core.config import Config
 from ia.core.models import (
     Company,
     CompanyPage,
+    CompanyTarget,
     Contact,
     ContactEvidence,
     DiscoveredCompany,
@@ -61,6 +65,7 @@ class Seen:
     page_id: int | None = None
     hn_post_id: int | None = None
     general_contact: bool = False
+    founder: str | None = None  # set when a founder published it themselves (contact_sources)
 
 
 def company_domain(website: str | None) -> str | None:
@@ -172,9 +177,47 @@ def low_reason(session: Session, contact: Contact, settings: dict[str, Any]) -> 
             "excluded_locals", []):  # added before plus-tags were understood
         return f"excluded inbox ({local}@)"
     generic = settings.get("contacts", {}).get("generic_locals", [])
-    if local in generic and not on_careers_page(session, contact):
+    if local in generic and is_shared(contact) and not on_careers_page(session, contact) \
+            and not small_target(session, contact.company_id, settings):  # fmt: skip
         return f"generic inbox ({local}@)"
     return None
+
+
+def is_shared(contact: Contact) -> bool:
+    """An auto contact named after its inbox ("Acme (hello@)"), not after a person."""
+    local = (contact.email or "").split("@", 1)[0]
+    return bool(contact.email) and contact.name.endswith(f"({local}@)")
+
+
+def small_target(session: Session, company_id: str | None, settings: dict[str, Any]) -> bool:
+    """A company in the owner's target domains with a KNOWN team size up to
+    contacts.generic_ok_team_size: its hello@/contact@/info@ is likely read by a founder."""
+    t = session.get(CompanyTarget, company_id) if company_id else None
+    m = session.get(DiscoveredCompany, company_id) if company_id else None
+    limit = int(settings.get("contacts", {}).get("generic_ok_team_size", 0))
+    if t is None or m is None or not m.team_size or m.team_size > limit:
+        return False
+    return bool(json.loads(t.signals_json or "{}").get("_domain", {}).get("target"))
+
+
+def founder_greeting(session: Session, company_id: str | None) -> str | None:
+    """"Ruben and Alexis" for a shared inbox, when 1-3 founders are known."""
+    m = session.get(DiscoveredCompany, company_id) if company_id else None
+    info = json.loads(m.links_json or "{}") if m else {}
+    names = [f["name"] for f in info.get("founders", [])] or list(session.scalars(
+        select(Contact.name).where(Contact.company_id == company_id, Contact.origin == "auto",
+                                   Contact.status == "proposed")))  # fmt: skip
+    first = list(dict.fromkeys(n.split()[0] for n in names if n.split()))
+    if not 1 <= len(first) <= 3:
+        return None
+    return first[0] if len(first) == 1 else f"{', '.join(first[:-1])} and {first[-1]}"
+
+
+def greet_founders(session: Session, contact: Contact, settings: dict[str, Any]) -> None:
+    if contact.origin != "auto" or contact.greet_as != f"{contact.company_name} team" or \
+            not is_shared(contact) or not small_target(session, contact.company_id, settings):
+        return
+    contact.greet_as = founder_greeting(session, contact.company_id) or contact.greet_as
 
 
 def recheck_context(session: Session, settings: dict[str, Any]) -> list[str]:
@@ -184,7 +227,19 @@ def recheck_context(session: Session, settings: dict[str, Any]) -> list[str]:
     for c in session.scalars(select(Contact).where(Contact.origin == "auto",
                                                    Contact.email.is_not(None))):  # fmt: skip
         why = low_reason(session, c, settings)
-        if why is None or (c.priority or 0) >= low:
+        if why is None:
+            note = c.relevance_note or ""
+            if (c.priority or 0) >= low and "low priority: generic inbox" in note:
+                # Allowed since (small target-domain company, or now on a careers page).
+                c.relevance_note = re.sub(r"(; )?low priority: generic inbox \([^)]*\)", "",
+                                          note) or None  # fmt: skip
+                c.priority = priority((c.email or "").split("@", 1)[0], settings, False)
+                audit.record(session, actor="system", action="contact_inbox_allowed",
+                             entity_type="contact", entity_id=str(c.id),
+                             after=str(c.priority))  # fmt: skip
+            greet_founders(session, c, settings)
+            continue
+        if (c.priority or 0) >= low:
             continue
         before = c.priority
         c.priority = low
@@ -289,7 +344,9 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
     for s in seen:
         e = s.email.lower()
         local = e.split("@", 1)[0].split("+", 1)[0]  # support+yc@ is support@
-        if not on_domain(e, domain):
+        if "noreply" in e:
+            continue
+        if not on_domain(e, domain) and not (s.founder and local not in excluded):
             out["skipped"].append(f"{e}: not on {domain or 'the company domain'}")
         elif local in press:
             press_only.setdefault(e, s)
@@ -309,14 +366,16 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
         local = e.split("@", 1)[0]
         match = next((n for n, _ in fnames if n.split()[0].lower() == local.split(".")[0]), None)
         is_press = e in press_only
+        match = s.founder or match
         if match:
             name, greet, pri = match, match.split()[0], priority(local, settings, True)
-            role = next(r for n, r in fnames if n == match)
+            role = next((r for n, r in fnames if n == match), "Founder")
         else:
             name, greet, role = f"{c.name} ({local}@)", f"{c.name} team", None
             pri = int(cs.get("priority", {}).get("press_fallback", 90)) if is_press else \
                 priority(local, settings, False)  # fmt: skip
-        note = "founder (YC page)" if match else \
+        note = f"founder; published by them at {s.url}" if s.founder else \
+            "founder (YC page)" if match else \
             ("press@ fallback: only address" if is_press else None)  # fmt: skip
 
         row = Contact(name=name, email=e, role=role, company_id=c.id, company_name=c.name,
@@ -332,6 +391,8 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
         if why := low_reason(session, row, settings):
             row.priority = max(pri, int(cs.get("off_topic_priority", 95)))
             row.relevance_note = "; ".join(x for x in (note, f"low priority: {why}") if x)
+        else:
+            greet_founders(session, row, settings)
         audit.record(session, actor="system", action="contact_auto_add", entity_type="contact",
                      entity_id=str(row.id), after="active",
                      details={"company": c.id, "kind": s.kind, "url": s.url})  # fmt: skip
