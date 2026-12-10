@@ -47,4 +47,17 @@ speculative:
   # Owner, 2026-12-09: India/size/YC points can't carry a company alone. `ia daily` also needs
   # at least this many skills found in the company's public text that the owner has CONFIRMED
   # claims for (skill_overlap "matched").
-  auto_queue_min_skill_matches: 1
+  # Changed 2026-12-10: 2 skills. 1 is enough when the company's domain (below) is one of
+  # target_domains, or the address is on the company's careers/jobs/join page.
+  auto_queue_min_skill_matches: 2
+  domain_fit:          # free API, public company text only (discovery/domains.py, decision 019)
+    max_per_run: 60    # requests per `ia daily`, after job descriptions had their turn
+    target_domains: [agents_llm, dev_tools, ml_infra, retrieval_nlp, data_platforms, backend_infra]
+    domains:
+      agents_llm: AI agents or applications whose core is a large language model
+      dev_tools: tools for software developers (coding, testing, debugging, CI/CD, code review, security testing of code)
+      ml_infra: machine-learning infrastructure (training, inference, serving, evaluation, RL environments, training data)
+      retrieval_nlp: search, retrieval, RAG, document understanding, natural-language processing
+      data_platforms: data platforms (databases, warehouses, pipelines, analytics, data integration)
+      backend_infra: backend or cloud infrastructure (APIs, hosting, orchestration, observability, networking)
+      other: anything else, including industry software that only uses AI as a feature

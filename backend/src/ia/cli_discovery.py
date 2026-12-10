@@ -219,6 +219,7 @@ def daily(
             cap = "" if c["within_cap"] else "  [over today's cap]"
             console.print(f"[bold]{i}. {c['name']}[/] ({c['company']})  score {c['score']} "
                           f"(raw {c['raw']}){cap}")  # fmt: skip
+            console.print(f"   passes: {c['gate']}", markup=False)
             console.print(f"   {c['reasons']}", markup=False)
             console.print(f"   contact {c['contact']} from {c['contact_source']}", markup=False)
             console.print(f"   quote: {(c['quote'] or '').replace(chr(10), ' ')}", markup=False)
@@ -228,6 +229,18 @@ def daily(
     if "already" in r:
         console.print(f"daily run for {r['date']} already done ({r['already']}); --force to rerun")
     console.print_json(json.dumps(r, default=str))
+
+
+def domains_cmd(
+    limit: Annotated[int | None, typer.Option(help="max requests (default: config)")] = None,
+) -> None:
+    """Classify companies' product domain from public text (free API, cached per text)."""
+    from ia.discovery import domains
+    from ia.opportunities import scoring
+
+    cfg = get_config()
+    spec = scoring.load_settings(cfg)["speculative"].get("domain_fit", {})
+    console.print(domains.classify_due(cfg, spec, limit=limit))
 
 
 schedule_app = typer.Typer(no_args_is_help=True, help="Windows Task Scheduler (this user only)")

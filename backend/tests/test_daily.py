@@ -83,7 +83,8 @@ def test_recheck_context_marks_low_priority_once(dcfg, session):
     cid = _company(session, dcfg, "Sales", 90)
     x = _contact(session, cid, "hi@sales.example", 40, quote="Book a demo: hi@sales.example")
     _contact(session, cid, "jobs@sales.example", 30, quote="Jobs: jobs@sales.example")
-    assert daily_contacts.recheck_context(session, st) == [f"{x.id} hi@sales.example: 'demo'"]
+    marked = daily_contacts.recheck_context(session, st)
+    assert marked == [f"{x.id} hi@sales.example: mentions 'demo'"]
     assert x.priority == 95 and "mentions 'demo'" in x.relevance_note
     assert daily_contacts.recheck_context(session, st) == []
     assert daily_contacts.off_topic("Founders: a@b.co", st) is None
@@ -101,7 +102,7 @@ def test_dry_run_plan_lists_candidates_and_stores_nothing(dcfg, session, monkeyp
     from ia.opportunities import targets
 
     for n, sc in (("Uno", 90), ("Dos", 80)):
-        cid = _company(session, dcfg, n, sc)
+        cid = _company(session, dcfg, n, sc, skills=("python", "sql"))
         _contact(session, cid, f"jobs@{cid}.example", 30, quote=f"Join us: jobs@{cid}.example")
     session.commit()
     monkeypatch.setattr(targets, "compute", lambda s, c: {})  # keep the synthetic scores
@@ -109,7 +110,7 @@ def test_dry_run_plan_lists_candidates_and_stores_nothing(dcfg, session, monkeyp
     p = daily.plan(dcfg, top=10)
     names = [(c["company"], c["within_cap"]) for c in p["candidates"]]
     assert names == [("uno", True), ("dos", False)]
-    assert p["candidates"][0]["reasons"].startswith("skills 1/2 skills: python")
+    assert p["candidates"][0]["reasons"].startswith("skills 2/2 skills: python")
     with session_scope(dcfg) as s:
         assert s.scalars(select(Outreach)).all() == []
 

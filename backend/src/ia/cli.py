@@ -65,6 +65,7 @@ def _add_discovery_commands() -> None:
         dm_copy,
         dm_reply,
         dm_sent,
+        domains_cmd,
         import_yc,
         propose_contacts,
         schedule_app,
@@ -79,6 +80,7 @@ def _add_discovery_commands() -> None:
     contact_app.command("propose")(propose_contacts)
     app.command("add-x")(add_x)
     app.command()(daily)
+    app.command("domains")(domains_cmd)
     app.add_typer(schedule_app, name="schedule")
     app.add_typer(approvals_app, name="approvals")
     outreach_app.command("dm-copy")(dm_copy)

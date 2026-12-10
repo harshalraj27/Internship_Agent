@@ -43,7 +43,7 @@ export default function DiscoverPage() {
         <label className="inline-flex items-center gap-1">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> hidden only
         </label>
-        <span className="text-zinc-500">Companies with a matched skill come first, then by raw (unclamped) score. `ia daily` queues only with at least one matched skill and a score at or above the fit threshold.</span>
+        <span className="text-zinc-500">Companies with a matched skill come first, then by raw (unclamped) score. `ia daily` queues only with two matched skills (one is enough for a target domain or a careers-page address) and a score at or above the fit threshold.</span>
       </div>
       <Section title={`Companies (${rows.length}${rows.length === 200 ? "+" : ""})`}>
         <table className="w-full text-sm">

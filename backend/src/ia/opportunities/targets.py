@@ -44,7 +44,7 @@ from ia.core.models import (
     Opportunity,
     utcnow,
 )
-from ia.discovery import rank
+from ia.discovery import domains, rank
 from ia.opportunities import boards, profiles, roles, scoring
 
 SIGNALS = ("ft_roles_india", "india_presence", "intern_history", "skill_overlap")
@@ -159,6 +159,9 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
                 "india_presence", {}).get("value") == 0.0:  # fmt: skip
             # Remote work needs no Indian office: no India presence is "no data", not 0.
             sig.pop("india_presence")
+        dom = domains.signal(session, c, spec.get("domain_fit", {}))
+        if dom is not None and flag == "speculative":
+            sig["_domain"] = dom  # daily's skill gate; not part of the score
         sig["_open_relevant_interns"] = {"value": len(verdicts)}
         val = score({k: v for k, v in sig.items() if not k.startswith("_")}, spec["weights"])
         raw = val

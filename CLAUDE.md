@@ -77,6 +77,7 @@ uv run ia contact propose [--company C]   # verbatim addresses only (evidence ke
 uv run ia add-x --url U --text T ...; ia outreach dm-copy|dm-sent|dm-reply <id>   # X: manual assist only
 uv run ia daily [--force --limit N]     # sync, scout, discover, enrich, contacts, queue, one batch; never sends
 uv run ia daily --dry-run [--top 10]    # candidates with reasons (skill + contact-context gates); stores nothing
+uv run ia domains [--limit N]           # classify companies' product domain (free API, public text, cached)
 uv run ia schedule show|install|remove|status   # Task Scheduler (owner installs)
 uv run ia approvals poll|list           # approve by replying APPROVE <hash8> | SKIP | REVISE: notes
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000

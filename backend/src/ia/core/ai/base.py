@@ -4,6 +4,7 @@ Each AI task declares a DATA CLASS saying what kind of data its input contains.
 The data class decides which backends may ever see that input:
 
     PUBLIC_JD  -> free_api, rules, claude_code_batch
+    PUBLIC_COMPANY -> same: a company's own public text, contacts removed (decision 019)
     PERSONAL   -> claude_code_batch, rules          (never a hosted free API)
 
 `check_allowed()` is the single gate. The router and each backend call it.
@@ -23,6 +24,7 @@ from ia.core.hashing import hash_json
 
 class DataClass(StrEnum):
     PUBLIC_JD = "PUBLIC_JD"
+    PUBLIC_COMPANY = "PUBLIC_COMPANY"
     PERSONAL = "PERSONAL"
 
 
@@ -34,6 +36,7 @@ class Backend(StrEnum):
 
 ALLOWED_BACKENDS: dict[DataClass, frozenset[Backend]] = {
     DataClass.PUBLIC_JD: frozenset({Backend.FREE_API, Backend.RULES, Backend.CLAUDE_BATCH}),
+    DataClass.PUBLIC_COMPANY: frozenset({Backend.FREE_API, Backend.RULES, Backend.CLAUDE_BATCH}),
     DataClass.PERSONAL: frozenset({Backend.CLAUDE_BATCH, Backend.RULES}),
 }
 
@@ -111,7 +114,28 @@ def _email_is_valid(inp: BaseModel, out: BaseModel) -> list[str]:
     return check(inp, out)
 
 
+def _domain_is_grounded(inp: BaseModel, out: BaseModel) -> list[str]:
+    assert isinstance(inp, schemas.CompanyDomainInput)
+    assert isinstance(out, schemas.CompanyDomainOutput)
+    errors = []
+    if out.domain not in inp.domains:
+        errors.append(f"domain {out.domain!r} is not one of {sorted(inp.domains)}")
+    if _ws(out.quote) not in _ws(inp.text):
+        errors.append(f"quote not found verbatim in the text: {out.quote[:80]!r}")
+    return errors
+
+
 REGISTRY: dict[str, TaskSpec] = {
+    "company_domain": TaskSpec(
+        name="company_domain",
+        data_class=DataClass.PUBLIC_COMPANY,
+        input_model=schemas.CompanyDomainInput,
+        output_model=schemas.CompanyDomainOutput,
+        prompt_version="domain-v1",
+        instructions=schemas.COMPANY_DOMAIN_INSTRUCTIONS,
+        backends=(Backend.FREE_API,),
+        semantic_check=_domain_is_grounded,
+    ),
     "jd_extract": TaskSpec(
         name="jd_extract",
         data_class=DataClass.PUBLIC_JD,

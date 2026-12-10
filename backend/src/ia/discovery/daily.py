@@ -10,7 +10,9 @@
               (sent today + live outreach) stays <= outreach.daily_cap. Companies already
               contacted in any way are skipped. Two gates (owner, 2026-12-09):
                 skill   >= auto_queue_min_skill_matches skills in the company's public text
-                        that the owner has CONFIRMED claims for (points alone never qualify)
+                        that the owner has CONFIRMED claims for (points alone never qualify);
+                        one skill is enough with a target domain (domains.py, classified just
+                        before this step) or an address from the company's careers page
                 contact the address's surrounding text is neutral or about hiring/founders
                         (discovery contacts.off_topic_terms); off-topic contacts are skipped
 `ia daily --dry-run` (plan): recompute scores, apply the context check, and list the top
@@ -69,21 +71,38 @@ def best_contact(session: Session, cfg: Config, company_id: str,
                  settings: dict[str, Any] | None = None,
                  skipped: list[str] | None = None) -> Contact | None:  # fmt: skip
     """Best sendable contact: not in cool-down and (auto contacts) not off-topic."""
+    return next(iter(good_contacts(session, cfg, company_id, settings, skipped)), None)
+
+
+def good_contacts(session: Session, cfg: Config, company_id: str,
+                  settings: dict[str, Any] | None = None,
+                  skipped: list[str] | None = None) -> list[Contact]:  # fmt: skip
     from ia.discovery import contacts_auto
 
+    out = []
     rows = session.scalars(select(Contact).where(
         Contact.company_id == company_id, Contact.status == "active",
         Contact.email.is_not(None)).order_by(Contact.priority, Contact.id))  # fmt: skip
     for c in rows:
         if queue.in_cooldown(session, cfg, c.id) is not None:
             continue
-        term = contacts_auto.contact_off_topic(session, c, settings or {})
-        if term is not None:
-            if skipped is not None:
-                skipped.append(f"{c.email}: mentions '{term}'")
-            continue
-        return c
-    return None
+        why = contacts_auto.low_reason(session, c, settings or {})
+        if why is None:
+            out.append(c)
+        elif skipped is not None:
+            skipped.append(f"{c.email}: {why}")
+    return out
+
+
+def target_domain(t: CompanyTarget) -> str | None:
+    """The company's domain when it is one of the owner's target_domains."""
+    d = json.loads(t.signals_json or "{}").get("_domain", {})
+    return d.get("value") if d.get("target") else None
+
+
+def domain_text(t: CompanyTarget) -> str:
+    d = json.loads(t.signals_json or "{}").get("_domain")
+    return f"domain {d['value']}" if d else "domain not classified"
 
 
 def skills_matched(t: CompanyTarget) -> list[str]:
@@ -108,6 +127,11 @@ def reasons(t: CompanyTarget) -> str:
         parts.append(f"{sig['_size_stage']['value']:+g} {sig['_size_stage']['note']}")
     for p in sig.get("_discovery", {}).get("items", []):
         parts.append(f"{p['value']:+g} {p['note']}")
+    if "_domain" in sig:
+        parts.insert(1, f"domain {sig['_domain']['value']}"
+                     + ("" if sig["_domain"]["target"] else " (not a target)"))  # fmt: skip
+    else:
+        parts.insert(1, "domain not classified")
     return " · ".join(parts)
 
 
@@ -121,8 +145,11 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
                   top: int = 10) -> dict[str, Any]:  # fmt: skip
     """Queue the best speculative targets (or, with dry_run, list the top `top` that would
     pass both gates, with reasons; `within_cap` says which fit today's room)."""
+    from ia.discovery import contacts_auto
+
     out: dict[str, Any] = {"queued": [], "no_contact": [], "below_threshold": 0,
-                           "no_skill_match": 0, "off_topic_contact": [], "room": 0}  # fmt: skip
+                           "no_skill_match": 0, "one_skill_only": [],
+                           "off_topic_contact": [], "room": 0}  # fmt: skip
     if dry_run:
         out["candidates"] = []
     n = out["room"] = room(session, cfg)
@@ -140,22 +167,37 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
             continue
         if c.id.lower() in done or c.name.lower() in done:
             continue
-        if len(skills_matched(t)) < min_skills:
+        n_skills = len(skills_matched(t))
+        if n_skills == 0 < min_skills:
             out["no_skill_match"] += 1
             continue
         off: list[str] = []
-        who = best_contact(session, cfg, c.id, settings, off)
+        people = good_contacts(session, cfg, c.id, settings, off)
         if off:
             out["off_topic_contact"] += [f"{c.id}: {x}" for x in off]
-        if who is None:
+        if not people:
             out["no_contact"].append(c.id)
             continue
+        # Skill gate: min_skills, or one skill plus a target domain, or one skill plus an
+        # address from the company's careers page.
+        dom = target_domain(t)
+        if n_skills >= min_skills:
+            who, gate = people[0], f"{n_skills} skills"
+        elif dom:
+            who, gate = people[0], f"1+ skill and target domain {dom}"
+        else:
+            who = next((p for p in people if contacts_auto.on_careers_page(session, p)), None)
+            gate = "1+ skill and a careers-page address"
+            if who is None:
+                out["one_skill_only"].append(
+                    f"{c.id}: {', '.join(skills_matched(t))}; {domain_text(t)}; {people[0].email}")
+                continue
         if dry_run:
             ev = session.scalar(select(ContactEvidence).where(
                 ContactEvidence.contact_id == who.id).limit(1))  # fmt: skip
             out["candidates"].append({
                 "company": c.id, "name": c.name, "score": t.score, "raw": raw_score(t),
-                "skills": skills_matched(t), "reasons": reasons(t),
+                "skills": skills_matched(t), "reasons": reasons(t), "gate": gate,
                 "contact": f"{who.name} <{who.email}>", "contact_source": who.source_url,
                 "quote": ev.quote if ev else None,
                 "within_cap": len(out["candidates"]) < out["room"]})  # fmt: skip
@@ -202,10 +244,10 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         now: datetime | None = None) -> dict[str, Any]:  # fmt: skip
     """Returns the summary. Each step is isolated: one failing step is recorded and the
     rest still run (status `partial`)."""
-    from ia.discovery import contacts_auto, enrich
+    from ia.discovery import contacts_auto, domains, enrich
     from ia.discovery import run as discover_mod
     from ia.discovery import settings as dsettings
-    from ia.opportunities import scout, targets, web
+    from ia.opportunities import scoring, scout, targets, web
     from ia.outreach import compose, gmail, personal, sync
 
     day = local_date(cfg, now)
@@ -266,6 +308,12 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 return {"companies": r["companies"], "added": r["added"], "named": r["named"],
                         "marked_low_priority": low}  # fmt: skip
 
+        def do_domains() -> Any:
+            with session_scope(cfg) as s:
+                targets.compute(s, cfg)  # new companies get a score before being ranked
+            spec = scoring.load_settings(cfg)["speculative"].get("domain_fit", {})
+            return domains.classify_due(cfg, spec)
+
         def do_queue() -> Any:
             with session_scope(cfg) as s:
                 targets.compute(s, cfg)
@@ -285,6 +333,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         step("discover", do_discover)
         step("enrich", do_enrich)
         step("contacts", do_contacts)
+        step("domains", do_domains)
         step("queue", do_queue)
         step("batch", do_batch)
     finally:

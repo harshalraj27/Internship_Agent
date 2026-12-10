@@ -120,23 +120,57 @@ def off_topic(quote: str | None, settings: dict[str, Any], email: str | None = N
     # Addresses and links are not context: "sales" in hi@sales.example says nothing.
     text = re.sub(r"https?://\S+|www\.\S+", " ", _ADDR.sub(" ", text)).lower()
     for term in sorted(terms, key=len, reverse=True):
-        if re.search(rf"(?<![a-z]){re.escape(term.lower())}(?![a-z])", text):
+        end = r"[a-z]*" if term.endswith("*") else r"(?![a-z])"  # "fraud*" = fraudulent too
+        if re.search(rf"(?<![a-z]){re.escape(term.lower().rstrip('*'))}{end}", text):
             return term
     return None
 
 
-def off_topic_note(term: str) -> str:
-    return f"low priority: the text around the address mentions '{term}'"
+_NOT_COMPANY_HOSTS = ("ycombinator.com", "github.com")
+_CAREERS = re.compile(r"^(careers?|jobs?|join|join-us|joinus|hiring|openings|open-positions|"
+                      r"vacancies|work-with-us)$")  # fmt: skip
 
 
-def contact_off_topic(session: Session, contact: Contact, settings: dict[str, Any]) -> str | None:
-    """Off-topic term in any evidence quote of an auto contact (owner-added: never flagged)."""
+def url_off_topic(url: str | None, settings: dict[str, Any]) -> str | None:
+    """Off-topic term in the path of a company page (/company/fraudulent-recruitment)."""
+    p = urlparse(url or "")
+    if (p.hostname or "").endswith(_NOT_COMPANY_HOSTS):
+        return None
+    return off_topic(re.sub(r"[^A-Za-z]+", " ", p.path), settings)
+
+
+def is_careers_url(url: str | None) -> bool:
+    p = urlparse(url or "")
+    parts = [re.sub(r"\.(html?|php|aspx?)$", "", x) for x in p.path.lower().split("/")]
+    parts.append((p.hostname or "").split(".")[0])
+    return not (p.hostname or "").endswith(_NOT_COMPANY_HOSTS) and any(
+        _CAREERS.match(x) for x in parts)  # fmt: skip
+
+
+def on_careers_page(session: Session, contact: Contact) -> bool:
+    """The address appears verbatim on one of the company's careers/jobs/join pages."""
+    return any(is_careers_url(url) and contact.email in
+               [e.lower() for e, _, _ in addresses(text)]
+               for url, text in session.execute(select(CompanyPage.url, CompanyPage.text).where(
+                   CompanyPage.company_id == contact.company_id,
+                   CompanyPage.status != "rejected")))  # fmt: skip
+
+
+def low_reason(session: Session, contact: Contact, settings: dict[str, Any]) -> str | None:
+    """Why an auto contact is low priority and never auto-queued, or None. Contacts the owner
+    added are never flagged."""
     if contact.origin != "auto":
         return None
-    for q in session.scalars(select(ContactEvidence.quote).where(
+    for q, url in session.execute(select(ContactEvidence.quote, ContactEvidence.url).where(
             ContactEvidence.contact_id == contact.id)):  # fmt: skip
         if term := off_topic(q, settings, contact.email):
-            return term
+            return f"mentions '{term}'"
+        if term := url_off_topic(url, settings):
+            return f"page address mentions '{term}'"
+    local = (contact.email or "").split("@", 1)[0]
+    generic = settings.get("contacts", {}).get("generic_locals", [])
+    if local in generic and not on_careers_page(session, contact):
+        return f"generic inbox ({local}@)"
     return None
 
 
@@ -146,16 +180,16 @@ def recheck_context(session: Session, settings: dict[str, Any]) -> list[str]:
     out: list[str] = []
     for c in session.scalars(select(Contact).where(Contact.origin == "auto",
                                                    Contact.email.is_not(None))):  # fmt: skip
-        term = contact_off_topic(session, c, settings)
-        if term is None or (c.priority or 0) >= low:
+        why = low_reason(session, c, settings)
+        if why is None or (c.priority or 0) >= low:
             continue
         before = c.priority
         c.priority = low
-        c.relevance_note = "; ".join(x for x in (c.relevance_note, off_topic_note(term)) if x)
+        c.relevance_note = "; ".join(x for x in (c.relevance_note, f"low priority: {why}") if x)
         audit.record(session, actor="system", action="contact_context_low",
                      entity_type="contact", entity_id=str(c.id), before=str(before),
-                     after=str(low), details={"term": term})  # fmt: skip
-        out.append(f"{c.id} {c.email}: '{term}'")
+                     after=str(low), details={"why": why})  # fmt: skip
+        out.append(f"{c.id} {c.email}: {why}")
     session.flush()
     return out
 
@@ -279,9 +313,7 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
                 priority(local, settings, False)  # fmt: skip
         note = "founder (YC page)" if match else \
             ("press@ fallback: only address" if is_press else None)  # fmt: skip
-        if term := off_topic(s.quote, settings, e):
-            pri = max(pri, int(cs.get("off_topic_priority", 95)))
-            note = "; ".join(x for x in (note, off_topic_note(term)) if x)
+
         row = Contact(name=name, email=e, role=role, company_id=c.id, company_name=c.name,
                       greet_as=greet, source=f"auto: {s.kind}", source_url=s.url,
                       found_on=utcnow().strftime("%Y-%m-%d"), status="active", origin="auto",
@@ -291,6 +323,10 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
         session.add(ContactEvidence(contact_id=row.id, source_kind=s.kind, url=s.url,
                                     quote=s.quote, page_id=s.page_id, hn_post_id=s.hn_post_id,
                                     fetched_at=utcnow()))  # fmt: skip
+        session.flush()
+        if why := low_reason(session, row, settings):
+            row.priority = max(pri, int(cs.get("off_topic_priority", 95)))
+            row.relevance_note = "; ".join(x for x in (note, f"low priority: {why}") if x)
         audit.record(session, actor="system", action="contact_auto_add", entity_type="contact",
                      entity_id=str(row.id), after="active",
                      details={"company": c.id, "kind": s.kind, "url": s.url})  # fmt: skip

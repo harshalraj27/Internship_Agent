@@ -1,7 +1,7 @@
 """Free hosted APIs (Groq, Gemini) through their OpenAI-compatible chat endpoint.
 
-Plain httpx, no vendor SDK (docs/decisions/002). Only PUBLIC_JD tasks may reach this
-module; `run()` re-checks the data class itself even though the router already did.
+Plain httpx, no vendor SDK (docs/decisions/002). Only PUBLIC_JD/PUBLIC_COMPANY tasks may reach
+this module; `run()` re-checks the data class itself even though the router already did.
 
 Per provider: wait for its rate limit, POST /chat/completions asking for a JSON object,
 then parse + Pydantic-validate + semantic-check. Any failure (429, HTTP error, timeout,
