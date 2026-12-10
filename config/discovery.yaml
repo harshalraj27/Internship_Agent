@@ -67,7 +67,7 @@ contacts:
                     help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon,
                     care, customercare, customer, customersupport, developers, dev, api,
                     feedback, grievance, grievances, orders, returns, refunds, partners,
-                    partnerships, investors, ir, admin, demo, notifications, alerts]
+                    partnerships, investors, ir, admin, demo, root, notifications, alerts]
   # press@ may be kept (low priority) only when it's the company's only address AND the page
   # invites general contact.
   press_fallback_locals: [press]
@@ -104,7 +104,9 @@ contacts:
   # Shared inboxes that are low priority (never auto-queued) unless the address is on one of the
   # company's careers/jobs/join pages (owner, 2026-12-10).
   generic_locals: [contactus, contact, info, hello]
-  # ...or (owner, 2026-12-10) the company is in a target domain with a known team size up to this:
+  # Other inboxes that are certainly shared (the greeting may name the founders).
+  shared_locals: [team, founders, hi, hey, start, join, jobs, careers, engineering]
+  # A generic inbox is also allowed when (owner, 2026-12-10) the company is in a target domain with a known team size up to this:
   generic_ok_team_size: 50
   off_topic_priority: 95
 
@@ -166,7 +168,7 @@ extra_sources:
   - {name: elevation, label: Elevation, list_url: "https://www.elevationcapital.com/portfolio",
      link: "/portfolio/[a-z0-9-]+", title_drop: [elevation capital], refresh_days: 30}
   - {name: blume, label: Blume, list_url: "https://blume.vc/startups", link: "/[a-z0-9-]+",
-     title_drop: [blume], refresh_days: 30,
+     title_drop: [blume], refresh_days: 30, pause_s: 2,
      skip: [startups, exits, spotlight, funds, library, about, contact, team, jobs, news, events]}
   - {name: lightspeed_india, label: Lightspeed India, refresh_days: 30,
      list_url: "https://lsip.com/companies/?investments=lsip",

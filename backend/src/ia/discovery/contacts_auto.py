@@ -173,8 +173,9 @@ def low_reason(session: Session, contact: Contact, settings: dict[str, Any]) -> 
         if term := url_off_topic(url, settings):
             return f"page address mentions '{term}'"
     local = (contact.email or "").split("@", 1)[0].split("+", 1)[0]
-    if "+" in (contact.email or "") and local in settings.get("contacts", {}).get(
-            "excluded_locals", []):  # added before plus-tags were understood
+    cs = settings.get("contacts", {})
+    if local in cs.get("excluded_locals", []) and local not in cs.get("press_fallback_locals", []):
+        # added before this inbox was on the list (or before plus-tags were understood)
         return f"excluded inbox ({local}@)"
     generic = settings.get("contacts", {}).get("generic_locals", [])
     if local in generic and is_shared(contact) and not on_careers_page(session, contact) \
@@ -214,8 +215,13 @@ def founder_greeting(session: Session, company_id: str | None) -> str | None:
 
 
 def greet_founders(session: Session, contact: Contact, settings: dict[str, Any]) -> None:
+    """Names the founders at a small target company's inbox, only when the inbox is a known
+    shared one: charles@ may be a person we don't know, so it keeps the team greeting."""
+    local = (contact.email or "").split("@", 1)[0]
+    cs = settings.get("contacts", {})
+    shared = {*cs.get("generic_locals", []), *cs.get("shared_locals", [])}
     if contact.origin != "auto" or contact.greet_as != f"{contact.company_name} team" or \
-            not is_shared(contact) or not small_target(session, contact.company_id, settings):
+            local not in shared or not small_target(session, contact.company_id, settings):
         return
     contact.greet_as = founder_greeting(session, contact.company_id) or contact.greet_as
 
@@ -337,6 +343,9 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
         CompanyPage.company_id == company_id,
         CompanyPage.url.like("%ycombinator.com/companies/%"))))  # fmt: skip
     fnames = founders(yc_text)
+    info = json.loads(meta.links_json or "{}") if meta else {}
+    fnames += [(f["name"], f.get("title") or "Founder") for f in info.get("founders", [])
+               if f["name"].split() and f["name"] not in [n for n, _ in fnames]]  # fmt: skip
     excluded = {x.lower() for x in cs.get("excluded_locals", [])}
     press = {x.lower() for x in cs.get("press_fallback_locals", [])}
     good: dict[str, Seen] = {}

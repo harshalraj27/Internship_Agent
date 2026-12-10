@@ -172,7 +172,8 @@ def github_contacts(cfg: Config, http: httpx.Client, logins: list[str], founders
             got = _gh(cfg, http, f"/repos/{org}/{repo}/contents/{f}", raw=True)
             if got is None:
                 continue
-            text = got.text[:200_000]
+            # Code blocks hold example addresses, not contacts.
+            text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", got.text[:200_000])
             for e, a, b in ca.addresses(text):
                 seen.append(ca.Seen(e, "github", f"https://github.com/{org}/{repo}/blob/HEAD/{f}",
                                     ca.quote_around(text, a, b)))  # fmt: skip

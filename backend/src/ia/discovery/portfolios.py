@@ -144,7 +144,7 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
             out[name] = "not due"
             continue
         try:
-            found, n = read(http, src, pause)
+            found, n = read(http, src, pause and float(src.get("pause_s", pause)))
         except httpx.HTTPError as e:
             session.add(DiscoveryFetch(source=key, key=src["list_url"][:64], status="error",
                                        error=f"{type(e).__name__}: {e}"[:300]))  # fmt: skip
@@ -153,7 +153,7 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
         _same_site_names(session, found)
         res = registry.add(session, cfg, found) if found else {"added": [], "known": []}
         session.add(DiscoveryFetch(source=key, key=src["list_url"][:64], item_count=len(found),
-                                   status="ok" if found else "error"))  # fmt: skip
+                                   status="ok" if len(found) > n["failed"] else "error"))  # fmt: skip
         out[name] = {**n, "usable": len(found), "added": len(res["added"]),
                      "already_known": len(res["known"])}  # fmt: skip
         session.flush()

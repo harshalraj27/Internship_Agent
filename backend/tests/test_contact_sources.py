@@ -101,7 +101,8 @@ def test_deepen_verbatim_own_domain_only_and_never_fetches_linkedin_or_x(dcfg, s
     respx.get(f"{gh}/repos/acmeorg/core/contents/SECURITY.md").mock(return_value=httpx.Response(
         200, text="Report to security@acme.example"))
     respx.get(f"{gh}/repos/acmeorg/core/contents/CONTRIBUTING.md").mock(
-        return_value=httpx.Response(200, text="Join us: write to founders@acme.example"))
+        return_value=httpx.Response(200, text="Join us: write to founders@acme.example\n```\n"
+                                    "email: alice@acme.example\n```\n"))  # fmt: skip
     respx.get(url__startswith=f"{gh}/repos/").mock(return_value=httpx.Response(404))
     st = dsettings.load(dcfg)
     with httpx.Client() as http:
@@ -197,6 +198,7 @@ def test_shared_inbox_is_sendable_only_for_small_target_companies(dcfg, session)
         ca.propose(session, dcfg, cid, st, None,
                    extra=[ca.Seen(f"hello@{cid}.example", "page", f"https://{cid}.example",
                                   f"Write to hello@{cid}.example"),
+                          ca.Seen(f"charles@{cid}.example", "page", "https://x.example", "c"),
                           ca.Seen(f"sales@{cid}.example", "page", "https://x.example", "s")])
         # Marked low by the older rule: the recheck lifts it only where it is now allowed.
         row = session.query(Contact).filter_by(email=f"hello@{cid}.example").one()
@@ -204,12 +206,14 @@ def test_shared_inbox_is_sendable_only_for_small_target_companies(dcfg, session)
     session.flush()
     ca.recheck_context(session, st)
     got = {c.email: (c.priority, c.greet_as) for c in session.query(Contact)}
+    assert {got.pop(f"charles@{x}.example")[1] for x in ("small", "large", "unknown", "off")} == {
+        "Small team", "Large team", "Unknown team", "Off team"}  # maybe a person: not named
     assert got == {"hello@small.example": (40, "Priya and Arjun"),
                    "hello@large.example": (95, "Large team"),
                    "hello@unknown.example": (95, "Unknown team"),
                    "hello@off.example": (95, "Off team")}  # fmt: skip
     r = daily.queue_targets(session, dcfg, 55, min_skills=2, settings=st, dry_run=True)
-    assert [c["company"] for c in r["candidates"]] == ["small"]
+    assert r["candidates"][0]["contact"].endswith("<hello@small.example>")
 
 
 @respx.mock
