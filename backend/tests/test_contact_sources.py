@@ -126,6 +126,19 @@ def test_order_is_fit_then_contact_then_hiring_signals(dcfg, session):
     assert fit.order(session)[0] == "inbox"  # no contact known to the order: raw score decides
 
 
+def test_cutoff_spares_target_domains_only(dcfg, session):
+    st = dsettings.load(dcfg)
+    for name, target, skills in (("Low", True, ("llm",)), ("Noskill", True, ()),
+                                 ("Lowother", False, ("llm", "python"))):  # fmt: skip
+        cid = company(session, dcfg, name, skills=skills, target=target, score=20)
+        contact(session, cid, f"a@{cid}.example", 10)
+    company(session, dcfg, "Lonely", score=20)
+    r = daily.queue_targets(session, dcfg, 55, min_skills=2, settings=st, dry_run=True)
+    assert [c["company"] for c in r["candidates"]] == ["low"]
+    assert r["below_threshold"] == 1 and r["no_skill_match"] == 1
+    assert [x["company"] for x in needs_contact.top(session, dcfg, st)] == ["lonely"]
+
+
 def test_hiring_is_a_small_bonus_never_a_gate(dcfg, session):
     cfg = {"hiring_points": 2}
     yes = session.get(DiscoveredCompany, company(session, dcfg, "Yes", hiring=True))

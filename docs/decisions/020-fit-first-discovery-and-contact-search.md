@@ -17,5 +17,6 @@ mentioned interns or new grads. Contacts, not companies, were the bottleneck.
 - "Needs a contact": top 5 on Today and in the owner email. With no batch the list is emailed
   alone, and only when it differs from the previous run's.
 
-**Not changed.** `fit_threshold` (55) is still applied to the hiring-signal score, which counts
-India presence. It therefore blocks good-fit companies whose site never mentions India.
+**Cutoff.** `fit_threshold` (55) is on the hiring-signal score, which counts India presence, so it
+blocked good-fit companies. Owner, 2026-12-10: it no longer applies to companies in a target
+domain (skill gate and usable contact still do); it stays for "other" and unclassified ones.

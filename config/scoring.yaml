@@ -44,7 +44,9 @@ speculative:
     intern_mention_points: 6    # "intern"/"internship" in its HN post or stored pages
     hiring_points: 2            # YC isHiring, or a post in the HN hiring thread; never a gate
     yc_team_size_as_size: true  # YC directory team size fills size when nothing better exists
-  fit_threshold: 55             # `ia daily` queues speculative emails only at/above this score
+  # `ia daily` queues a speculative email only at/above this score, except for companies in a
+  # target domain (below): those need only the skill gate and a usable contact (2026-12-10).
+  fit_threshold: 55
   # Owner, 2026-12-09: India/size/YC points can't carry a company alone. `ia daily` also needs
   # at least this many skills found in the company's public text that the owner has CONFIRMED
   # claims for (skill_overlap "matched").

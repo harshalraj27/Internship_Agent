@@ -41,6 +41,12 @@ def order(session: Session) -> list[str]:
     return [t.company_id for t in sorted(ts, key=key)]
 
 
+def above_cutoff(t: CompanyTarget, threshold: float) -> bool:
+    """The score cutoff applies only outside the owner's target domains (2026-12-10): the score
+    is mostly India/hiring signals, so it must not outrank a good domain fit."""
+    return bool(signals(t).get("_domain", {}).get("target")) or (t.score or 0) >= threshold
+
+
 def passes_skill_gate(sig: dict[str, Any], min_skills: int) -> bool:
     """The gate `ia daily` applies, without the careers-page exception (needs a contact)."""
     n = len(sig.get("skill_overlap", {}).get("matched", []))
@@ -57,9 +63,9 @@ def without_contact(session: Session, cfg: Config, settings: dict[str, Any], *,
     rows = session.execute(select(CompanyTarget, Company).join(
         Company, Company.id == CompanyTarget.company_id).where(
         CompanyTarget.flag == "speculative", Company.removed_at.is_(None),
-        CompanyTarget.score >= threshold)).all()  # fmt: skip
+        CompanyTarget.score.is_not(None))).all()  # fmt: skip
     for t, c in sorted(rows, key=lambda r: key(r[0])):
-        if c.id.lower() in done or c.name.lower() in done:
+        if not above_cutoff(t, threshold) or c.id.lower() in done or c.name.lower() in done:
             continue
         if passes_skill_gate(signals(t), min_skills) and not daily.good_contacts(
                 session, cfg, c.id, settings):  # fmt: skip

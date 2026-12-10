@@ -162,7 +162,7 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
 
     ranked = []
     for t, c in rows:
-        if (t.score or 0) < threshold:
+        if not fit.above_cutoff(t, threshold):
             out["below_threshold"] += 1
             continue
         if c.id.lower() in done or c.name.lower() in done:
