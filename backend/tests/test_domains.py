@@ -118,6 +118,8 @@ def test_fraud_terms_also_match_the_page_address(dcfg, session):
 def test_generic_inboxes_are_low_unless_on_a_careers_page(dcfg, session):
     st = dsettings.load(dcfg)
     cid = company(session, dcfg, "Gen")
+    plus = contact(session, cid, "support+yc@gen.example")
+    assert ca.low_reason(session, plus, st) == "excluded inbox (support@)"
     for local in ("contactus", "contact", "info", "hello"):
         c = contact(session, cid, f"{local}@gen.example")
         assert ca.low_reason(session, c, st) == f"generic inbox ({local}@)"

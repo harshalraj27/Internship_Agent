@@ -167,7 +167,10 @@ def low_reason(session: Session, contact: Contact, settings: dict[str, Any]) -> 
             return f"mentions '{term}'"
         if term := url_off_topic(url, settings):
             return f"page address mentions '{term}'"
-    local = (contact.email or "").split("@", 1)[0]
+    local = (contact.email or "").split("@", 1)[0].split("+", 1)[0]
+    if "+" in (contact.email or "") and local in settings.get("contacts", {}).get(
+            "excluded_locals", []):  # added before plus-tags were understood
+        return f"excluded inbox ({local}@)"
     generic = settings.get("contacts", {}).get("generic_locals", [])
     if local in generic and not on_careers_page(session, contact):
         return f"generic inbox ({local}@)"
@@ -285,7 +288,7 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
     press_only: dict[str, Seen] = {}
     for s in seen:
         e = s.email.lower()
-        local = e.split("@", 1)[0]
+        local = e.split("@", 1)[0].split("+", 1)[0]  # support+yc@ is support@
         if not on_domain(e, domain):
             out["skipped"].append(f"{e}: not on {domain or 'the company domain'}")
         elif local in press:
