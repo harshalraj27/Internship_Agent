@@ -300,6 +300,32 @@ def test_reply_bounce_and_followups(env):
     assert sync.sync(env, gm, now=later).replied == []  # idempotent
 
 
+def test_dictated_email_is_verbatim_and_waits_for_confirmed_claims(env):
+    body = "Hi Dee,\n\nI built a widget tracker.\nhttps://x.test/r\n\nThanks,\nMe\nx.test/me"
+    sents = [{"text": "I built a widget tracker.", "kind": "candidate_fact",
+              "claim_ids": ["C-W-001"]}]  # fmt: skip
+    gm = FakeGmail(OWNER)
+    with session_scope(env) as s:
+        o = queue.queue(s, env, contact_id=add_pat(s, "dee@delta.test", "Dee Lee", "delta").id,
+                        kind="speculative")  # fmt: skip
+        oid = o.id
+        with pytest.raises(compose.ComposeError, match="not in the body"):
+            compose.dictate(s, env, oid, subject="Hello there", body="other", sentences=sents,
+                            reason="owner-dictated email")  # fmt: skip
+        d = compose.dictate(s, env, oid, subject="Hello there", body=body, sentences=sents,
+                            reason="owner-dictated email")  # fmt: skip
+        assert json.loads(d.errors_json) and d.override_reason
+        s.get(Claim, "C-W-001").status = "PROPOSED"
+    assert len(send.push_drafts(env, gm)["drafted"]) == 1
+    r = send.review(env, gm, oid)
+    assert r.matches and r.normalized["body"] == body  # nothing added or rewritten
+    with pytest.raises(send.SendError, match="no longer CONFIRMED"):
+        send.approve_and_send(env, gm, oid, r.live_hash)
+    with session_scope(env) as s:
+        s.get(Claim, "C-W-001").status = "CONFIRMED"
+    assert send.approve_and_send(env, gm, oid, r.live_hash) == "SENT"
+
+
 def test_auto_replies_are_events_not_replies(env):
     gm, oid1, oid2 = drafted(env)
     for oid in (oid1, oid2):

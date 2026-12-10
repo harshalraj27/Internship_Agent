@@ -66,6 +66,7 @@ uv run ia contact add|import <csv>|list|blacklist <id>   # contacts (source requ
 uv run ia outreach setup                # what the owner must provide (signature, .env, OAuth client)
 uv run ia outreach queue <contact> --kind K [--job N|--company C] [--override REASON]
 uv run ia outreach export|drafts|list|show <id>|cancel <id>   # batch -> Claude Code; drafts -> Gmail (never sends)
+uv run ia outreach dictate <id> --subject S --body F --sentences F --reason R   # owner-written email, verbatim (QUEUED -> READY)
 uv run ia outreach send <id>            # owner only: type the first 8 hash chars to send that exact email
 uv run ia outreach reconcile|resolve <id> --sent/--not-sent   # after an unknown-outcome send; never resends
 uv run ia gmail auth|status             # owner: Google consent in the browser (compose + readonly)

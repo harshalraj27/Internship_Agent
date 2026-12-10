@@ -59,7 +59,7 @@ OPPORTUNITY: dict[str, set[str]] = {
 # DRAFTED -> QUEUED: the owner replied REVISE to an approval email (notes go to the next batch).
 # SENDING -> DRAFTED only when Gmail answered with a definite error (the message was not sent).
 OUTREACH: dict[str, set[str]] = {
-    "QUEUED": {"AWAITING_AI", "CANCELLED"},
+    "QUEUED": {"AWAITING_AI", "READY", "CANCELLED"},  # READY: owner-dictated email, no batch
     "AWAITING_AI": {"READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "QUEUED", "CANCELLED"},
     "READY": {"DRAFTED", "NEEDS_HUMAN_EDIT", "CANCELLED"},
     "DRAFTED": {"READY", "DRAFTED", "SENDING", "NEEDS_HUMAN_EDIT", "QUEUED", "CANCELLED"},

@@ -401,6 +401,36 @@ def owner_edit(
     return d
 
 
+DICTATED = "owner_dictated"  # EmailDraft.origin: the body is the owner's exact text
+
+
+def dictate(session: Session, cfg: Config, outreach_id: int, *, subject: str, body: str,
+            sentences: list[dict], reason: str) -> EmailDraft:  # fmt: skip
+    """Store an email the owner wrote, word for word (no batch, no added greeting/signature).
+    `sentences` maps its sentences to claims/quotes: each must appear verbatim in the body.
+    Validator errors are stored and overridden with `reason`; the send still refuses any
+    cited claim that isn't CONFIRMED."""
+    o = session.get(Outreach, outreach_id)
+    if o is None or o.status != "QUEUED":
+        raise ComposeError(f"outreach {outreach_id} is not QUEUED")
+    if not reason.strip():
+        raise ComposeError("a dictated email needs an override reason")
+    out = EmailComposeOutput.model_validate({"subject": subject, "sentences": sentences})
+    missing = [x.text for x in out.sentences if x.text not in body]
+    if missing:
+        raise ComposeError(f"sentences not in the body: {missing}")
+    errors = validate.check(build_input(session, cfg, o), out)
+    d = _store_draft(session, cfg, o, origin=DICTATED, subject=subject, sentences=sentences,
+                     errors=errors, override=reason.strip())  # fmt: skip
+    d.body = body
+    audit.record(session, actor="owner", action="draft_dictated", entity_type="outreach",
+                 entity_id=str(o.id), details={"errors": errors, "override": reason})  # fmt: skip
+    states.transition(session, "outreach", o, str(o.id), "READY", actor="owner",
+                      details={"dictated": True})  # fmt: skip
+    o.updated_at = utcnow()
+    return d
+
+
 def counts(session: Session) -> dict[str, int]:
     rows = session.execute(select(Outreach.status, func.count()).group_by(Outreach.status))
     return {status: n for status, n in rows}

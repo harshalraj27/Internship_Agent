@@ -182,6 +182,29 @@ def outreach_export() -> None:
     console.print(f"Tell Claude Code:  [bold]process batch {b.id}[/]")
 
 
+@outreach_app.command("dictate")
+def outreach_dictate(
+    outreach_id: int,
+    subject: Annotated[str, typer.Option()],
+    body: Annotated[Path, typer.Option(exists=True, help="the exact email text (UTF-8)")],
+    sentences: Annotated[Path, typer.Option(exists=True, help="JSON: sentences -> claims")],
+    reason: Annotated[str, typer.Option(help="override reason")],
+) -> None:
+    """Use an email the owner wrote, word for word, for a QUEUED outreach (then `drafts`)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            d = compose.dictate(s, cfg, outreach_id, subject=subject,
+                                body=body.read_text(encoding="utf-8"),
+                                sentences=json.loads(sentences.read_text(encoding="utf-8")),
+                                reason=reason)  # fmt: skip
+            for e in json.loads(d.errors_json):
+                console.print(f"overridden: {e}", markup=False)
+            console.print(f"not CONFIRMED (blocks sending): {compose.uncitable(s, d) or 'none'}")
+    except compose.ComposeError as e:
+        _fail(str(e))
+
+
 @outreach_app.command("drafts")
 def outreach_drafts() -> None:
     """Create/update Gmail drafts for READY emails (never sends)."""

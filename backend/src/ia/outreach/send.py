@@ -125,13 +125,16 @@ def push_drafts(cfg: Config, gm: GmailLike) -> dict[str, list[str]]:
                 out["skipped"].append(f"{oid}: no valid draft")
                 continue
             bad = compose.uncitable(s, d)
-            if bad:
+            dictated = d.origin == compose.DICTATED
+            # A dictated draft may wait in Gmail for a claim; approve_and_send still refuses it.
+            if bad and not dictated:
                 out["skipped"].append(f"{oid}: cites claims no longer CONFIRMED {bad}; edit it")
                 continue
-            d.body = compose.render_body(s.get(Contact, o.contact_id).greet_as,  # type: ignore[union-attr]
-                                         [compose.EmailSentence.model_validate(x)
-                                          for x in json.loads(d.sentences_json)],
-                                         me.signature, o.kind)  # fmt: skip
+            if not dictated:  # dictated: the owner's exact text, never re-rendered
+                d.body = compose.render_body(s.get(Contact, o.contact_id).greet_as,  # type: ignore[union-attr]
+                                             [compose.EmailSentence.model_validate(x)
+                                              for x in json.loads(d.sentences_json)],
+                                             me.signature, o.kind)  # fmt: skip
             raw, thread_id = _raw_for(s, cfg, gm, o, d)
             if d.gmail_draft_id:
                 try:

@@ -561,7 +561,7 @@ class EmailDraft(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     outreach_id: Mapped[int] = mapped_column(ForeignKey("outreach.id"), index=True)
     version: Mapped[int] = mapped_column(Integer)
-    origin: Mapped[str] = mapped_column(String(16))  # claude_batch | owner_edit
+    origin: Mapped[str] = mapped_column(String(16))  # claude_batch | owner_edit | owner_dictated
     subject: Mapped[str] = mapped_column(Text)
     sentences_json: Mapped[str] = mapped_column(Text)
     body: Mapped[str] = mapped_column(Text)  # greeting + sentences + signature, plain text
