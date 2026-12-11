@@ -86,6 +86,19 @@ def test_request_approve_send_and_never_twice(env):  # noqa: F811
     assert requests(env)[o1][3] == "sent"
 
 
+def test_sent_elsewhere_closes_the_request_without_a_note(env):  # noqa: F811
+    from ia.outreach import send
+
+    gm, o1, _ = drafted(env)
+    approvals.poll(env, gm, now=NOON_IST)
+    thread = requests(env)[o1][2]
+    before = len(gm.thread_texts(thread))
+    send.approve_and_send(env, gm, o1, send.review(env, gm, o1).live_hash, now=NOON_IST)
+    approvals.poll(env, gm, now=NOON_IST + timedelta(minutes=3))
+    assert status(env, o1) == "SENT" and requests(env)[o1][3] == "superseded"
+    assert len(gm.thread_texts(thread)) == before
+
+
 def test_wrong_hash_late_reply_and_not_understood(env):  # noqa: F811
     gm, o1, o2 = drafted(env)
     approvals.poll(env, gm, now=NOON_IST)

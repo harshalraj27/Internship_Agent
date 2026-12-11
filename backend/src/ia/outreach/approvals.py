@@ -4,7 +4,8 @@ a second way to give the same per-email approval: by replying to an email.
 One cycle of `poll` (inside `ia serve` every 3 min, and `ia approvals poll` from Task Scheduler):
 
 1. close   open requests whose outreach is no longer DRAFTED, whose stored draft changed, or
-           whose Gmail draft was edited -> superseded (a status note says why).
+           whose Gmail draft was edited -> superseded (a status note says why, unless it was
+           already sent, cancelled or edited elsewhere).
 2. request each DRAFTED email with no request for its current hash gets ONE request email to
            the owner: subject "[Approve?] <recipient> — <subject>", the full email, and the line
            "Reply APPROVE <hash8>, SKIP, or REVISE: <notes>". Header X-IA-Approval: request.
@@ -254,7 +255,8 @@ def _close_stale(cfg: Config, gm: ApprovalGmail, c: Cycle) -> None:
                            "reset it, then a new request follows")  # fmt: skip
             if why:
                 r.status, r.result = "superseded", why
-                _note(cfg, gm, r, f"This request is void: {why}. Nothing was sent.")
+                if o is not None and o.status == "DRAFTED":  # else the owner already acted
+                    _note(cfg, gm, r, f"This request is void: {why}. Nothing was sent.")
                 c.superseded.append(f"{r.outreach_id}: {why}")
 
 
