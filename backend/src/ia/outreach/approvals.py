@@ -202,6 +202,9 @@ def _request_body(cfg: Config, s: Session, o: Outreach, n: dict[str, Any], full:
     st = settings(cfg)
     w0, w1 = st["window"]
     atts = ", ".join(a["name"] or "?" for a in n["attachments"]) or "none"
+    d = compose.last_draft(s, o.id)
+    found = compose.style_warnings(cfg, d) if d else []
+    style_lines = ["Style warnings:", *(f"- {w}" for w in found), ""] if found else []
     lines = [
         f"Approval request for outreach #{o.id} ({o.kind}, {o.company_name}).",
         "",
@@ -213,6 +216,7 @@ def _request_body(cfg: Config, s: Session, o: Outreach, n: dict[str, Any], full:
         n["body"],
         "----- end -----",
         "",
+        *style_lines,
         f"Content hash: {full}",
         f"Reply APPROVE {full[:8]}, SKIP, or REVISE: <notes>",
         "",

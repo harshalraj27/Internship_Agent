@@ -124,6 +124,16 @@ export function ApprovalCard({ id }: { id: number }) {
               ))}
             </ul>
           )}
+          {d.draft.warnings.length > 0 && (
+            <div className="mt-2 text-sm text-amber-700">
+              Style warnings (you can still send):
+              <ul className="list-disc pl-5">
+                {d.draft.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {d.draft.override_reason && <p className="text-sm text-amber-700">Override: {d.draft.override_reason}</p>}
         </div>
       )}

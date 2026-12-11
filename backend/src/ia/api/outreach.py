@@ -130,6 +130,7 @@ class DraftOut(BaseModel):
     sentences: list[SentenceOut]
     body: str
     errors: list[str]
+    warnings: list[str]  # style only (decision 024); never blocks
     override_reason: str | None
     attachment_name: str | None
     attachment_sha256: str | None
@@ -283,7 +284,8 @@ def make_router(
             sents.append(sx)
         return DraftOut(
             version=d.version, origin=d.origin, subject=d.subject, sentences=sents, body=d.body,
-            errors=json.loads(d.errors_json), override_reason=d.override_reason,
+            errors=json.loads(d.errors_json), warnings=compose.style_warnings(cfg, d),
+            override_reason=d.override_reason,
             attachment_name=d.attachment_name, attachment_sha256=d.attachment_sha256,
             gmail_draft_id=d.gmail_draft_id, content_hash=d.content_hash, created_at=d.created_at,
         )  # fmt: skip
@@ -405,8 +407,7 @@ def make_router(
         try:
             compose.owner_edit(s, cfg, outreach_id, subject=body.subject,
                                sentences=body.sentences,
-                               override_reason=body.override_reason,
-                            variant_id=body.variant_id)  # fmt: skip
+                               override_reason=body.override_reason)  # fmt: skip
         except (compose.ComposeError, states.InvalidTransition) as e:
             raise HTTPException(409, str(e)) from None
         s.flush()

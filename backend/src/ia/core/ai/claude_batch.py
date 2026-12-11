@@ -66,7 +66,17 @@ def _new_batch_id(session: Session, now: datetime) -> str:
     return f"{prefix}{count + 1:03d}"
 
 
-def _instructions(spec: TaskSpec, batch_id: str) -> str:
+def _style(cfg: Config, spec: TaskSpec) -> str:
+    """Email batches carry the owner's writing style and examples (decision 024)."""
+    if spec.name != "email_compose":
+        return ""
+    from ia.outreach import style
+
+    text = style.guide(cfg)
+    return f"\n{text}\n" if text else ""
+
+
+def _instructions(cfg: Config, spec: TaskSpec, batch_id: str) -> str:
     return f"""# Batch {batch_id} — task type `{spec.name}` (data class {spec.data_class})
 
 You are processing a batch for the Internship Agent, following CLAUDE.md
@@ -88,7 +98,7 @@ Rules:
 ## Task instructions ({spec.prompt_version})
 
 {spec.instructions}
-"""
+""" + _style(cfg, spec)
 
 
 def export_batch(
@@ -140,7 +150,7 @@ def export_batch(
     _write(
         folder / "schema.json", json.dumps(spec.output_model.model_json_schema(), indent=2) + "\n"
     )
-    _write(folder / "INSTRUCTIONS.md", _instructions(spec, batch_id))
+    _write(folder / "INSTRUCTIONS.md", _instructions(cfg, spec, batch_id))
     audit.record(
         session,
         actor="system",
@@ -255,6 +265,11 @@ def _apply(
     session: Session, cfg: Config, spec: TaskSpec, item: BatchItem, result: RowResult
 ) -> None:
     item_id = f"{item.batch_id}/{item.task_id}"
+    if spec.name == "email_compose":
+        from ia.outreach import compose
+
+        if style := compose.style_gate(session, cfg, item, result.raw):
+            result.ok, result.errors = False, result.errors + style
     if result.ok and result.output is not None and result.inp is not None:
         item.output_json = result.output.model_dump_json()
         item.errors_json = None

@@ -23,6 +23,7 @@ Whole email:
   - every number in the subject is in a cited claim or quote;
   - the company name appears; no URLs, email addresses, greetings or sign-offs in sentences;
   - word limit per kind; no banned phrase (config/banned_phrases.txt).
+Style warnings (never errors) are in style.py.
 """
 
 from __future__ import annotations
@@ -89,8 +90,8 @@ def _check_restricted(inp: EmailComposeInput, out: EmailComposeOutput) -> list[s
 
 
 def dm_chars(greet_as: str | None, out: EmailComposeOutput) -> int:
-    """Length of the DM as sent: "Hi <name>, " + sentences joined by spaces."""
-    return len(f"Hi {greet_as or 'x'}, " + " ".join(s.text.strip() for s in out.sentences))
+    """Length of the DM as sent: "Hey <name>, " + sentences joined by spaces."""
+    return len(f"Hey {greet_as or 'x'}, " + " ".join(s.text.strip() for s in out.sentences))
 
 
 def word_count(out: EmailComposeOutput) -> int:
@@ -267,10 +268,7 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     subj = out.subject
     if inp.subject_prefix is not None:
         pre, suf = inp.subject_prefix, inp.subject_suffix or ""
-        if not (subj.startswith(pre) and subj.endswith(suf) and
-                len(subj) > len(pre) + len(suf) + 2):  # fmt: skip
-            errors.append(f"subject must be {pre!r} + a short hook + {suf!r}")
-        else:
+        if subj.startswith(pre) and subj.endswith(suf):  # a suggestion only (decision 024)
             subj = subj[len(pre):len(subj) - len(suf)]  # the fixed parts are the owner's
     if inp.restricted_project:
         errors += _check_restricted(inp, out)
@@ -290,7 +288,7 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     n = word_count(out)
     if n > inp.word_limit:
         errors.append(f"{n} words; the limit for {inp.kind} is {inp.word_limit}")
-    low = full.lower()
+    low = full.lower().replace(inp.company.lower(), "")  # the name may contain a banned word
     banned = [b for b in inp.banned_phrases if b.lower() in low]
     if banned:
         errors.append(f"banned phrases: {banned}")

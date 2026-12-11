@@ -3572,6 +3572,14 @@
               }
             ],
             "title": "Text"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
           }
         },
         "type": "object",
@@ -3654,6 +3662,13 @@
             "type": "array",
             "title": "Errors"
           },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
           "override_reason": {
             "anyOf": [
               {
@@ -3723,6 +3738,7 @@
           "sentences",
           "body",
           "errors",
+          "warnings",
           "override_reason",
           "attachment_name",
           "attachment_sha256",

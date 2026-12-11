@@ -378,7 +378,7 @@ Sentence kinds (each sentence is exactly one of these):
   number and skill name in the sentence appears in that quote. Job kinds only.
 - `company_fact`: about the company (speculative emails). `page_id` + `page_quote`, an EXACT
   substring of that page's `text`; every number and skill name appears in the quote.
-- `connective`: greetings-free glue ("I would welcome a short conversation about ...").
+- `connective`: greetings-free glue ("Would you be open to a short chat?").
   No numbers, no skill names, no claims about what the candidate did.
 - `post_fact`: about the X post (`x_dm` only). `post_quote` is an EXACT substring of
   `x_post.text`; every number and skill name in the sentence appears in that quote.
@@ -398,24 +398,26 @@ Hard rules:
   addresses, no greeting and no sign-off lines in the sentences. The company name `company`
   appears at least once.
 - Total words in the sentences <= `word_limit`. Short is better: 4-7 sentences.
-- Plain, specific, polite. No flattery, no superlatives about the candidate.
+- Plain, specific, polite, like a student wrote it: follow "Writing style" below. No
+  flattery, no superlatives about the candidate.
 - Kind guidance: `cold` (to someone at the company about a specific job), `referral` (asks
   whether they would consider referring the candidate for that job), `application` (a short
   note to accompany an application), `speculative` (no open posting: interest in interning,
   tied to something quoted from the company's pages), `followup` (one brief, polite nudge
   about `previous_email`; no new claims needed, no pressure), `x_dm` (a direct message on X
-  replying to `x_post`: one post_fact, one or two candidate facts, at most ONE link; the
-  greeting plus all sentences must fit in 280 characters; `subject` is ignored, put "X DM").
-- Defaults for first emails: if `subject_prefix`/`subject_suffix` are set, the subject is
-  exactly `subject_prefix` + a short hook about the company + `subject_suffix`. Cite every
+  replying to `x_post`: one post_fact, one or two candidate facts, a question, and ONE
+  link at the very end; the app's "Hey <name>, " plus all sentences
+  must fit in 280 characters; `subject` is ignored, put "X DM").
+- Defaults for first emails: `subject_prefix`/`subject_suffix` are only a suggestion; a plain
+  short subject ("Remote internship at <company>") is better. Cite every
   id in `required_claim_ids` that is in `claims`. Lead with a claim of `lead_project` when
   one fits. Claims of `restricted_project` are never the lead: if `restricted_allowed` is
   false do not cite them; if true, at most ONE candidate_fact sentence citing them, placed
   after a sentence about another project, past tense, with no numbers or results.
-  Put one `connective` right after the company fact, tying it to the candidate's
-  interest. At most 150 words, at most 2 links.
+  At most 150 words, at most 2 links.
 - `owner_note` explains why the owner picked this person; use it to choose the angle, but it
   is not a fact you may state unless a claim or quote supports it.
 - `new_paragraph`: true to start a new paragraph at this sentence.
+- Errors starting with "style: " mean the draft reads like an AI wrote it: rewrite it once.
 - If `revision` is present, fix every listed error in a new output.
 """

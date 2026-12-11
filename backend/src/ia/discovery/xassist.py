@@ -23,7 +23,7 @@ from ia.core import audit, states
 from ia.core.config import Config
 from ia.core.models import Contact, Outreach, XPost, utcnow
 from ia.discovery import registry
-from ia.outreach import compose, queue
+from ia.outreach import compose, queue, style
 
 _STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d+)")
 
@@ -146,6 +146,9 @@ def mark_sent(session: Session, cfg: Config, oid: int) -> Outreach:
     o.sent_at = now
     states.transition(session, "outreach", o, str(o.id), "SENT", actor="owner")
     o.updated_at = now
+    d = compose.last_draft(session, oid)
+    if d is not None:
+        style.save_dm_example(cfg, oid, d.body)
     return o
 
 

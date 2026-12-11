@@ -33,3 +33,6 @@ config/projects.yaml
 config/variants.yaml
 config/companies.yaml
 config/companies.discovered.yaml
+
+# Emails and DMs the owner sent, used as writing examples (contact names)
+config/style_examples/

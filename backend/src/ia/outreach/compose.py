@@ -53,7 +53,7 @@ from ia.core.models import (
     XPost,
     utcnow,
 )
-from ia.outreach import defaults, personal, validate
+from ia.outreach import defaults, personal, style, validate
 
 PAGE_CHARS = 6000  # per page; quotes must come from the text given in the task
 MAX_PAGES = 3
@@ -227,7 +227,7 @@ def export(session: Session, cfg: Config) -> tuple[Batch | None, list[str]]:
 def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | None,
                 kind: str | None = None) -> str:  # fmt: skip
     if kind == "x_dm":  # one line, no signature: pasted into X by the owner
-        return f"Hi {greet_as}, " + " ".join(s.text.strip() for s in sentences)
+        return f"Hey {greet_as}, " + " ".join(s.text.strip() for s in sentences)
     paras: list[list[str]] = []
     for s in sentences:
         if s.new_paragraph or not paras:
@@ -299,6 +299,22 @@ def _outreach_for(session: Session, item: BatchItem) -> Outreach | None:
     )
 
 
+def style_warnings(cfg: Config, d: EmailDraft) -> list[str]:
+    return style.warnings(d.subject, json.loads(d.sentences_json), _taxonomy(cfg))
+
+
+def style_gate(session: Session, cfg: Config, item: BatchItem, raw: object) -> list[str]:
+    """Warnings that send a first attempt back for its one rewrite; [] after that. Takes the raw
+    output, so a row that fails validation hears about style in the same round."""
+    o = _outreach_for(session, item)
+    if o is None or o.status != "AWAITING_AI" or o.compose_attempts or not isinstance(raw, dict):
+        return []
+    sents = raw.get("sentences")
+    sents = [s for s in sents if isinstance(s, dict)] if isinstance(sents, list) else []
+    found = style.warnings(str(raw.get("subject", "")), sents, _taxonomy(cfg))
+    return [style.PREFIX + w for w in found]
+
+
 def on_valid(session: Session, cfg: Config, item: BatchItem, output: object) -> None:
     o = _outreach_for(session, item)
     if o is None or o.status != "AWAITING_AI":
@@ -319,12 +335,22 @@ def on_invalid(
         return
     o.compose_attempts += 1
     o.last_errors_json, o.updated_at = json.dumps(errors), utcnow()
+    first = last_draft(session, o.id)
     if isinstance(raw, dict):
         sents = raw.get("sentences") if isinstance(raw.get("sentences"), list) else []
         _store_draft(session, cfg, o, origin="claude_batch", subject=str(raw.get("subject", "")),
                      sentences=[s for s in sents if isinstance(s, dict)],
                      errors=errors or ["invalid output"])  # fmt: skip
     if item.status == "NEEDS_HUMAN_EDIT" or o.compose_attempts >= 2:
+        errs = json.loads(first.errors_json) if first else []
+        if first and errs and all(e.startswith(style.PREFIX) for e in errs):
+            # The rewrite broke a hard rule; the first version only had style warnings. Keep it.
+            _store_draft(session, cfg, o, origin="claude_batch", subject=first.subject,
+                         sentences=json.loads(first.sentences_json), errors=[])  # fmt: skip
+            o.last_errors_json = None
+            states.transition(session, "outreach", o, str(o.id), "READY", actor="claude_batch",
+                              details={"kept": "version before the failed rewrite"})  # fmt: skip
+            return
         states.transition(session, "outreach", o, str(o.id), "NEEDS_HUMAN_EDIT",
                           actor="claude_batch", details={"errors": errors[:10]})  # fmt: skip
 

@@ -136,6 +136,7 @@ compose:
       terms: [machine learning, ml, research, data, analytics, nlp, computer vision,
               generative ai, llm, ai]
   default_variant: ml_genai
+  # A suggestion since 2026-12-12 (decision 024): a plain short subject is better.
   subject_prefix: "Summer 2027 intern: "
   subject_suffix: " (IIT Roorkee)"
   # Cited in every first email when CONFIRMED (owner, 2026-12-09: availability claim).

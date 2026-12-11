@@ -69,13 +69,13 @@ def test_add_x_never_fetches_and_dm_flow_is_owner_only(xcfg, session):
     sents = [S_POST, {"text": "Could I send you my resume?", "kind": "connective"}]
     session.add(EmailDraft(outreach_id=o.id, version=1, origin="claude_batch", subject="X DM",
                            sentences_json=json.dumps(sents), errors_json="[]",
-                           body="Hi Pat, " + " ".join(s["text"] for s in sents)))  # fmt: skip
+                           body="Hey Pat, " + " ".join(s["text"] for s in sents)))  # fmt: skip
     o.status = "READY"
     session.flush()
     with pytest.raises(xassist.XError):
         xassist.mark_sent(session, xcfg, o.id)  # must be copied first
     text = xassist.copy_text(session, o.id)
-    assert text.startswith("Hi Pat, ") and len(text) <= 280 and o.status == "DRAFTED"
+    assert text.startswith("Hey Pat, ") and len(text) <= 280 and o.status == "DRAFTED"
     with pytest.raises(send.SendError):
         send.review(xcfg, None, o.id)  # the Gmail path refuses DMs
     xcfg.outreach.daily_cap = 0

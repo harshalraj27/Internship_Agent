@@ -64,6 +64,7 @@ function DmCard({ d }: { d: DmOut }) {
     <div className="rounded border bg-white p-3 text-sm space-y-2">
       <div className="flex items-center gap-2"><StatusBadge value={d.status} /> <Link className="underline" href={`/outreach/${d.id}`}>#{d.id}</Link> <span className="text-zinc-500">{d.text?.length ?? 0}/280</span></div>
       <p className="whitespace-pre-wrap">{d.text}</p>
+      {(d.warnings ?? []).length > 0 && <p className="text-amber-700">Style warnings: {(d.warnings ?? []).join("; ")}</p>}
       <div className="flex gap-2">
         <button className="rounded border px-2 py-1" onClick={() => copy.mutate()}>{copy.isSuccess ? "Copied ✓" : "Copy"}</button>
         <button className="rounded border px-2 py-1 disabled:opacity-40" disabled={d.status !== "DRAFTED"} onClick={() => sent.mutate()}>I sent it in X</button>

@@ -23,7 +23,7 @@ def test_subject_pattern_and_its_number_is_allowed():
     good = out(PAGE, S_CONN, S_FACT, subject="Summer 2027 intern: search at Acme (IIT Roorkee)")
     assert errs(good, first()) == []  # "2027" is the owner's fixed prefix, not a claim
     bad = out(PAGE, S_CONN, S_FACT, subject="Internship at Acme")
-    assert any("subject must be" in e for e in errs(bad, first()))
+    assert errs(bad, first()) == []  # the pattern is only a suggestion (decision 024)
 
 
 def test_required_claim_must_be_cited_when_present():

@@ -1246,6 +1246,11 @@ export interface components {
             status: string;
             /** Text */
             text?: string | null;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /** DoctorCheck */
         DoctorCheck: {
@@ -1275,6 +1280,8 @@ export interface components {
             body: string;
             /** Errors */
             errors: string[];
+            /** Warnings */
+            warnings: string[];
             /** Override Reason */
             override_reason: string | null;
             /** Attachment Name */
