@@ -75,6 +75,7 @@ uv run ia discover | discovered         # Phase 4: yc-oss + HN -> companies.disc
 uv run ia company import-yc <csv> | hide <id> --reason R [--undo]
 uv run ia contact propose [--company C]   # verbatim addresses only (evidence kept); founders w/o address = proposed
 uv run ia add-x --url U --text T ...; ia outreach dm-copy|dm-sent|dm-reply <id>   # X: manual assist only
+uv run ia x-founders [--limit N] | --sent COMPANY --founder NAME   # founders' X links (never fetched); record a DM you sent
 uv run ia daily [--force --limit N]     # sync, scout, discover, enrich, contacts, queue, one batch; never sends
 uv run ia daily --dry-run [--top 10]    # candidates with reasons (skill + contact-context gates); stores nothing
 uv run ia domains [--limit N]           # classify companies' product domain (free API, public text, cached)

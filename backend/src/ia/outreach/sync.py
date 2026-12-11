@@ -217,7 +217,8 @@ def _followups(s: Session, cfg: Config, now: datetime, rep: SyncReport) -> None:
     due = now - timedelta(days=cfg.outreach.followup_after_days)
     has_child = select(Outreach.parent_id).where(Outreach.parent_id.is_not(None))
     for o in s.scalars(select(Outreach).where(
-        Outreach.status == "SENT", Outreach.kind != "followup", Outreach.id.not_in(has_child)
+        Outreach.status == "SENT", Outreach.kind.not_in(("followup", "x_dm")),
+        Outreach.id.not_in(has_child),  # x_dm: never followed up by email
     )):  # fmt: skip
         if o.sent_at is None or as_utc(o.sent_at) > due or suppression(s, cfg, o):
             continue

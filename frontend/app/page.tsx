@@ -3,7 +3,7 @@
 // to paste into Claude Code, new replies, follow-ups, and anything that needs you.
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, pushDrafts, syncGmail, type ActionOut, type DmOut, type OutreachRow, type TodayExtra } from "@/lib/api";
+import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type TodayExtra, type XFounders } from "@/lib/api";
 import { LoadError, Section, fmtDate } from "@/components/ui";
 import { ApprovalCard, StatusBadge } from "@/components/outreach";
 
@@ -143,6 +143,54 @@ function Extra() {
   );
 }
 
+// Founders' X profiles at companies not contacted yet. You check and send the DM in X yourself.
+function XFounderCard({ c }: { c: XFounders["items"][number] }) {
+  const qc = useQueryClient();
+  const sent = useMutation({ mutationFn: (founder: string) => xFounderSent(c.company, founder), onSuccess: () => qc.invalidateQueries() });
+  return (
+    <div className="rounded border bg-white p-3 text-sm space-y-1">
+      <p><b>{c.name}</b> <span className="text-zinc-600">{c.one_liner}</span></p>
+      <p className="text-zinc-500">
+        {c.location ?? "location unknown"} · {c.domain} · {c.skills.join(", ") || "no skills matched"} · lead with: {c.lead_project ?? "—"}
+      </p>
+      {c.founders.map((f) => (
+        <p key={f.name} className="flex flex-wrap items-center gap-x-3">
+          {f.name}{f.role ? ` (${f.role})` : ""}
+          {f.x ? (
+            <>
+              <a href={f.x} target="_blank" rel="noopener noreferrer" className="underline decoration-zinc-300">{f.x.replace("https://x.com/", "@")}</a>
+              {f.company_account && <span className="text-zinc-500">company account</span>}
+              <button
+                className="rounded border px-2 text-xs disabled:opacity-40"
+                disabled={sent.isPending}
+                onClick={() => window.confirm(`Record that you sent ${f.name} (${c.name}) a DM in X? This can't be undone here.`) && sent.mutate(f.name)}
+              >
+                Mark sent
+              </button>
+            </>
+          ) : <span className="text-zinc-400">no X link stored</span>}
+        </p>
+      ))}
+      {sent.error && <p className="text-red-700">{(sent.error as Error).message}</p>}
+    </div>
+  );
+}
+
+function XFoundersSection() {
+  const q = useQuery({ queryKey: ["x-founders"], queryFn: getXFounders });
+  if (q.error) return <LoadError error={q.error} />;
+  if (!q.data) return null;
+  const x = q.data;
+  return (
+    <Section title={`X founders (${x.items.length})`}>
+      <p className="text-sm text-zinc-500">
+        Best-fit companies you have not contacted, India/remote first. {x.available} have a founder X link; {x.no_x_link} more have none stored.
+      </p>
+      <div className="space-y-3">{x.items.map((c) => <XFounderCard key={c.company} c={c} />)}</div>
+    </Section>
+  );
+}
+
 export default function TodayPage() {
   const q = useQuery({ queryKey: ["today"], queryFn: getToday });
   if (q.error) return <LoadError error={q.error} />;
@@ -212,6 +260,7 @@ export default function TodayPage() {
       <Section title="Follow-ups in progress">
         <Rows rows={t.followups_open} empty="No follow-ups due." />
       </Section>
+      <XFoundersSection />
     </main>
   );
 }

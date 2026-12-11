@@ -785,6 +785,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/x-founders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** X Founders */
+        get: operations["listXFounders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x-founders/{company_id}/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** X Founder Sent */
+        post: operations["xFounderSent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/today/extra": {
         parameters: {
             query?: never;
@@ -2011,6 +2045,50 @@ export interface components {
             reorder_only: boolean | null;
             /** Coverage */
             coverage: components["schemas"]["CoverageLine"][];
+        };
+        /** XFounder */
+        XFounder: {
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /** X */
+            x: string | null;
+            /** Company Account */
+            company_account: boolean;
+        };
+        /** XFounderCompany */
+        XFounderCompany: {
+            /** Company */
+            company: string;
+            /** Name */
+            name: string;
+            /** One Liner */
+            one_liner: string;
+            /** Domain */
+            domain: string;
+            /** Location */
+            location: string | null;
+            /** Skills */
+            skills: string[];
+            /** Lead Project */
+            lead_project: string | null;
+            /** Founders */
+            founders: components["schemas"]["XFounder"][];
+        };
+        /** XFounderSentIn */
+        XFounderSentIn: {
+            /** Founder */
+            founder: string;
+        };
+        /** XFounders */
+        XFounders: {
+            /** Items */
+            items: components["schemas"]["XFounderCompany"][];
+            /** Available */
+            available: number;
+            /** No X Link */
+            no_x_link: number;
         };
         /** XIn */
         XIn: {
@@ -3468,6 +3546,61 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listXFounders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["XFounders"];
+                };
+            };
+        };
+    };
+    xFounderSent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["XFounderSentIn"];
             };
         };
         responses: {

@@ -134,4 +134,8 @@ export const addFromX = (body: XIn) => send<XOut>("POST", "/x", body);
 export const dmCopy = (id: number) => send<DmOut>("POST", `/outreach/${id}/dm-copy`, {});
 export const dmSent = (id: number) => send<DmOut>("POST", `/outreach/${id}/dm-sent`, {});
 export const dmReply = (id: number, note: string) => send<DmOut>("POST", `/outreach/${id}/dm-reply`, { note });
+export type XFounders = S["XFounders"];
+export const getXFounders = () => request<XFounders>("/x-founders");
+export const xFounderSent = (company: string, founder: string) =>
+  send<DmOut>("POST", `/x-founders/${encodeURIComponent(company)}/sent`, { founder });
 export const getTodayExtra = () => request<TodayExtra>("/today/extra");

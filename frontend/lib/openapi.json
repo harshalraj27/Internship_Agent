@@ -2034,6 +2034,79 @@
         }
       }
     },
+    "/x-founders": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "X Founders",
+        "operationId": "listXFounders",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XFounders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/x-founders/{company_id}/sent": {
+      "post": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "X Founder Sent",
+        "operationId": "xFounderSent",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/XFounderSentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DmOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/today/extra": {
       "get": {
         "tags": [
@@ -6141,6 +6214,148 @@
           "coverage"
         ],
         "title": "VariantOut"
+      },
+      "XFounder": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "company_account": {
+            "type": "boolean",
+            "title": "Company Account"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role",
+          "x",
+          "company_account"
+        ],
+        "title": "XFounder"
+      },
+      "XFounderCompany": {
+        "properties": {
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "one_liner": {
+            "type": "string",
+            "title": "One Liner"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "lead_project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Project"
+          },
+          "founders": {
+            "items": {
+              "$ref": "#/components/schemas/XFounder"
+            },
+            "type": "array",
+            "title": "Founders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company",
+          "name",
+          "one_liner",
+          "domain",
+          "location",
+          "skills",
+          "lead_project",
+          "founders"
+        ],
+        "title": "XFounderCompany"
+      },
+      "XFounderSentIn": {
+        "properties": {
+          "founder": {
+            "type": "string",
+            "title": "Founder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "founder"
+        ],
+        "title": "XFounderSentIn"
+      },
+      "XFounders": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/XFounderCompany"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "no_x_link": {
+            "type": "integer",
+            "title": "No X Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "available",
+          "no_x_link"
+        ],
+        "title": "XFounders"
       },
       "XIn": {
         "properties": {

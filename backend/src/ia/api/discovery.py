@@ -146,6 +146,34 @@ class NeedsContact(BaseModel):
     command: str
 
 
+class XFounder(BaseModel):
+    name: str
+    role: str
+    x: str | None  # https://x.com/<handle>; a link for the owner, never fetched
+    company_account: bool  # the link is the company's account, not the person's
+
+
+class XFounderCompany(BaseModel):
+    company: str
+    name: str
+    one_liner: str
+    domain: str
+    location: str | None
+    skills: list[str]
+    lead_project: str | None
+    founders: list[XFounder]
+
+
+class XFounders(BaseModel):
+    items: list[XFounderCompany]
+    available: int
+    no_x_link: int  # uncontacted target companies with no founder X link stored
+
+
+class XFounderSentIn(BaseModel):
+    founder: str
+
+
 class TodayExtra(BaseModel):
     daily: DailyOut | None
     gmail_days_left: int | None  # Testing mode only
@@ -293,6 +321,23 @@ def make_router(cfg: Config) -> APIRouter:
                  dependencies=[Owner])  # fmt: skip
     def dm_reply(oid: int, body: DmIn, s: DB) -> DmOut:
         return _dm("reply", oid, s, body.note)
+
+    @router.get("/x-founders", response_model=XFounders, operation_id="listXFounders")
+    def x_founders(s: DB) -> XFounders:
+        from ia.discovery import xfounders
+
+        return XFounders.model_validate(xfounders.listing(s, cfg))
+
+    @router.post("/x-founders/{company_id}/sent", response_model=DmOut,
+                 operation_id="xFounderSent", dependencies=[Owner])  # fmt: skip
+    def x_founder_sent(company_id: str, body: XFounderSentIn, s: DB) -> DmOut:
+        from ia.discovery import xassist, xfounders
+
+        try:
+            o = xfounders.mark_sent(s, company_id, body.founder)
+        except xassist.XError as e:
+            raise HTTPException(409, str(e)) from None
+        return DmOut(id=o.id, status=o.status)
 
     @router.get("/today/extra", response_model=TodayExtra, operation_id="getTodayExtra")
     def today_extra(s: DB) -> TodayExtra:

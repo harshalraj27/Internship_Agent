@@ -69,6 +69,7 @@ def _add_discovery_commands() -> None:
         import_yc,
         propose_contacts,
         schedule_app,
+        x_founders,
     )
     from ia.cli_opps import company_app
     from ia.cli_outreach import contact_app, outreach_app
@@ -79,6 +80,7 @@ def _add_discovery_commands() -> None:
     company_app.command("hide")(company_hide)
     contact_app.command("propose")(propose_contacts)
     app.command("add-x")(add_x)
+    app.command("x-founders")(x_founders)
     app.command()(daily)
     app.command("domains")(domains_cmd)
     app.add_typer(schedule_app, name="schedule")

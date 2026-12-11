@@ -202,6 +202,45 @@ def dm_reply(
         raise typer.Exit(1) from None
     console.print(f"outreach {outreach_id}: REPLIED")
 
+
+def x_founders(
+    limit: Annotated[int, typer.Option(help="Companies to list")] = 30,
+    sent: Annotated[str | None, typer.Option(
+        help="You sent the DM in X: company id (with --founder)")] = None,
+    founder: Annotated[str | None, typer.Option(help="Founder's name, as listed")] = None,
+) -> None:
+    """Founders' X profiles at the best-fit companies not contacted yet (links only)."""
+    from ia.discovery import xassist, xfounders
+
+    cfg = get_config()
+    if sent or founder:
+        if not (sent and founder):
+            console.print("[red]give both --sent COMPANY and --founder NAME[/]")
+            raise typer.Exit(1)
+        try:
+            with session_scope(cfg) as s:
+                oid = xfounders.mark_sent(s, sent, founder).id
+        except xassist.XError as e:
+            console.print(f"[red]{e}[/]")
+            raise typer.Exit(1) from None
+        console.print(f"outreach {oid}: SENT (DM)")
+        return
+    with session_scope(cfg) as s:
+        r = xfounders.listing(s, cfg, limit)
+    for i, x in enumerate(r["items"], 1):
+        out = [f"{i}. {x['name']} ({x['company']}): {x['one_liner']}".rstrip(": "),
+               f"   {x['location'] or 'location unknown'} | {x['domain']} | "
+               f"skills: {', '.join(x['skills']) or '-'} | lead: {x['lead_project'] or '-'}"]
+        for f in x["founders"]:
+            role = f" ({f['role']})" if f["role"] else ""
+            out.append(f"   {f['name']}{role}: {f['x'] or 'no X link stored'}"
+                       + (" (company account)" if f["company_account"] else ""))  # fmt: skip
+        typer.echo("\n".join(out))
+    typer.echo(f"{len(r['items'])} of {r['available']} companies with a founder X link; "
+               f"{r['no_x_link']} more target companies have none stored.")  # fmt: skip
+    typer.echo('After a DM: ia x-founders --sent COMPANY --founder "NAME"')
+
+
 def daily(
     force: Annotated[bool, typer.Option(help="Run again even if today's run is done")] = False,
     limit: Annotated[int, typer.Option(help="Companies to enrich / look for contacts")] = 40,
