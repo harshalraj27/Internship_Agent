@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+import httpx
 import pytest
+import respx
 from fastapi.testclient import TestClient
 
 from ia.api.app import create_app
@@ -15,7 +17,7 @@ from ia.discovery import daily, xfounders
 from ia.discovery.xassist import XError
 from ia.outreach import queue, sync
 
-from .test_contact_sources import company, dcfg  # noqa: F401
+from .test_contact_sources import company, dcfg, yc_page  # noqa: F401
 
 
 def add(session, cfg, name, bucket="REMOTE_FRIENDLY", x="https://twitter.com/pat_{}", **kw):
@@ -112,3 +114,25 @@ def test_api(dcfg):  # noqa: F811
     assert r.is_success and r.json()["status"] == "SENT"
     assert client.get("/x-founders").json()["items"] == []
     assert client.get(f"/outreach/{r.json()['id']}").is_success  # detail page without a draft
+
+
+def test_fetch_reads_only_yc_pages_of_uncontacted_india_remote(dcfg, session):  # noqa: F811
+    for name, bucket in (("Acme", "INDIA"), ("Far", "ABROAD_ONSITE"), ("Hid", "INDIA"),
+                         ("Gone", "REMOTE_FRIENDLY")):  # fmt: skip
+        m = session.get(DiscoveredCompany, company(session, dcfg, name))
+        m.location_bucket, m.hidden = bucket, name == "Hid"
+    session.flush()
+    with respx.mock as mock:  # any other URL fails the test
+        base = "https://www.ycombinator.com/companies/"
+        mock.get(base + "acme").respond(200, html=yc_page().replace(
+            "twitter_url&quot;: &quot;&quot;", "twitter_url&quot;: &quot;https://x.com/priya&quot;"))
+        mock.get(base + "gone").respond(404)
+        with httpx.Client() as http:
+            r = xfounders.fetch_links(session, http, pause=0)
+            assert (r["todo"], r["stored"], r["with_x"]) == (2, 1, 1)
+            assert r["failed"] == ["gone: HTTP 404"]
+            assert ids(session, dcfg) == ["acme"]
+            mock.get(base + "gone").respond(429)
+            assert xfounders.fetch_links(session, http, pause=0)["stopped"] == "HTTP 429 at gone"
+    info = json.loads(session.get(DiscoveredCompany, "acme").links_json)
+    assert "github" not in info["company"]  # not confirmed as theirs

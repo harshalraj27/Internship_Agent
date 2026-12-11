@@ -15,5 +15,8 @@ followed by an email to the same company.
 **Also fixed.** `ia sync` queued an email follow-up for any SENT outreach, DMs included.
 DMs now get no automatic follow-up.
 
-**Limit.** Links exist only for companies that had a contact search (41 of 669 on 2026-12-11,
-none in India).
+**Filling the gap** (owner, 2026-12-11). Links existed only for companies that had had a contact
+search (41 of 669, none in India). `ia x-founders --fetch` reads the YC page of each uncontacted
+India/remote target company with no stored links, one a second, and stops on 403/429. First run:
+205 pages, 202 stored, 152 with a founder X link. Companies without a YC page, and
+abroad-onsite ones, are not read.

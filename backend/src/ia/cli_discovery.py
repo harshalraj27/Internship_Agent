@@ -208,6 +208,8 @@ def x_founders(
     sent: Annotated[str | None, typer.Option(
         help="You sent the DM in X: company id (with --founder)")] = None,
     founder: Annotated[str | None, typer.Option(help="Founder's name, as listed")] = None,
+    fetch: Annotated[bool, typer.Option(
+        "--fetch", help="First read YC pages of India/remote companies with no links")] = False,
 ) -> None:
     """Founders' X profiles at the best-fit companies not contacted yet (links only)."""
     from ia.discovery import xassist, xfounders
@@ -225,6 +227,9 @@ def x_founders(
             raise typer.Exit(1) from None
         console.print(f"outreach {oid}: SENT (DM)")
         return
+    if fetch:
+        with session_scope(cfg) as s, web.client() as http:
+            typer.echo(json.dumps(xfounders.fetch_links(s, http)))
     with session_scope(cfg) as s:
         r = xfounders.listing(s, cfg, limit)
     for i, x in enumerate(r["items"], 1):
