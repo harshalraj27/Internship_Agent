@@ -151,7 +151,7 @@ export function ApprovalCard({
       .catch(() => (marked.current = null));
   }, [id, openHash, qc]);
 
-  const shell = bare ? "space-y-4" : "rounded-xl border bg-card p-5 space-y-4";
+  const shell = bare ? "space-y-5" : "rounded-lg border bg-card p-5 shadow-panel space-y-5";
   if (q.isLoading)
     return (
       <div className={shell}>
@@ -168,85 +168,52 @@ export function ApprovalCard({
       {!bare && (
         <header className="flex flex-wrap items-center gap-2">
           <StatusBadge value={d.status} />
-          <span className="text-xs uppercase tracking-wide text-muted-foreground">{d.kind}</span>
+          <span className="text-xs text-muted-foreground">{d.kind}</span>
           <Link href={`/outreach/${d.id}`} className="font-medium hover:underline">
             {d.contact_name} · {d.company_name}
             {d.role_title ? ` · ${d.role_title}` : ""}
           </Link>
         </header>
       )}
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
-        <dt className="text-muted-foreground">Recipient</dt>
-        <dd className="break-words">
-          {d.contact.name} &lt;{d.contact.email}&gt; {d.contact.role ? `· ${d.contact.role}` : ""}
-        </dd>
-        <dt className="text-muted-foreground">Why this person</dt>
-        <dd>{d.contact.relevance_note ?? <span className="text-muted-foreground/70">no note</span>}</dd>
-        <dt className="text-muted-foreground">Contact source</dt>
-        <dd className="break-all">
-          {d.contact.source}
-          {d.contact.found_on ? ` (${d.contact.found_on})` : ""}
-          {d.contact.source_url ? ` · ${d.contact.source_url}` : ""}
-        </dd>
-        {d.draft && (
-          <>
-            <dt className="text-muted-foreground">Attachment</dt>
-            <dd className="flex items-center gap-1.5">
-              <Paperclip className="size-3.5 text-muted-foreground" />
-              {d.draft.attachment_name ?? "none"}
-              {d.draft.attachment_sha256 && (
-                <span className="font-mono text-xs text-muted-foreground">
-                  · {d.draft.attachment_sha256.slice(0, 10)} · {d.variant_id ?? "?"}
-                </span>
-              )}
-            </dd>
-          </>
-        )}
-      </dl>
-      {d.draft && (
-        <div className="space-y-2">
-          <div className="text-xs text-muted-foreground">
-            Hover a sentence for the claim or quote behind it. Green = about you, blue = job post, violet = company page.
+      {bare && (
+        <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <Link href={`/outreach/${d.id}`} className="text-base font-semibold tracking-tight hover:underline">
+              {d.company_name}
+            </Link>
+            <span className="ml-2 text-sm text-muted-foreground">{d.kind}</span>
           </div>
-          <Sentences sentences={d.draft.sentences} />
-          {d.draft.errors.length > 0 && (
-            <ul className="list-disc rounded-lg bg-destructive/10 py-2 pr-3 pl-7 text-sm text-destructive">
-              {d.draft.errors.map((e, i) => (
-                <li key={i}>{e}</li>
-              ))}
-            </ul>
-          )}
-          {d.draft.warnings.length > 0 && (
-            <div className="rounded-lg bg-warning/10 p-3 text-sm text-warning">
-              Style warnings (you can still approve):
-              <ul className="list-disc pl-5">
-                {d.draft.warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {d.draft.override_reason && <p className="text-sm text-warning">Override: {d.draft.override_reason}</p>}
+          <StatusBadge value={d.status} />
+        </header>
+      )}
+
+      {/* The email as it will be sent: what the owner reads first. */}
+      {r && (
+        <div className="overflow-hidden rounded-lg border">
+          <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1 border-b bg-subtle px-4 py-3 text-sm">
+            <dt className="text-muted-foreground">To</dt>
+            <dd className="min-w-0 break-words">
+              {d.contact.name} <span className="text-muted-foreground">&lt;{d.contact.email}&gt;</span>
+            </dd>
+            <dt className="text-muted-foreground">Subject</dt>
+            <dd className="font-medium">{r.subject}</dd>
+            {d.draft?.attachment_name && (
+              <>
+                <dt className="text-muted-foreground">Attached</dt>
+                <dd className="flex items-center gap-1.5">
+                  <Paperclip aria-hidden className="size-3.5 text-muted-foreground" />
+                  {d.draft.attachment_name}
+                </dd>
+              </>
+            )}
+          </dl>
+          <pre className="max-w-[68ch] px-4 py-4 font-sans text-sm leading-relaxed whitespace-pre-wrap">{r.body}</pre>
         </div>
       )}
+
       <DupWarning warnings={d.dup_warnings} />
-      {mode === "edit" && d.draft && (d.status === "DRAFTED" || d.status === "NEEDS_HUMAN_EDIT" || d.status === "READY") && (
-        <InlineEditor key={d.draft.version} d={d} onClose={() => setMode("view")} />
-      )}
       {r && (
         <div className="space-y-3">
-          <div className="rounded-lg border bg-muted/40 p-4 text-sm">
-            <div className="text-muted-foreground">
-              Subject: <span className="font-medium text-foreground">{r.subject}</span>
-            </div>
-            <pre className="mt-3 font-sans leading-relaxed whitespace-pre-wrap">{r.body}</pre>
-          </div>
-          <p className="text-sm text-muted-foreground">{r.what_happens}</p>
-          {!r.matches_validated && (
-            <p className="text-sm text-destructive">
-              The Gmail draft differs from the validated version (edited in Gmail?). Reset it, or edit here.
-            </p>
-          )}
           <div className="flex flex-wrap items-center gap-2">
             {d.status === "DRAFTED" && (
               <Button
@@ -284,9 +251,82 @@ export function ApprovalCard({
               {r.live_hash.slice(0, 8)}
             </span>
           </div>
+          <p className="text-xs text-muted-foreground">{r.what_happens}</p>
+          {!r.matches_validated && (
+            <p className="text-sm text-destructive">
+              The Gmail draft differs from the validated version (edited in Gmail?). Reset it, or edit here.
+            </p>
+          )}
           {mode === "skip" && <SkipChips id={id} who={d.company_name} onDone={() => setMode("view")} />}
         </div>
       )}
+      {mode === "edit" && d.draft && (d.status === "DRAFTED" || d.status === "NEEDS_HUMAN_EDIT" || d.status === "READY") && (
+        <InlineEditor key={d.draft.version} d={d} onClose={() => setMode("view")} />
+      )}
+
+      {/* Why this email: who the person is, where the address came from, what backs each sentence. */}
+      <section className="space-y-3 border-t pt-4">
+        <h3 className="text-xs font-medium text-muted-foreground">Why this email</h3>
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
+          {!r && (
+            <>
+              <dt className="text-muted-foreground">Recipient</dt>
+              <dd className="break-words">
+                {d.contact.name} &lt;{d.contact.email}&gt;
+              </dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">Their role</dt>
+          <dd>{d.contact.role ?? <span className="text-muted-foreground/70">not recorded</span>}</dd>
+          <dt className="text-muted-foreground">Why this person</dt>
+          <dd>{d.contact.relevance_note ?? <span className="text-muted-foreground/70">no note</span>}</dd>
+          <dt className="text-muted-foreground">Contact source</dt>
+          <dd className="break-all">
+            {d.contact.source}
+            {d.contact.found_on ? ` (${d.contact.found_on})` : ""}
+            {d.contact.source_url ? ` · ${d.contact.source_url}` : ""}
+          </dd>
+          {d.draft && (
+            <>
+              <dt className="text-muted-foreground">Attachment</dt>
+              <dd className="flex items-center gap-1.5">
+                {d.draft.attachment_name ?? "none"}
+                {d.draft.attachment_sha256 && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    · {d.draft.attachment_sha256.slice(0, 10)} · {d.variant_id ?? "?"}
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
+        </dl>
+        {d.draft && (
+          <div className="space-y-2">
+            <div className="text-xs text-muted-foreground">
+              Each sentence and what backs it (hover for the claim or quote). Green = about you, blue = job post, violet = company page.
+            </div>
+            <Sentences sentences={d.draft.sentences} />
+            {d.draft.errors.length > 0 && (
+              <ul className="list-disc rounded-lg bg-destructive/10 py-2 pr-3 pl-7 text-sm text-destructive">
+                {d.draft.errors.map((e, i) => (
+                  <li key={i}>{e}</li>
+                ))}
+              </ul>
+            )}
+            {d.draft.warnings.length > 0 && (
+              <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+                Style warnings (you can still approve):
+                <ul className="list-disc pl-5 text-muted-foreground">
+                  {d.draft.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {d.draft.override_reason && <p className="text-sm text-warning">Override: {d.draft.override_reason}</p>}
+          </div>
+        )}
+      </section>
       {d.review_error && <p className="text-sm text-destructive">Gmail: {d.review_error}</p>}
     </article>
   );

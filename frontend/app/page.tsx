@@ -1,43 +1,40 @@
 "use client";
-// Today: the main screen. The status strip, every draft waiting for your approval (compact,
-// expand to read, bulk-approve what you opened), approved emails with Undo, replies, anything
-// that needs you, the batch command to paste into Claude Code, follow-ups.
+// Today: the main screen. One line saying what needs you, the status strip, the approval queue
+// (list + reading pane on wide screens; bulk-approve what you opened), approved emails with Undo,
+// then replies, anything stuck, batches, follow-ups, and companies that still need a contact.
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type TodayExtra, type XFounders } from "@/lib/api";
+import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type Today, type TodayExtra, type XFounders } from "@/lib/api";
 import { toast } from "sonner";
-import { FilePen, PackageOpen, RefreshCw, type LucideIcon } from "lucide-react";
+import { ChevronDown, FilePen, PackageOpen, RefreshCw, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AddContactForm, CopyButton } from "@/components/contacts";
 import { Input } from "@/components/ui/input";
-import { LoadError, PageHeader, Section, fmtDate } from "@/components/ui";
+import { Count, LoadError, Page, PageHeader, Section, fmtDate } from "@/components/ui";
 import { StatusBadge } from "@/components/outreach";
-import { ApprovalQueue, ApprovedList, StatusStrip } from "@/components/approvals";
+import { ApprovalQueue, ApprovedList, GmailBanner, StatusStrip } from "@/components/approvals";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FollowupsDue, LogManualButton, ManualList, RepliesInbox } from "@/components/inbox";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function Rows({ rows, empty }: { rows: OutreachRow[]; empty: string }) {
-  if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  if (rows.length === 0) return <p className="px-4 py-3 text-sm text-muted-foreground">{empty}</p>;
   return (
-    <table className="w-full text-sm">
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id} className="border-t first:border-t-0">
-            <td className="py-2 pr-2">
-              <StatusBadge value={r.status} />
-            </td>
-            <td className="py-2 pr-2 text-[11px] uppercase tracking-wide text-muted-foreground">{r.kind}</td>
-            <td className="py-2 pr-2">
-              <Link href={`/outreach/${r.id}`} className="underline decoration-border">
-                {r.contact_name} · {r.company_name}
-              </Link>
-            </td>
-            <td className="py-2 text-right text-muted-foreground">{r.replied_at ? `replied ${fmtDate(r.replied_at)}` : r.sent_at ? `sent ${fmtDate(r.sent_at)}` : ""}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul className="divide-y text-sm">
+      {rows.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+          <StatusBadge value={r.status} />
+          <Link href={`/outreach/${r.id}`} className="min-w-0 truncate hover:underline">
+            {r.contact_name} · {r.company_name}
+          </Link>
+          <span className="text-xs text-muted-foreground">{r.kind}</span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+            {r.replied_at ? `replied ${fmtDate(r.replied_at)}` : r.sent_at ? `sent ${fmtDate(r.sent_at)}` : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -54,6 +51,34 @@ function Action({ icon: Icon, label, title, fn }: { icon: LucideIcon; label: str
       <Icon className={m.isPending ? "animate-spin" : ""} /> {label}
     </Button>
   );
+}
+
+function MenuAction({ icon: Icon, label, fn }: { icon: LucideIcon; label: string; fn: () => Promise<ActionOut> }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: fn,
+    onSuccess: (r) => (r.ok ? toast.success(r.message) : toast.warning(r.message)),
+    onError: (e) => toast.error((e as Error).message),
+    onSettled: () => qc.invalidateQueries(),
+  });
+  return (
+    <DropdownMenuItem disabled={m.isPending} onSelect={() => m.mutate()}>
+      <Icon /> {label}
+    </DropdownMenuItem>
+  );
+}
+
+// One plain sentence: what needs the owner now. Built from counts only, never generated text.
+function focusLine(t: Today): string {
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  const parts: string[] = [];
+  if (t.awaiting_approval.length) parts.push(n(t.awaiting_approval.length, "draft is waiting for you", "drafts are waiting for you"));
+  if (t.replies.length) parts.push(n(t.replies.length, "reply to read", "replies to read"));
+  if (t.needs_attention.length) parts.push(n(t.needs_attention.length, "email needs a check", "emails need a check"));
+  if (parts.length) return parts.join(" · ") + ".";
+  if (t.approved.length)
+    return `Nothing to review. ${n(t.approved.length, "approved email is", "approved emails are")} waiting to send (${t.next_send}).`;
+  return "Nothing needs you right now.";
 }
 
 // An X DM the tool drafted. It never sends it: copy, paste in X yourself, then mark it sent.
@@ -86,7 +111,7 @@ function DmCard({ d }: { d: DmOut }) {
   });
   const err = copy.error ?? sent.error ?? reply.error;
   return (
-    <div className="rounded border bg-card p-3 text-sm space-y-2">
+    <li className="space-y-2 px-4 py-3.5 text-sm">
       <div className="flex items-center gap-2"><StatusBadge value={d.status} /> <Link className="underline" href={`/outreach/${d.id}`}>#{d.id}</Link> <span className="text-muted-foreground">{d.text?.length ?? 0}/280</span></div>
       <p className="whitespace-pre-wrap">{d.text}</p>
       {(d.warnings ?? []).length > 0 && <p className="text-warning">Style warnings: {(d.warnings ?? []).join("; ")}</p>}
@@ -109,7 +134,7 @@ function DmCard({ d }: { d: DmOut }) {
         </form>
       )}
       {err && <p className="text-destructive">{(err as Error).message}</p>}
-    </div>
+    </li>
   );
 }
 
@@ -118,7 +143,7 @@ function Links({ links }: { links: { label: string; url: string }[] }) {
   return (
     <>
       {links.map((l) => (
-        <a key={l.label + l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="underline decoration-border">
+        <a key={l.label + l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground">
           {l.label}
         </a>
       ))}
@@ -128,9 +153,9 @@ function Links({ links }: { links: { label: string; url: string }[] }) {
 
 function NeedsContactCard({ c }: { c: TodayExtra["needs_contact"][number] }) {
   return (
-    <div className="rounded border bg-card p-3 text-sm space-y-1">
-      <p className="flex flex-wrap gap-x-3"><Link href={`/companies/${c.company}`} className="font-semibold hover:underline">{c.name}</Link> <Links links={c.links} /></p>
-      <p>{c.one_liner}</p>
+    <li className="space-y-1.5 px-4 py-4 text-sm">
+      <p className="flex flex-wrap items-baseline gap-x-3"><Link href={`/companies/${c.company}`} className="font-semibold hover:underline">{c.name}</Link> <Links links={c.links} /></p>
+      <p className="text-foreground/85">{c.one_liner}</p>
       <p className="text-muted-foreground">{c.domain ?? "domain not classified"} · {c.skills.join(", ") || "no skills matched"}{c.location ? ` · ${c.location}` : ""}</p>
       {c.founders.map((f) => (
         <p key={f.name} className="flex flex-wrap gap-x-3">{f.name}{f.title ? ` (${f.title})` : ""} <Links links={f.links} /></p>
@@ -139,47 +164,50 @@ function NeedsContactCard({ c }: { c: TodayExtra["needs_contact"][number] }) {
       <div className="pt-1">
         <AddContactForm companyId={c.company} companyName={c.name} names={c.founders.map((f) => ({ name: f.name, title: f.title }))} />
       </div>
-    </div>
+    </li>
   );
 }
 
 function Extra() {
   const q = useQuery({ queryKey: ["today", "extra"], queryFn: getTodayExtra });
-  if (!q.data) return <Skeleton className="h-28 rounded-xl" />;
+  if (!q.data) return <Skeleton className="h-28 rounded-lg" />;
   const x = q.data;
   const run = x.daily;
   const steps = (run?.summary?.steps ?? {}) as Record<string, Record<string, unknown>>;
   const queued = (steps.queue?.queued as string[] | undefined) ?? [];
   return (
     <>
-      {x.gmail_warning && <p className="rounded border border-warning/40 bg-warning/10 p-3 text-sm">{x.gmail_warning}</p>}
-      <Section title="Last daily run">
-        {!run ? <p className="text-sm text-muted-foreground">No `ia daily` run yet.</p> : (
-          <div className="text-sm space-y-1">
-            <p>
-              {run.run_date}: <b>{run.status}</b>{run.batch_id ? <> · batch <code className="rounded bg-muted px-1">{run.batch_id}</code></> : null}
-              {x.gmail_days_left != null ? <span className="text-muted-foreground"> · Gmail token: {x.gmail_days_left} days left (Testing mode)</span> : null}
-            </p>
-            <p className="text-muted-foreground">
-              Discovered: {Object.entries(x.discovered).map(([k, v]) => `${v} ${k}`).join(", ")} ·{" "}
-              <Link href="/discover" className="underline">Discover</Link> · founder names without an address: {x.proposed_names}
-            </p>
-            {queued.length > 0 && <ul className="list-disc pl-5">{queued.map((s) => <li key={s}>{s}</li>)}</ul>}
-            {(run.summary?.errors as string[] | undefined)?.map((e) => <p key={e} className="text-destructive">{e}</p>)}
-          </div>
-        )}
-      </Section>
+      {x.gmail_warning && <p className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm">{x.gmail_warning}</p>}
       {x.needs_contact.length > 0 && (
-        <Section title={`Needs a contact (${x.needs_contact.length})`}>
-          <p className="text-sm text-muted-foreground">Best-fit companies with no usable address. Find one yourself (the links open in a new tab), then add it here.</p>
-          <div className="mt-2 space-y-3">{x.needs_contact.map((c) => <NeedsContactCard key={c.company} c={c} />)}</div>
+        <Section
+          flush
+          title={<>Needs a contact <Count n={x.needs_contact.length} /></>}
+          action={<span className="hidden text-xs text-muted-foreground sm:block">Best fits with no usable address. Links open in a new tab.</span>}
+        >
+          <ul className="divide-y">{x.needs_contact.map((c) => <NeedsContactCard key={c.company} c={c} />)}</ul>
         </Section>
       )}
       {x.dms_to_send.length > 0 && (
-        <Section title={`X DMs to send yourself (${x.dms_to_send.length})`}>
-          <div className="space-y-3">{x.dms_to_send.map((d) => <DmCard key={d.id} d={d} />)}</div>
+        <Section flush title={<>X DMs to send yourself <Count n={x.dms_to_send.length} /></>}>
+          <ul className="divide-y">{x.dms_to_send.map((d) => <DmCard key={d.id} d={d} />)}</ul>
         </Section>
       )}
+      <footer className="space-y-1 border-t pt-4 text-xs text-muted-foreground">
+        {!run ? (
+          <p>No `ia daily` run yet.</p>
+        ) : (
+          <>
+            <p>
+              Last daily run {run.run_date}: <span className="font-medium text-foreground">{run.status}</span>
+              {run.batch_id ? <> · batch <code className="rounded bg-muted px-1">{run.batch_id}</code></> : null}
+              {" · "}discovered {Object.entries(x.discovered).map(([k, v]) => `${v} ${k}`).join(", ")} ·{" "}
+              <Link href="/discover" className="underline underline-offset-2 hover:text-foreground">Discover</Link> · founder names without an address: {x.proposed_names}
+            </p>
+            {queued.length > 0 && <ul className="list-disc pl-5">{queued.map((s) => <li key={s}>{s}</li>)}</ul>}
+            {(run.summary?.errors as string[] | undefined)?.map((e) => <p key={e} className="text-destructive">{e}</p>)}
+          </>
+        )}
+      </footer>
     </>
   );
 }
@@ -198,7 +226,7 @@ function XFounderCard({ c }: { c: XFounders["items"][number] }) {
     onSettled: () => qc.invalidateQueries(),
   });
   return (
-    <div className="rounded border bg-card p-3 text-sm space-y-1">
+    <li className="space-y-1.5 px-4 py-3.5 text-sm">
       <p><b>{c.name}</b> <span className="text-muted-foreground">{c.one_liner}</span></p>
       <p className="text-muted-foreground">
         {c.location ?? "location unknown"} · {c.domain} · {c.skills.join(", ") || "no skills matched"} · lead with: {c.lead_project ?? "—"}
@@ -224,7 +252,7 @@ function XFounderCard({ c }: { c: XFounders["items"][number] }) {
         </p>
       ))}
       {sent.error && <p className="text-destructive">{(sent.error as Error).message}</p>}
-    </div>
+    </li>
   );
 }
 
@@ -234,11 +262,13 @@ function XFoundersSection() {
   if (!q.data) return null;
   const x = q.data;
   return (
-    <Section title={`X founders (${x.items.length})`}>
-      <p className="text-sm text-muted-foreground">
-        Best-fit companies you have not contacted, India/remote first. {x.available} have a founder X link; {x.no_x_link} more have none stored.
-      </p>
-      <div className="space-y-3">{x.items.map((c) => <XFounderCard key={c.company} c={c} />)}</div>
+    <Section
+      flush
+      title={<>X founders <Count n={x.items.length} /></>}
+      action={<span className="hidden text-xs text-muted-foreground sm:block">{x.available} with a founder X link · {x.no_x_link} without</span>}
+    >
+      <p className="border-b px-4 py-2.5 text-xs text-muted-foreground">Best-fit companies you have not contacted, India/remote first. You send each DM in X yourself.</p>
+      <ul className="divide-y">{x.items.map((c) => <XFounderCard key={c.company} c={c} />)}</ul>
     </Section>
   );
 }
@@ -263,82 +293,100 @@ export default function TodayPage() {
     !s.gmail_client && "the Desktop OAuth client JSON in data/secrets/gmail_client.json",
     s.gmail_client && !s.gmail_connected && "run `uv run ia gmail auth`",
   ].filter(Boolean);
+  const quiet = [
+    t.replies.length === 0 && "no new replies",
+    t.needs_attention.length === 0 && "nothing stuck",
+    t.pending_batches.length === 0 && "no batch to run",
+    t.manual_recent.length === 0 && "nothing logged by hand in 14 days",
+  ].filter(Boolean) as string[];
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
-      <PageHeader title="Today" sub={s.gmail_account ? `Sending as ${s.gmail_account}` : undefined}>
+    <Page width="wide">
+      <PageHeader title="Today" sub={focusLine(t)}>
+        {t.queued > 0 && <Action icon={PackageOpen} label={`Export batch (${t.queued})`} fn={exportOutreach} />}
         <Action icon={RefreshCw} label="Sync Gmail" title="Replies, bounces, follow-ups" fn={syncGmail} />
-        <Action icon={PackageOpen} label={`Export batch (${t.queued})`} fn={exportOutreach} />
-        <Action icon={FilePen} label="Make Gmail drafts" fn={pushDrafts} />
         <LogManualButton />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="More actions">
+              More <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <MenuAction icon={FilePen} label="Make Gmail drafts" fn={pushDrafts} />
+            <MenuAction icon={PackageOpen} label={`Export batch (${t.queued})`} fn={exportOutreach} />
+          </DropdownMenuContent>
+        </DropdownMenu>
       </PageHeader>
       {missing.length > 0 && (
-        <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+        <p className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm">
           Before Gmail drafts can be made: {missing.join("; ")}. (`uv run ia outreach setup` shows the details.)
         </p>
       )}
+      <GmailBanner days={extra.data?.gmail_days_left} />
       <StatusStrip t={t} gmailDays={extra.data?.gmail_days_left} />
 
-      <Section title={`Waiting for your approval (${t.awaiting_approval.length})`}>
+      <Section flush title={<>Waiting for your approval <Count n={t.awaiting_approval.length} /></>}>
         <ApprovalQueue rows={t.awaiting_approval} />
       </Section>
 
       {t.approved.length > 0 && (
-        <Section title={`Approved, not sent yet (${t.approved.length})`}>
+        <Section flush title={<>Approved, not sent yet <Count n={t.approved.length} /></>} action={<span className="text-xs text-muted-foreground">Undo works until the send starts</span>}>
           <ApprovedList rows={t.approved} />
         </Section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title={`Replies · last 14 days (${t.replies.length})`}>
-          <RepliesInbox rows={t.replies} />
-        </Section>
-        <Section title={`Needs you (${t.needs_attention.length})`}>
-          <Rows rows={t.needs_attention} empty="Nothing stuck." />
-        </Section>
-      </div>
-
-      <Section title="Claude Code batches to run">
-        {t.pending_batches.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No pending batch.</p>
-        ) : (
-          <ul className="space-y-2 text-sm">
-            {t.pending_batches.map((b) => (
-              <li key={b.id} className="flex flex-wrap items-center gap-2">
-                <code className="rounded-md bg-muted px-2 py-1 text-xs">{b.command}</code>
-                <CopyButton text={b.command} />
-                <span className="text-muted-foreground">
-                  {b.task_type} · {b.items} tasks · {b.valid} valid · {b.status}
-                </span>
-              </li>
-            ))}
-          </ul>
+      <div className="grid gap-8 lg:grid-cols-2">
+        {t.replies.length > 0 && (
+          <Section title={<>Replies · last 14 days <Count n={t.replies.length} /></>}>
+            <RepliesInbox rows={t.replies} />
+          </Section>
         )}
-      </Section>
+        {t.needs_attention.length > 0 && (
+          <Section flush title={<>Needs you <Count n={t.needs_attention.length} /></>}>
+            <Rows rows={t.needs_attention} empty="Nothing stuck." />
+          </Section>
+        )}
+        {t.pending_batches.length > 0 && (
+          <Section title="Claude Code batches to run">
+            <ul className="space-y-2 text-sm">
+              {t.pending_batches.map((b) => (
+                <li key={b.id} className="flex flex-wrap items-center gap-2">
+                  <code className="rounded-md bg-muted px-2 py-1 text-xs">{b.command}</code>
+                  <CopyButton text={b.command} />
+                  <span className="text-xs text-muted-foreground">
+                    {b.task_type} · {b.items} tasks · {b.valid} valid · {b.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        {t.manual_recent.length > 0 && (
+          <Section title={<>Logged by hand · last 14 days <Count n={t.manual_recent.length} /></>}>
+            <ManualList items={t.manual_recent} />
+          </Section>
+        )}
+      </div>
+      {quiet.length > 0 && <p className="-mt-4 text-xs text-muted-foreground">All clear: {quiet.join(" · ")}.</p>}
 
-      <Section title={`Waiting for a reply (${t.followups_due.length})`}>
-        <FollowupsDue items={t.followups_due} />
-      </Section>
-
-      <Section title={`Logged by hand · last 14 days (${t.manual_recent.length})`} action={<LogManualButton />}>
-        <ManualList items={t.manual_recent} />
-      </Section>
+      {t.followups_due.length > 0 && (
+        <Section title={<>Waiting for a reply <Count n={t.followups_due.length} /></>}>
+          <FollowupsDue items={t.followups_due} />
+        </Section>
+      )}
 
       <Extra />
       <XFoundersSection />
-    </main>
+    </Page>
   );
 }
 
 function TodaySkeleton() {
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <Page width="wide">
       <Skeleton className="h-8 w-40" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
-        ))}
-      </div>
-      <Skeleton className="h-64 rounded-xl" />
-    </main>
+      <Skeleton className="h-24 rounded-lg" />
+      <Skeleton className="h-64 rounded-lg" />
+    </Page>
   );
 }

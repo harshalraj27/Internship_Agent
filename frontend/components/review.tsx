@@ -27,8 +27,8 @@ export function DupWarning({ warnings, className }: { warnings: string[] | undef
   if (!warnings?.length) return null;
   return (
     <div className={cn("rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm", className)}>
-      <div className="flex items-center gap-1.5 font-medium text-warning">
-        <AlertTriangle className="size-4" /> Contacted this company in the last 7 days
+      <div className="flex items-center gap-1.5 font-medium">
+        <AlertTriangle aria-hidden className="size-4 text-warning" /> Contacted this company in the last 7 days
       </div>
       <ul className="mt-1 list-disc pl-6 text-foreground/80">
         {warnings.map((w) => (

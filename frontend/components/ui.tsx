@@ -153,3 +153,8 @@ export const CompanyLink = ({ id, name }: { id: string | null; name: string }) =
   );
 
 export const fmtDate = (s: string) => new Date(s).toLocaleDateString();
+
+// A count after a section title: "Contacts 3".
+export const Count = ({ n }: { n: number }) => (
+  <span className="ml-1 font-normal text-muted-foreground tabular-nums">{n}</span>
+);
