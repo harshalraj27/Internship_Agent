@@ -6,16 +6,16 @@
 // Showing the card records that you opened this exact version: bulk approve needs that.
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, Paperclip, RotateCcw, X } from "lucide-react";
+import { Check, Paperclip, Pencil, RotateCcw, SkipForward } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DupWarning, InlineEditor, SkipChips } from "@/components/review";
 import {
   approveOutreach,
-  cancelOutreach,
   getOutreach,
   markOpened,
   resetOutreach,
@@ -121,18 +121,28 @@ export function useApprove() {
   return { approve, undo };
 }
 
-export function ApprovalCard({ id, bare = false }: { id: number; bare?: boolean }) {
+export type CardMode = "view" | "edit" | "skip";
+
+// `mode`/`onMode` may be controlled by the queue (keyboard e / s); otherwise the card keeps it.
+export function ApprovalCard({
+  id,
+  bare = false,
+  mode: modeProp,
+  onMode,
+}: {
+  id: number;
+  bare?: boolean;
+  mode?: CardMode;
+  onMode?: (m: CardMode) => void;
+}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["outreach", id], queryFn: () => getOutreach(id) });
   const refresh = () => qc.invalidateQueries();
   const { approve, undo } = useApprove();
   const reset = useMutation({ mutationFn: () => resetOutreach(id), onSettled: refresh });
-  const cancel = useMutation({
-    mutationFn: () => cancelOutreach(id, "cancelled on the dashboard"),
-    onSuccess: () => toast("Email cancelled. Its Gmail draft is left for you."),
-    onError: (e) => toast.error((e as Error).message),
-    onSettled: refresh,
-  });
+  const [ownMode, setOwnMode] = useState<CardMode>("view");
+  const mode = modeProp ?? ownMode;
+  const setMode = onMode ?? setOwnMode;
 
   // You opened this exact version: record it once (bulk approve needs it).
   const marked = useRef<string | null>(null);
@@ -224,6 +234,10 @@ export function ApprovalCard({ id, bare = false }: { id: number; bare?: boolean 
           {d.draft.override_reason && <p className="text-sm text-warning">Override: {d.draft.override_reason}</p>}
         </div>
       )}
+      <DupWarning warnings={d.dup_warnings} />
+      {mode === "edit" && d.draft && (d.status === "DRAFTED" || d.status === "NEEDS_HUMAN_EDIT" || d.status === "READY") && (
+        <InlineEditor key={d.draft.version} d={d} onClose={() => setMode("view")} />
+      )}
       {r && (
         <div className="space-y-3">
           <div className="rounded-lg border bg-muted/40 p-4 text-sm">
@@ -257,15 +271,25 @@ export function ApprovalCard({ id, bare = false }: { id: number; bare?: boolean 
                 Reset Gmail draft
               </Button>
             )}
+            {d.status === "DRAFTED" && d.draft && (
+              <Button variant="outline" onClick={() => setMode(mode === "edit" ? "view" : "edit")}>
+                <Pencil /> Edit
+              </Button>
+            )}
             {(d.status === "DRAFTED" || d.status === "APPROVED") && (
-              <Button variant="ghost" className="text-muted-foreground" onClick={() => cancel.mutate()}>
-                <X /> Cancel email
+              <Button
+                variant="ghost"
+                className="text-muted-foreground"
+                onClick={() => setMode(mode === "skip" ? "view" : "skip")}
+              >
+                <SkipForward /> Skip
               </Button>
             )}
             <span className="ml-auto font-mono text-xs text-muted-foreground/70" title={r.live_hash}>
               {r.live_hash.slice(0, 8)}
             </span>
           </div>
+          {mode === "skip" && <SkipChips id={id} who={d.company_name} onDone={() => setMode("view")} />}
         </div>
       )}
       {d.review_error && <p className="text-sm text-destructive">Gmail: {d.review_error}</p>}

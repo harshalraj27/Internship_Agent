@@ -10,6 +10,7 @@ import { Copy, FilePen, PackageOpen, RefreshCw, type LucideIcon } from "lucide-r
 import { LoadError, PageHeader, Section, fmtDate } from "@/components/ui";
 import { StatusBadge } from "@/components/outreach";
 import { ApprovalQueue, ApprovedList, StatusStrip } from "@/components/approvals";
+import { FollowupsDue, LogManualButton, ManualList, RepliesInbox } from "@/components/inbox";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -232,6 +233,7 @@ export default function TodayPage() {
         <Action icon={RefreshCw} label="Sync Gmail" title="Replies, bounces, follow-ups" fn={syncGmail} />
         <Action icon={PackageOpen} label={`Export batch (${t.queued})`} fn={exportOutreach} />
         <Action icon={FilePen} label="Make Gmail drafts" fn={pushDrafts} />
+        <LogManualButton />
       </PageHeader>
       {missing.length > 0 && (
         <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
@@ -252,7 +254,7 @@ export default function TodayPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title={`Replies · last 14 days (${t.replies.length})`}>
-          <Rows rows={t.replies} empty="No new replies." />
+          <RepliesInbox rows={t.replies} />
         </Section>
         <Section title={`Needs you (${t.needs_attention.length})`}>
           <Rows rows={t.needs_attention} empty="Nothing stuck." />
@@ -277,8 +279,12 @@ export default function TodayPage() {
         )}
       </Section>
 
-      <Section title="Follow-ups in progress">
-        <Rows rows={t.followups_open} empty="No follow-ups due." />
+      <Section title={`Waiting for a reply (${t.followups_due.length})`}>
+        <FollowupsDue items={t.followups_due} />
+      </Section>
+
+      <Section title={`Logged by hand · last 14 days (${t.manual_recent.length})`} action={<LogManualButton />}>
+        <ManualList items={t.manual_recent} />
       </Section>
 
       <Extra />

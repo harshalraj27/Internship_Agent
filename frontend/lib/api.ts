@@ -102,8 +102,42 @@ export const editOutreach = (
   body: { subject: string; sentences: Record<string, unknown>[]; override_reason?: string | null },
 ) => send<OutreachDetail>("POST", `/outreach/${id}/edit`, body);
 export const resetOutreach = (id: number) => send<OutreachRow>("POST", `/outreach/${id}/reset`, {});
-export const cancelOutreach = (id: number, reason: string) =>
-  send<OutreachRow>("POST", `/outreach/${id}/cancel`, { reason });
+export const SKIP_REASONS = [
+  ["wrong_domain", "Wrong domain"],
+  ["weak_contact", "Weak contact"],
+  ["too_big", "Too big"],
+  ["contacted_elsewhere", "Contacted elsewhere"],
+  ["other", "Other"],
+] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number][0];
+export const cancelOutreach = (id: number, reason: string, skip_reason?: SkipReason) =>
+  send<OutreachRow>("POST", `/outreach/${id}/cancel`, { reason, skip_reason: skip_reason ?? null });
+
+export const OUTCOMES = [
+  ["interested", "Interested"],
+  ["call", "Call"],
+  ["referred", "Referred"],
+  ["not_now", "Not now"],
+  ["rejected", "Rejected"],
+  ["no_reply", "No reply"],
+] as const;
+export type Outcome = (typeof OUTCOMES)[number][0];
+export const setReplyOutcome = (id: number, outcome: Outcome | null) =>
+  send<OutreachRow>("POST", `/outreach/${id}/outcome`, { outcome });
+export type PreviewOut = S["PreviewOut"];
+export const previewEdit = (id: number, subject: string, sentences: Record<string, unknown>[]) =>
+  send<PreviewOut>("POST", `/outreach/${id}/preview`, { subject, sentences });
+export type ManualOut = S["ManualOut"];
+export type ManualIn = S["ManualIn"];
+export const listManual = () => request<ManualOut[]>("/manual");
+export const logManual = (body: ManualIn) => send<ManualOut>("POST", "/manual", body);
+export const setManualOutcome = (id: number, outcome: Outcome | null) =>
+  send<ManualOut>("POST", `/manual/${id}/outcome`, { outcome });
+export type TimelineItem = S["TimelineItem"];
+export const companyTimeline = (id: string) =>
+  request<TimelineItem[]>(`/companies/${encodeURIComponent(id)}/timeline`);
+export const reconnectGmail = () => send<ActionOut>("POST", "/gmail/reconnect", {});
+export type FollowupDue = S["FollowupDue"];
 export const exportOutreach = () => send<ActionOut>("POST", "/outreach/export", {});
 export const pushDrafts = () => send<ActionOut>("POST", "/outreach/drafts", {});
 // Approving never sends by itself (decision 025): the email becomes APPROVED for the exact hash
@@ -128,6 +162,8 @@ export const getToday = () =>
     send_window: t.send_window ?? ["09:00", "21:00"],
     in_window: t.in_window ?? false,
     next_send: t.next_send ?? null,
+    followups_due: t.followups_due ?? [],
+    manual_recent: t.manual_recent ?? [],
   }));
 export const getPipeline = () => request<Pipeline>("/pipeline");
 export const listBatches = () => request<BatchOut[]>("/batches");

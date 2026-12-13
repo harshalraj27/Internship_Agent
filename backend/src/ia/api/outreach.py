@@ -175,6 +175,7 @@ class FollowupDue(BaseModel):
     due: bool
     followup_id: int | None
     followup_status: str | None
+    due_in: int
 
 
 class TimelineItem(BaseModel):
@@ -788,7 +789,7 @@ def make_router(
             next_send=appr[0].send_label if appr else None,
             followups_due=[FollowupDue(row=_row(s, o), days=d.days, due=d.due,
                                        followup_id=d.followup_id,
-                                       followup_status=d.followup_status)
+                                       followup_status=d.followup_status, due_in=d.due_in)
                            for d in manual.followups_due(s, cfg)
                            if (o := s.get(Outreach, d.outreach_id)) is not None],  # fmt: skip
             manual_recent=[_manual(s, m) for m in s.scalars(

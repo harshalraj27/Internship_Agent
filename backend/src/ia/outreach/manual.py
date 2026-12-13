@@ -113,6 +113,7 @@ class Due:
     due: bool
     followup_id: int | None
     followup_status: str | None
+    due_in: int = 0  # days until the follow-up is due (0 once due)
 
 
 def followups_due(session: Session, cfg: Config, now: datetime | None = None,
@@ -130,6 +131,7 @@ def followups_due(session: Session, cfg: Config, now: datetime | None = None,
             continue
         days = (now - as_utc(o.sent_at)).days
         k = kids.get(o.id)
-        rows.append(Due(o.id, days, days >= after, k.id if k else None, k.status if k else None))
+        rows.append(Due(o.id, days, days >= after, k.id if k else None, k.status if k else None,
+                        max(0, after - days)))
     rows.sort(key=lambda r: -r.days)
     return rows[:limit]

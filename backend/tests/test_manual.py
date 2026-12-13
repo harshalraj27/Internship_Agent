@@ -109,7 +109,7 @@ def test_followups_due_lists_sent_without_reply(env):  # noqa: F811
         d = manual.followups_due(s, env)
         assert [(x.outreach_id, x.days, x.due) for x in d] == [(o1, 9, True)]
     row = client(env, gm).get("/today").json()["followups_due"][0]
-    assert row["row"]["id"] == o1 and row["due"] and row["days"] == 9
+    assert row["row"]["id"] == o1 and row["due"] and row["days"] == 9 and row["due_in"] == 0
     assert row["row"]["thread_url"].startswith("https://mail.google.com/mail/")
     assert "#all/" in row["row"]["thread_url"]
 

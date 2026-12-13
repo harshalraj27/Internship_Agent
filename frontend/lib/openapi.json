@@ -1413,6 +1413,7 @@
           "outreach"
         ],
         "summary": "Cancel Outreach",
+        "description": "Cancel (skip) an unsent email; the skip reason is kept for ranking.",
         "operationId": "cancelOutreach",
         "parameters": [
           {
@@ -1430,7 +1431,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonIn"
+                "$ref": "#/components/schemas/SkipIn"
               }
             }
           }
@@ -1452,6 +1453,297 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outreach/{outreach_id}/outcome": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Set Reply Outcome",
+        "operationId": "setReplyOutcome",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutreachRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outreach/{outreach_id}/preview": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Preview Edit",
+        "description": "Validate an edit without saving it (live validation while typing).",
+        "operationId": "previewEdit",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manual": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "List Manual",
+        "operationId": "listManual",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ManualOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listmanual"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Log Manual",
+        "description": "Record outreach you did yourself (LinkedIn, X, your own email). Sends nothing.",
+        "operationId": "logManual",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manual/{manual_id}/outcome": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Set Manual Outcome",
+        "operationId": "setManualOutcome",
+        "parameters": [
+          {
+            "name": "manual_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Manual Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/companies/{company_id}/timeline": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Company Timeline",
+        "description": "Every contact with one company, newest first: emails and DMs from the tool, and\noutreach you logged by hand.",
+        "operationId": "companyTimeline",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimelineItem"
+                  },
+                  "title": "Response Companytimeline"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gmail/reconnect": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Reconnect Gmail",
+        "description": "Opens Google's consent page in your browser (`ia gmail auth` in the background).",
+        "operationId": "reconnectGmail",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
                 }
               }
             }
@@ -4158,6 +4450,57 @@
         ],
         "title": "ExtractionOut"
       },
+      "FollowupDue": {
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/OutreachRow"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "due": {
+            "type": "boolean",
+            "title": "Due"
+          },
+          "followup_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followup Id"
+          },
+          "followup_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followup Status"
+          },
+          "due_in": {
+            "type": "integer",
+            "title": "Due In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "days",
+          "due",
+          "followup_id",
+          "followup_status",
+          "due_in"
+        ],
+        "title": "FollowupDue"
+      },
       "FounderOut": {
         "properties": {
           "name": {
@@ -4419,6 +4762,129 @@
           "url"
         ],
         "title": "LinkOut"
+      },
+      "ManualIn": {
+        "properties": {
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "person": {
+            "type": "string",
+            "title": "Person"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "linkedin",
+              "x",
+              "email"
+            ],
+            "title": "Channel"
+          },
+          "happened_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Happened On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company",
+          "person",
+          "channel",
+          "happened_on"
+        ],
+        "title": "ManualIn"
+      },
+      "ManualOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          },
+          "person": {
+            "type": "string",
+            "title": "Person"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "happened_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Happened On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "dup_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dup Warnings",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "company_id",
+          "company_name",
+          "person",
+          "channel",
+          "happened_on",
+          "note",
+          "outcome"
+        ],
+        "title": "ManualOut"
       },
       "NeedsContact": {
         "properties": {
@@ -4872,6 +5338,34 @@
         ],
         "title": "OpportunityRow"
       },
+      "OutcomeIn": {
+        "properties": {
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "interested",
+                  "call",
+                  "referred",
+                  "not_now",
+                  "rejected",
+                  "no_reply"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "OutcomeIn"
+      },
       "OutreachDetail": {
         "properties": {
           "id": {
@@ -5071,6 +5565,47 @@
               }
             ],
             "title": "Last Error"
+          },
+          "dup_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dup Warnings",
+            "default": []
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          },
+          "reply_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Outcome"
+          },
+          "thread_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Url"
           },
           "contact": {
             "$ref": "#/components/schemas/ContactOut"
@@ -5347,6 +5882,47 @@
               }
             ],
             "title": "Last Error"
+          },
+          "dup_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dup Warnings",
+            "default": []
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          },
+          "reply_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Outcome"
+          },
+          "thread_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Url"
           }
         },
         "type": "object",
@@ -5506,6 +6082,62 @@
           "rows"
         ],
         "title": "Pipeline"
+      },
+      "PreviewIn": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "sentences": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Sentences"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "sentences"
+        ],
+        "title": "PreviewIn"
+      },
+      "PreviewOut": {
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "words": {
+            "type": "integer",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "errors",
+          "warnings",
+          "body",
+          "words"
+        ],
+        "title": "PreviewOut"
       },
       "ProfileDecisionIn": {
         "properties": {
@@ -5927,17 +6559,6 @@
         ],
         "title": "Reason"
       },
-      "ReasonIn": {
-        "properties": {
-          "reason": {
-            "type": "string",
-            "title": "Reason",
-            "default": "cancelled by owner"
-          }
-        },
-        "type": "object",
-        "title": "ReasonIn"
-      },
       "RejectIn": {
         "properties": {
           "reason": {
@@ -6217,6 +6838,35 @@
         ],
         "title": "Signal"
       },
+      "SkipIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": "skipped on the dashboard"
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "wrong_domain",
+                  "weak_contact",
+                  "too_big",
+                  "contacted_elsewhere",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          }
+        },
+        "type": "object",
+        "title": "SkipIn"
+      },
       "SourceOut": {
         "properties": {
           "source": {
@@ -6271,6 +6921,92 @@
         ],
         "title": "StatusIn"
       },
+      "TimelineItem": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              }
+            ],
+            "title": "At"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "tool",
+              "manual"
+            ],
+            "title": "Source"
+          },
+          "what": {
+            "type": "string",
+            "title": "What"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "outreach_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outreach Id"
+          },
+          "manual_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "channel",
+          "source",
+          "what",
+          "status"
+        ],
+        "title": "TimelineItem"
+      },
       "Today": {
         "properties": {
           "setup": {
@@ -6319,6 +7055,20 @@
               }
             ],
             "title": "Next Send"
+          },
+          "followups_due": {
+            "items": {
+              "$ref": "#/components/schemas/FollowupDue"
+            },
+            "type": "array",
+            "title": "Followups Due"
+          },
+          "manual_recent": {
+            "items": {
+              "$ref": "#/components/schemas/ManualOut"
+            },
+            "type": "array",
+            "title": "Manual Recent"
           },
           "needs_attention": {
             "items": {
@@ -6370,6 +7120,8 @@
           "send_window",
           "in_window",
           "next_send",
+          "followups_due",
+          "manual_recent",
           "needs_attention",
           "queued",
           "pending_batches",

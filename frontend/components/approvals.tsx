@@ -4,9 +4,9 @@
 // and the approved list with Undo until the send starts.
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Clock, Inbox, KeyRound, MailCheck, RotateCcw, Send } from "lucide-react";
+import { AlertTriangle, ChevronDown, Clock, Inbox, Keyboard, KeyRound, MailCheck, RefreshCw, RotateCcw, Send } from "lucide-react";
 
 import {
   AlertDialog,
@@ -21,9 +21,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ApprovalCard, StatusBadge, useApprove } from "@/components/outreach";
+import { ApprovalCard, StatusBadge, useApprove, type CardMode } from "@/components/outreach";
 import { Empty } from "@/components/ui";
-import { approveBulk, type OutreachRow, type Today } from "@/lib/api";
+import { SKIP_REASONS, approveBulk, cancelOutreach, reconnectGmail, type OutreachRow, type SkipReason, type Today } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 function Stat({
@@ -33,6 +33,7 @@ function Stat({
   sub,
   tone,
   children,
+  action,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -40,6 +41,7 @@ function Stat({
   sub?: React.ReactNode;
   tone?: "danger" | "warn";
   children?: React.ReactNode;
+  action?: React.ReactNode;
 }) {
   return (
     <div
@@ -56,7 +58,26 @@ function Stat({
       <div className={cn("mt-2 text-2xl font-semibold tabular-nums", tone === "danger" && "text-destructive")}>{value}</div>
       {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
       {children}
+      {action && <div className="mt-2">{action}</div>}
     </div>
+  );
+}
+
+// Starts `ia gmail auth` on this PC: Google's consent page opens in your browser.
+function ReconnectGmail() {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: reconnectGmail,
+    onSuccess: (r) => {
+      toast.info(r.message, { duration: 15000 });
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["today"] }), 60000);
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  return (
+    <Button size="sm" variant="outline" className="h-7 text-xs" disabled={m.isPending} onClick={() => m.mutate()}>
+      <RefreshCw className="size-3.5" /> Re-connect Gmail
+    </Button>
   );
 }
 
@@ -79,10 +100,11 @@ export function StatusStrip({ t, gmailDays }: { t: Today; gmailDays: number | nu
       />
       <Stat
         icon={KeyRound}
+        action={<ReconnectGmail />}
         label="Gmail token"
         tone={gmailDays != null && gmailDays <= 7 ? "danger" : undefined}
         value={gmailDays == null ? "—" : `${gmailDays} d`}
-        sub={gmailDays != null && gmailDays <= 7 ? "re-connect soon: uv run ia gmail auth" : "left before re-consent"}
+        sub={gmailDays != null && gmailDays <= 7 ? "re-connect before it runs out" : "left before re-consent"}
       />
     </div>
   );
@@ -91,18 +113,37 @@ export function StatusStrip({ t, gmailDays }: { t: Today; gmailDays: number | nu
 function QueueRow({
   r,
   open,
+  focused,
+  mode,
+  onMode,
   onToggle,
   checked,
   onCheck,
 }: {
   r: OutreachRow;
   open: boolean;
+  focused: boolean;
+  mode: CardMode;
+  onMode: (m: CardMode) => void;
   onToggle: () => void;
   checked: boolean;
   onCheck: (v: boolean) => void;
 }) {
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [focused]);
+  const dups = r.dup_warnings ?? [];
   return (
-    <li className={cn("rounded-lg border bg-card transition-colors", open && "border-primary/40")}>
+    <li
+      ref={ref}
+      data-focused={focused || undefined}
+      className={cn(
+        "rounded-lg border bg-card transition-colors",
+        open && "border-primary/40",
+        focused && "ring-2 ring-ring/60",
+      )}
+    >
       <div className="flex items-start gap-3 p-3">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -115,7 +156,7 @@ function QueueRow({
               />
             </span>
           </TooltipTrigger>
-          <TooltipContent>{r.opened ? "Select for Approve selected" : "Open the email first to select it"}</TooltipContent>
+          <TooltipContent>{r.opened ? "Select for Approve selected (x)" : "Open the email first to select it"}</TooltipContent>
         </Tooltip>
         <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-start gap-3 text-left" aria-expanded={open}>
           <div className="min-w-0 flex-1">
@@ -124,6 +165,11 @@ function QueueRow({
               <span className="text-sm text-muted-foreground">{r.contact_name}</span>
               <span className="text-[11px] uppercase tracking-wide text-muted-foreground/70">{r.kind}</span>
               {r.opened && <span className="rounded bg-success/15 px-1.5 text-[11px] text-success">opened</span>}
+              {dups.length > 0 && (
+                <span title={dups.join("\n")} className="inline-flex items-center gap-1 rounded bg-warning/15 px-1.5 text-[11px] text-warning">
+                  <AlertTriangle className="size-3" /> contacted recently
+                </span>
+              )}
             </div>
             <div className="mt-0.5 truncate text-sm text-foreground/80">{r.subject}</div>
             {!open && <div className="truncate text-sm text-muted-foreground">{r.preview}</div>}
@@ -133,19 +179,38 @@ function QueueRow({
         </button>
       </div>
       {open && (
-        <div className="border-t p-4">
-          <ApprovalCard id={r.id} bare />
+        <div className="border-t p-3 sm:p-4">
+          <ApprovalCard id={r.id} bare mode={mode} onMode={onMode} />
         </div>
       )}
     </li>
   );
 }
 
+const KEYS: [string, string][] = [
+  ["j / k", "next / previous email"],
+  ["o or Enter", "open or close it"],
+  ["a", "approve it (opened emails only)"],
+  ["x", "tick it for Approve selected"],
+  ["e", "edit the wording"],
+  ["s, then 1–5", "skip with a reason"],
+  ["Esc", "close edit / skip"],
+];
+
+function typing(t: EventTarget | null) {
+  const el = t as HTMLElement | null;
+  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+}
+
 export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState<number | null>(null);
+  const [focus, setFocus] = useState(0);
+  const [mode, setMode] = useState<CardMode>("view");
   const [sel, setSel] = useState<Record<number, boolean>>({});
   const [confirm, setConfirm] = useState(false);
+  const [help, setHelp] = useState(false);
+  const { approve } = useApprove();
   const opened = rows.filter((r) => r.opened);
   const chosen = rows.filter((r) => sel[r.id] && r.opened && r.content_hash);
   const bulk = useMutation({
@@ -159,6 +224,85 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
     onError: (e) => toast.error((e as Error).message),
     onSettled: () => qc.invalidateQueries(),
   });
+  const skip = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: SkipReason }) => cancelOutreach(id, "skipped on the dashboard", reason),
+    onSuccess: (r) => toast(`${r.company_name}: skipped (${SKIP_REASONS.find((x) => x[0] === r.skip_reason)?.[1]}).`),
+    onError: (e) => toast.error((e as Error).message),
+    onSettled: () => qc.invalidateQueries(),
+  });
+
+  // Keyboard review. Ignored while typing in a field or with a modifier held.
+  const state = useRef({ rows, focus, open, mode, sel });
+  useEffect(() => {
+    state.current = { rows, focus, open, mode, sel };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
+      const { rows: rs, focus: f, open: o, mode: m, sel: sl } = state.current;
+      if (rs.length === 0) return;
+      const i = Math.min(f, rs.length - 1);
+      const r = rs[i];
+      const go = (n: number) => {
+        const k = Math.max(0, Math.min(rs.length - 1, n));
+        setFocus(k);
+        setMode("view");
+        if (o !== null) setOpen(rs[k].id);
+      };
+      if (m === "skip" && /^[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        skip.mutate({ id: r.id, reason: SKIP_REASONS[Number(e.key) - 1][0] });
+        setMode("view");
+        return;
+      }
+      switch (e.key) {
+        case "j":
+        case "ArrowDown":
+          e.preventDefault();
+          go(i + 1);
+          break;
+        case "k":
+        case "ArrowUp":
+          e.preventDefault();
+          go(i - 1);
+          break;
+        case "o":
+        case "Enter":
+          e.preventDefault();
+          setOpen(o === r.id ? null : r.id);
+          setMode("view");
+          break;
+        case "a":
+          if (!r.opened || !r.content_hash) {
+            toast.warning(`Open ${r.company_name} first (o), then approve.`);
+            setOpen(r.id);
+          } else approve.mutate({ id: r.id, hash: r.content_hash, who: r.company_name });
+          break;
+        case "x":
+          if (r.opened) setSel({ ...sl, [r.id]: !sl[r.id] });
+          else toast.warning(`Open ${r.company_name} first (o) to select it.`);
+          break;
+        case "e":
+          e.preventDefault();
+          setOpen(r.id);
+          setMode("edit");
+          break;
+        case "s":
+          setOpen(r.id);
+          setMode("skip");
+          break;
+        case "Escape":
+          setMode("view");
+          break;
+        case "?":
+          setHelp((h) => !h);
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [approve, skip]);
 
   if (rows.length === 0)
     return (
@@ -167,6 +311,7 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
       </Empty>
     );
   const allOpenedChosen = opened.length > 0 && opened.every((r) => sel[r.id]);
+  const focusIdx = Math.min(focus, rows.length - 1);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -178,18 +323,37 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
           />
           Select all opened ({opened.length})
         </label>
-        <span className="text-xs text-muted-foreground">Only emails you have opened can be selected.</span>
+        <button className="hidden items-center gap-1 text-xs text-muted-foreground hover:text-foreground sm:inline-flex" onClick={() => setHelp(!help)}>
+          <Keyboard className="size-3.5" /> Keys <kbd className="rounded border px-1 font-mono">?</kbd>
+        </button>
         <Button className="ml-auto" disabled={chosen.length === 0 || bulk.isPending} onClick={() => setConfirm(true)}>
           Approve selected ({chosen.length})
         </Button>
       </div>
+      {help && (
+        <div className="grid gap-x-6 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm sm:grid-cols-2">
+          {KEYS.map(([k, v]) => (
+            <div key={k} className="flex gap-2">
+              <kbd className="w-24 shrink-0 font-mono text-xs text-foreground">{k}</kbd>
+              <span className="text-muted-foreground">{v}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <ul className="space-y-2">
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <QueueRow
             key={r.id}
             r={r}
             open={open === r.id}
-            onToggle={() => setOpen(open === r.id ? null : r.id)}
+            focused={i === focusIdx}
+            mode={open === r.id ? mode : "view"}
+            onMode={setMode}
+            onToggle={() => {
+              setFocus(i);
+              setMode("view");
+              setOpen(open === r.id ? null : r.id);
+            }}
             checked={!!sel[r.id]}
             onCheck={(v) => setSel({ ...sel, [r.id]: v })}
           />
@@ -204,13 +368,20 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
               the daily cap. You can undo each one until it is sent.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
+          <ul className="max-h-64 space-y-2 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
             {chosen.map((r) => (
-              <li key={r.id} className="flex justify-between gap-3">
-                <span className="truncate">
-                  {r.contact_name} · {r.company_name}
-                </span>
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.contact_email}</span>
+              <li key={r.id}>
+                <div className="flex justify-between gap-3">
+                  <span className="truncate">
+                    {r.contact_name} · {r.company_name}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{r.contact_email}</span>
+                </div>
+                {(r.dup_warnings ?? []).map((w) => (
+                  <div key={w} className="flex items-center gap-1 text-xs text-warning">
+                    <AlertTriangle className="size-3" /> {w}
+                  </div>
+                ))}
               </li>
             ))}
           </ul>
