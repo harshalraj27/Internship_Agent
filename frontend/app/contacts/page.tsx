@@ -31,9 +31,9 @@ function AddForm() {
           </label>
         ))}
       </div>
-      <button className="rounded bg-zinc-900 px-3 py-1 text-sm text-white disabled:opacity-40"
+      <button className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-40"
         disabled={m.isPending || !f.name || !f.company || !f.source} onClick={() => m.mutate()}>Add</button>
-      {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
+      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -44,11 +44,11 @@ function CsvImport() {
   const m = useMutation({ mutationFn: () => importContacts(text), onSettled: () => qc.invalidateQueries({ queryKey: ["contacts"] }) });
   return (
     <Section title="Paste a CSV">
-      <p className="text-xs text-zinc-500">Columns: company, contact_name, email, role, source, found_on, relevance_note (source required; rows without email are kept but never emailed). Re-importing is safe.</p>
+      <p className="text-xs text-muted-foreground">Columns: company, contact_name, email, role, source, found_on, relevance_note (source required; rows without email are kept but never emailed). Re-importing is safe.</p>
       <textarea className="w-full rounded border px-2 py-1 font-mono text-xs" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
       <button className="rounded border px-3 py-1 text-sm disabled:opacity-40" disabled={!text.trim() || m.isPending} onClick={() => m.mutate()}>Import</button>
       {m.data && <p className="text-sm">added {m.data.added.length}, skipped {m.data.skipped.length}, failed {m.data.failed.length}{m.data.failed.length ? `: ${m.data.failed.join("; ")}` : ""}</p>}
-      {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
+      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -75,8 +75,8 @@ function QueueForm({ c }: { c: Contact }) {
       {kind !== "speculative" && kind !== "x_dm" && <input className="w-16 rounded border px-1 text-xs" placeholder="job id" value={job} onChange={(e) => setJob(e.target.value)} />}
       <input className="w-28 rounded border px-1 text-xs" placeholder="override reason" value={override} onChange={(e) => setOverride(e.target.value)} />
       <button className="rounded border px-2 text-xs" disabled={m.isPending} onClick={() => m.mutate()}>Queue</button>
-      {m.data && <Link href={`/outreach/${m.data.id}`} className="text-xs text-green-800 underline">queued #{m.data.id}</Link>}
-      {m.error && <span className="text-xs text-red-700">{(m.error as Error).message}</span>}
+      {m.data && <Link href={`/outreach/${m.data.id}`} className="text-xs text-success underline">queued #{m.data.id}</Link>}
+      {m.error && <span className="text-xs text-destructive">{(m.error as Error).message}</span>}
     </span>
   );
 }
@@ -92,20 +92,20 @@ function Proposed() {
     <Section title={`Proposed by the tool (${rows.length})`}>
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-zinc-500"><th>company</th><th>name</th><th>email</th><th>priority</th><th>seen at (verbatim)</th></tr>
+          <tr className="text-left text-muted-foreground"><th>company</th><th>name</th><th>email</th><th>priority</th><th>seen at (verbatim)</th></tr>
         </thead>
         <tbody>
           {rows.map((c) => (
             <tr key={c.id} className="border-t align-top">
               <td className="py-1 pr-2">{c.company_name}</td>
-              <td className="pr-2">{c.name}{c.role ? <div className="text-xs text-zinc-500">{c.role}</div> : null}</td>
-              <td className="pr-2">{c.email ?? <span className="text-zinc-400">no address: not sendable</span>}</td>
-              <td className="pr-2 text-zinc-500">{c.priority}</td>
+              <td className="pr-2">{c.name}{c.role ? <div className="text-xs text-muted-foreground">{c.role}</div> : null}</td>
+              <td className="pr-2">{c.email ?? <span className="text-muted-foreground/70">no address: not sendable</span>}</td>
+              <td className="pr-2 text-muted-foreground">{c.priority}</td>
               <td className="text-xs">
                 {c.evidence.map((e, i) => (
                   <div key={i}>
-                    <a href={e.url} className="underline decoration-zinc-300" target="_blank" rel="noreferrer">{e.source_kind}</a>{" "}
-                    <span className="text-zinc-500">“{e.quote.slice(0, 160)}”</span>
+                    <a href={e.url} className="underline decoration-border" target="_blank" rel="noreferrer">{e.source_kind}</a>{" "}
+                    <span className="text-muted-foreground">“{e.quote.slice(0, 160)}”</span>
                   </div>
                 ))}
               </td>
@@ -131,7 +131,7 @@ export default function ContactsPage() {
       <h1 className="text-2xl font-semibold">Contacts</h1>
       <div className="flex gap-2 text-sm">
         {(["mine", "proposed"] as const).map((k) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded border px-3 py-1 ${tab === k ? "bg-zinc-900 text-white" : ""}`}>
+          <button key={k} onClick={() => setTab(k)} className={`rounded border px-3 py-1 ${tab === k ? "bg-primary text-primary-foreground" : ""}`}>
             {k === "mine" ? "All contacts" : "Proposed"}
           </button>
         ))}
@@ -140,20 +140,20 @@ export default function ContactsPage() {
       <Section title={`Contacts (${q.data?.length ?? "…"})`}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-zinc-500"><th>name</th><th>email</th><th>company</th><th>source</th><th>why</th><th>last sent</th><th></th></tr>
+            <tr className="text-left text-muted-foreground"><th>name</th><th>email</th><th>company</th><th>source</th><th>why</th><th>last sent</th><th></th></tr>
           </thead>
           <tbody>
             {(q.data ?? []).map((c) => (
-              <tr key={c.id} className={`border-t align-top ${c.status === "blacklisted" ? "text-zinc-400" : ""}`}>
-                <td className="py-1 pr-2">{c.name}{c.role ? <div className="text-xs text-zinc-500">{c.role}</div> : null}</td>
-                <td className="pr-2">{c.email ?? <span className="text-zinc-400">no email</span>}</td>
+              <tr key={c.id} className={`border-t align-top ${c.status === "blacklisted" ? "text-muted-foreground/70" : ""}`}>
+                <td className="py-1 pr-2">{c.name}{c.role ? <div className="text-xs text-muted-foreground">{c.role}</div> : null}</td>
+                <td className="pr-2">{c.email ?? <span className="text-muted-foreground/70">no email</span>}</td>
                 <td className="pr-2">{c.company_name}</td>
                 <td className="pr-2 text-xs">{c.source}{c.found_on ? ` (${c.found_on})` : ""}</td>
                 <td className="pr-2 text-xs">{c.relevance_note}</td>
                 <td className="pr-2 text-xs">{c.last_sent_at ? fmtDate(c.last_sent_at) : ""}</td>
                 <td className="space-y-1">
                   {(c.sendable || (c.source === "x_post" && c.status === "active")) && <QueueForm c={c} />}
-                  <button className="block text-xs text-zinc-500 underline"
+                  <button className="block text-xs text-muted-foreground underline"
                     onClick={() => status.mutate({ id: c.id, s: c.status === "blacklisted" ? "active" : "blacklisted" })}>
                     {c.status === "blacklisted" ? "un-blacklist" : "blacklist"}
                   </button>

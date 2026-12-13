@@ -1,0 +1,176 @@
+"use client";
+// The frame around every page: a grouped sidebar (desktop), a sheet menu (mobile), the theme
+// toggle. Nav groups follow the owner's plan: Today Â· Outreach Â· Find Â· Contacts Â· Profile.
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useTheme } from "next-themes";
+import { Suspense, useState } from "react";
+import {
+  Activity,
+  Building2,
+  CalendarCheck,
+  Compass,
+  Menu,
+  Moon,
+  Search,
+  Send,
+  Star,
+  Sun,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+
+type Item = { href: string; label: string; icon: LucideIcon };
+const GROUPS: { title?: string; items: Item[] }[] = [
+  {
+    items: [
+      { href: "/", label: "Today", icon: CalendarCheck },
+      { href: "/pipeline", label: "Outreach", icon: Send },
+    ],
+  },
+  {
+    title: "Find",
+    items: [
+      { href: "/discover", label: "Discover", icon: Compass },
+      { href: "/opportunities", label: "Opportunities", icon: Search },
+      { href: "/shortlist", label: "Shortlist", icon: Star },
+      { href: "/x", label: "Add from X", icon: Building2 },
+    ],
+  },
+  {
+    title: "People",
+    items: [
+      { href: "/contacts", label: "Contacts", icon: Users },
+      { href: "/profile", label: "Profile", icon: UserRound },
+    ],
+  },
+];
+
+function active(path: string, href: string) {
+  if (href === "/") return path === "/";
+  if (href === "/pipeline") return path.startsWith("/pipeline") || path.startsWith("/outreach");
+  return path.startsWith(href);
+}
+
+type LinkProps = { it: Item; onNavigate?: () => void };
+
+function NavLinkView({ it, onNavigate, on }: LinkProps & { on: boolean }) {
+  return (
+    <Link
+      href={it.href}
+      onClick={onNavigate}
+      className={cn(
+        "flex items-center gap-2.5 rounded-md px-3 py-2 transition-colors",
+        on
+          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+          : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+      )}
+    >
+      <it.icon className={cn("size-4", on ? "text-primary" : "text-muted-foreground")} />
+      {it.label}
+    </Link>
+  );
+}
+
+// Only this leaf reads the path; it sits in <Suspense> so pages with dynamic params still
+// prerender their shell (Next 16: usePathname suspends while those are unknown).
+function ActiveNavLink(p: LinkProps) {
+  return <NavLinkView {...p} on={active(usePathname(), p.it.href)} />;
+}
+
+function Nav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav className="flex flex-1 flex-col gap-5 text-sm">
+      {GROUPS.map((g, i) => (
+        <div key={i} className="space-y-0.5">
+          {g.title && (
+            <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+              {g.title}
+            </div>
+          )}
+          {g.items.map((it) => (
+            <Suspense key={it.href} fallback={<NavLinkView it={it} onNavigate={onNavigate} on={false} />}>
+              <ActiveNavLink it={it} onNavigate={onNavigate} />
+            </Suspense>
+          ))}
+        </div>
+      ))}
+      <Link
+        href="/health"
+        onClick={onNavigate}
+        className="mt-auto flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
+      >
+        <Activity className="size-3.5" /> Health
+      </Link>
+    </nav>
+  );
+}
+
+function ThemeToggle() {
+  // The icon is chosen by CSS (`dark:`), so the server render and the first client render match.
+  const { resolvedTheme, setTheme } = useTheme();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Switch light or dark theme"
+      onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}
+    >
+      <Sun className="hidden size-4 dark:block" />
+      <Moon className="size-4 dark:hidden" />
+    </Button>
+  );
+}
+
+function Brand() {
+  return (
+    <Link href="/" className="flex items-center gap-2 px-3 font-semibold tracking-tight">
+      <span className="grid size-7 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+        IA
+      </span>
+      Internship Agent
+    </Link>
+  );
+}
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 border-r bg-sidebar px-3 py-5 lg:flex">
+        <div className="flex items-center justify-between">
+          <Brand />
+          <ThemeToggle />
+        </div>
+        <Nav />
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/85 px-4 py-2.5 backdrop-blur lg:hidden">
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Open menu">
+                <Menu className="size-5" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-64 bg-sidebar p-4">
+              <SheetHeader className="p-0 pb-4">
+                <SheetTitle className="text-left">
+                  <Brand />
+                </SheetTitle>
+              </SheetHeader>
+              <Nav onNavigate={() => setOpen(false)} />
+            </SheetContent>
+          </Sheet>
+          <span className="font-semibold tracking-tight">Internship Agent</span>
+          <ThemeToggle />
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}

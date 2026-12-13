@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { API_URL, getDoctor, getHealth, type DoctorCheck, type Health } from "@/lib/api";
 
 const BADGE: Record<DoctorCheck["status"], string> = {
-  OK: "bg-green-100 text-green-800",
-  WARN: "bg-yellow-100 text-yellow-800",
-  FAIL: "bg-red-100 text-red-800",
-  SKIP: "bg-zinc-100 text-zinc-500",
+  OK: "bg-success/15 text-success",
+  WARN: "bg-warning/15 text-warning",
+  FAIL: "bg-destructive/15 text-destructive",
+  SKIP: "bg-muted text-muted-foreground",
 };
 
 export default function HealthPage() {
@@ -28,14 +28,14 @@ export default function HealthPage() {
     <main className="mx-auto w-full max-w-4xl p-6 space-y-6">
       <h1 className="text-2xl font-semibold">Internship Agent</h1>
 
-      <section className="rounded-lg border bg-white p-4">
+      <section className="rounded-lg border bg-card p-4">
         <h2 className="font-medium mb-2">API health</h2>
         {error && (
-          <p className="text-red-700">
+          <p className="text-destructive">
             Cannot reach {API_URL}: {error}. Start it with <code>uv run ia serve</code> in backend/.
           </p>
         )}
-        {!error && !health && <p className="text-zinc-500">Loading…</p>}
+        {!error && !health && <p className="text-muted-foreground">Loading…</p>}
         {health && (
           <p data-testid="health">
             status <b>{health.status}</b> · version {health.version} · DB revision{" "}
@@ -44,12 +44,12 @@ export default function HealthPage() {
         )}
       </section>
 
-      <section className="rounded-lg border bg-white p-4">
+      <section className="rounded-lg border bg-card p-4">
         <h2 className="font-medium mb-2">ia doctor (offline checks)</h2>
         {checks && (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-zinc-500">
+              <tr className="text-left text-muted-foreground">
                 <th className="py-1 pr-3">Check</th>
                 <th className="py-1 pr-3">Status</th>
                 <th className="py-1 pr-3">Detail</th>

@@ -29,13 +29,13 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
   });
   if (q.error) return <LoadError error={q.error} />;
   const c = q.data;
-  if (!c) return <main className="p-6 text-sm text-zinc-500">Loading…</main>;
+  if (!c) return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
 
   return (
     <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">{c.name}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Badge value={c.flag} /> <span>mode {c.mode}</span>
           {c.ats && <span>· board {c.ats}</span>}
           {c.careers_url && (
@@ -45,7 +45,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
           )}
           {c.computed_at && <span>· computed {fmtDate(c.computed_at)}</span>}
         </div>
-        {c.notes && <p className="text-sm text-zinc-600">{c.notes}</p>}
+        {c.notes && <p className="text-sm text-muted-foreground">{c.notes}</p>}
       </div>
 
       <Section title={`Hiring signal: ${c.score ?? "—"} · eligibility ${c.eligibility ?? "—"} · ${c.open_relevant_interns} open relevant intern posting(s)`}>
@@ -56,10 +56,10 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
               return (
                 <tr key={k} className="border-t">
                   <td className="py-1 pr-3">{k.replaceAll("_", " ")}</td>
-                  <td className="py-1 pr-3">{s ? <Bar value={s.value} /> : <span className="text-xs text-zinc-400">no data</span>}</td>
+                  <td className="py-1 pr-3">{s ? <Bar value={s.value} /> : <span className="text-xs text-muted-foreground/70">no data</span>}</td>
                   <td className="py-1 pr-3 tabular-nums">{s ? s.value.toFixed(2) : ""}</td>
                   <td className="py-1 pr-3 tabular-nums">{s?.share != null ? `${Math.round(s.share * 100)}%` : ""}</td>
-                  <td className="py-1 text-zinc-500">{s?.note}</td>
+                  <td className="py-1 text-muted-foreground">{s?.note}</td>
                 </tr>
               );
             })}
@@ -69,15 +69,15 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                 {c.size_stage ? (
                   <span className="tabular-nums">{`${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}`}</span>
                 ) : (
-                  <span className="text-xs text-zinc-400">no approved data</span>
+                  <span className="text-xs text-muted-foreground/70">no approved data</span>
                 )}
               </td>
-              <td className="py-1 text-zinc-500">{c.size_stage?.note ?? "added after the weighted score"}</td>
+              <td className="py-1 text-muted-foreground">{c.size_stage?.note ?? "added after the weighted score"}</td>
             </tr>
           </tbody>
         </table>
         {c.signals.skill_overlap?.found && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             Skills seen in its India FT JDs and approved pages: {c.signals.skill_overlap.found.join(", ")}
           </p>
         )}
@@ -89,7 +89,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             Owner values (companies.yaml, these win): size {c.size ?? "—"} · stage {c.stage ?? "—"}
           </p>
         )}
-        {!c.profile && <p className="text-sm text-zinc-500">No proposal.</p>}
+        {!c.profile && <p className="text-sm text-muted-foreground">No proposal.</p>}
         {c.profile && (
           <div className="space-y-1 text-sm">
             <div className="flex flex-wrap items-center gap-2">
@@ -107,7 +107,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                   </button>
                 </>
               )}
-              {decideProfile.error && <span className="text-red-700">{(decideProfile.error as Error).message}</span>}
+              {decideProfile.error && <span className="text-destructive">{(decideProfile.error as Error).message}</span>}
             </div>
             {[
               [c.profile.employees_url, c.profile.employees_quote],
@@ -115,7 +115,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             ]
               .filter(([u]) => u)
               .map(([u, quote]) => (
-                <blockquote key={u} className="border-l-2 pl-2 text-zinc-600">
+                <blockquote key={u} className="border-l-2 pl-2 text-muted-foreground">
                   “{quote}” —{" "}
                   <a href={u ?? undefined} target="_blank" rel="noreferrer" className="underline">
                     {u}
@@ -127,7 +127,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
       </Section>
 
       <Section title="Public pages">
-        <p className="text-sm text-zinc-600">
+        <p className="text-sm text-muted-foreground">
           Pages are stored verbatim so Phase 3 can quote them exactly. Only approved pages are used.
         </p>
         {c.pages.some((p) => p.status === "proposed") && (
@@ -135,16 +135,16 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             Approve all proposed
           </button>
         )}
-        {decide.error && <p className="text-sm text-red-700">{(decide.error as Error).message}</p>}
+        {decide.error && <p className="text-sm text-destructive">{(decide.error as Error).message}</p>}
         <ul className="space-y-2 text-sm">
           {c.pages.map((p) => (
             <li key={p.id} className="border-t pt-2">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge value={p.status} /> <span className="text-zinc-500">{p.kind}</span>
+                <Badge value={p.status} /> <span className="text-muted-foreground">{p.kind}</span>
                 <a href={p.url} target="_blank" rel="noreferrer" className="underline">
                   {p.title || p.url}
                 </a>
-                <span className="text-xs text-zinc-500">
+                <span className="text-xs text-muted-foreground">
                   HTTP {p.http_status} · {p.text.length} chars · {fmtDate(p.fetched_at)}
                 </span>
                 <button className="text-xs underline" onClick={() => setOpen(open === p.id ? null : p.id)}>
@@ -162,12 +162,12 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                 )}
               </div>
               {open === p.id && (
-                <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-xs text-zinc-700">{p.text}</pre>
+                <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-xs text-foreground/80">{p.text}</pre>
               )}
             </li>
           ))}
         </ul>
-        {c.pages.length === 0 && <p className="text-sm text-zinc-500">No pages stored.</p>}
+        {c.pages.length === 0 && <p className="text-sm text-muted-foreground">No pages stored.</p>}
       </Section>
 
       <Section title="Opportunities">
@@ -178,17 +178,17 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
               <Link href={`/opportunities/${o.id}`} className="underline">
                 {o.title}
               </Link>
-              <span className="text-zinc-500">{o.location}</span>
+              <span className="text-muted-foreground">{o.location}</span>
             </li>
           ))}
         </ul>
-        {c.opportunities.length === 0 && <p className="text-sm text-zinc-500">None.</p>}
+        {c.opportunities.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
       </Section>
 
       <Section title="Board history">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-zinc-500">
+            <tr className="text-left text-muted-foreground">
               <th className="py-1 pr-3">Fetched</th>
               <th className="py-1 pr-3">Status</th>
               <th className="py-1 pr-3">Jobs</th>
@@ -212,7 +212,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             ))}
           </tbody>
         </table>
-        {c.board_fetches.length === 0 && <p className="text-sm text-zinc-500">No board (speculative only).</p>}
+        {c.board_fetches.length === 0 && <p className="text-sm text-muted-foreground">No board (speculative only).</p>}
       </Section>
     </main>
   );

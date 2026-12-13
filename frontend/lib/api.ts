@@ -106,13 +106,29 @@ export const cancelOutreach = (id: number, reason: string) =>
   send<OutreachRow>("POST", `/outreach/${id}/cancel`, { reason });
 export const exportOutreach = () => send<ActionOut>("POST", "/outreach/export", {});
 export const pushDrafts = () => send<ActionOut>("POST", "/outreach/drafts", {});
-// The per-email approval: sends only if `content_hash` is the hash you were shown.
-export const approveAndSend = (id: number, content_hash: string) =>
-  send<ActionOut>("POST", `/outreach/${id}/send`, { content_hash });
+// Approving never sends by itself (decision 025): the email becomes APPROVED for the exact hash
+// you were shown and goes out after the undo period, inside the send window, under the cap.
+export const approveOutreach = (id: number, content_hash: string) =>
+  send<ActionOut>("POST", `/outreach/${id}/approve`, { content_hash });
+export const undoApproval = (id: number) => send<ActionOut>("POST", `/outreach/${id}/undo`, {});
+// Records that you opened this exact version: only opened emails can be bulk-approved.
+export const markOpened = (id: number, content_hash: string) =>
+  send<ActionOut>("POST", `/outreach/${id}/opened`, { content_hash });
+export type BulkResult = S["BulkResult"];
+export const approveBulk = (items: { id: number; content_hash: string }[]) =>
+  send<BulkResult[]>("POST", "/outreach/approve-bulk", { items });
 export const resolveOutreach = (id: number, sent: boolean, note: string) =>
   send<ActionOut>("POST", `/outreach/${id}/resolve`, { sent, note });
 export const syncGmail = () => send<ActionOut>("POST", "/sync", {});
-export const getToday = () => request<Today>("/today");
+// Defaults keep the page working against an API started before decision 025 (restart `ia serve`).
+export const getToday = () =>
+  request<Today>("/today").then((t) => ({
+    ...t,
+    approved: t.approved ?? [],
+    send_window: t.send_window ?? ["09:00", "21:00"],
+    in_window: t.in_window ?? false,
+    next_send: t.next_send ?? null,
+  }));
 export const getPipeline = () => request<Pipeline>("/pipeline");
 export const listBatches = () => request<BatchOut[]>("/batches");
 

@@ -18,7 +18,7 @@ function List({ label, items }: { label: string; items: unknown }) {
   if (arr.length === 0) return null;
   return (
     <div>
-      <div className="text-xs font-medium text-zinc-500">{label}</div>
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
       <ul className="list-disc pl-5 text-sm">
         {arr.map((x, i) => (
           <li key={i}>{typeof x === "string" ? x : JSON.stringify(x)}</li>
@@ -38,11 +38,11 @@ function LabelBar({ id, label, verdict }: { id: number; label: OpportunityDetail
     onSuccess: (d) => qc.setQueryData(["opportunity", String(id)], d),
   });
   const btn = (on: boolean) =>
-    `rounded border px-2 py-0.5 text-sm disabled:opacity-40 ${on ? "border-zinc-900 bg-zinc-900 text-white" : ""}`;
+    `rounded border px-2 py-0.5 text-sm disabled:opacity-40 ${on ? "border-primary bg-primary text-primary-foreground" : ""}`;
   const stale = label?.eligibility_correct != null && label.verdict_at_label !== verdict;
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
-      <span className="text-zinc-500">Label · would you apply?</span>
+      <span className="text-muted-foreground">Label · would you apply?</span>
       {RELEVANCE.map((r) => (
         <button
           key={r}
@@ -53,7 +53,7 @@ function LabelBar({ id, label, verdict }: { id: number; label: OpportunityDetail
           {r}
         </button>
       ))}
-      <span className="pl-3 text-zinc-500" title="UNCERTAIN is correct when the JD really leaves it open">
+      <span className="pl-3 text-muted-foreground" title="UNCERTAIN is correct when the JD really leaves it open">
         Is “{verdict ?? "—"}” right?
       </span>
       {([true, false] as const).map((v) => (
@@ -66,8 +66,8 @@ function LabelBar({ id, label, verdict }: { id: number; label: OpportunityDetail
           {v ? "yes" : "no"}
         </button>
       ))}
-      {stale && <span className="text-amber-700">judged on {label?.verdict_at_label}; verdict changed since</span>}
-      {set.error && <span className="text-red-700">{(set.error as Error).message}</span>}
+      {stale && <span className="text-warning">judged on {label?.verdict_at_label}; verdict changed since</span>}
+      {set.error && <span className="text-destructive">{(set.error as Error).message}</span>}
     </div>
   );
 }
@@ -85,7 +85,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
   });
   if (q.error) return <LoadError error={q.error} />;
   const o = q.data;
-  if (!o) return <main className="p-6 text-sm text-zinc-500">Loading…</main>;
+  if (!o) return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
   const ex = (o.extraction?.output ?? {}) as Record<string, unknown>;
   const groups = Array.isArray(ex.skill_groups_one_of) ? (ex.skill_groups_one_of as { quote: string; options: string[] }[]) : [];
 
@@ -93,7 +93,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
     <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">{o.title}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <CompanyLink id={o.company_id} name={o.company_name} /> · {o.location} · <Badge value={o.status} />
           <Badge value={o.verdict} />
           {o.is_research && <Badge value="research" />}
@@ -111,7 +111,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
               {s === "SHORTLISTED" ? "Shortlist" : "Skip"}
             </button>
           ))}
-          {move.error && <span className="text-sm text-red-700">{(move.error as Error).message}</span>}
+          {move.error && <span className="text-sm text-destructive">{(move.error as Error).message}</span>}
         </div>
         <LabelBar id={Number(id)} label={o.label} verdict={o.verdict} />
       </div>
@@ -122,7 +122,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
             {o.reasons.map((r, i) => (
               <li key={i}>
                 <Badge value={r.verdict} /> <span className="font-medium">{r.rule}</span>: {r.reason}
-                {r.quote && <blockquote className="mt-1 border-l-2 pl-2 text-zinc-600">“{r.quote}”</blockquote>}
+                {r.quote && <blockquote className="mt-1 border-l-2 pl-2 text-muted-foreground">“{r.quote}”</blockquote>}
               </li>
             ))}
           </ul>
@@ -140,7 +140,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
                   <td className="py-1 pr-3 tabular-nums">
                     {o.dims[d].score.toFixed(2)} × {o.dims[d].weight}
                   </td>
-                  <td className="py-1 text-zinc-500">{o.dims[d].note}</td>
+                  <td className="py-1 text-muted-foreground">{o.dims[d].note}</td>
                 </tr>
               ))}
             </tbody>
@@ -150,7 +150,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
           <List label="Missing" items={o.missing} />
           {o.top_claims.length > 0 && (
             <div>
-              <div className="text-xs font-medium text-zinc-500">Confirmed claims that back this match</div>
+              <div className="text-xs font-medium text-muted-foreground">Confirmed claims that back this match</div>
               <ul className="text-sm">
                 {o.top_claims.map((c) => (
                   <li key={c.claim_id}>
@@ -166,17 +166,17 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
       <Section
         title={`Extracted requirements${o.extraction ? ` · ${o.extraction.backend}${o.extraction.provisional ? " (provisional)" : ""} · ${o.extraction.prompt_version}` : ""}`}
       >
-        {!o.extraction && <p className="text-sm text-zinc-500">Not extracted yet.</p>}
+        {!o.extraction && <p className="text-sm text-muted-foreground">Not extracted yet.</p>}
         {o.extraction && (
           <div className="grid gap-3 md:grid-cols-2">
             <List label="Required" items={ex.skills_required} />
             {groups.length > 0 && (
               <div>
-                <div className="text-xs font-medium text-zinc-500">Any one of</div>
+                <div className="text-xs font-medium text-muted-foreground">Any one of</div>
                 <ul className="list-disc pl-5 text-sm">
                   {groups.map((g, i) => (
                     <li key={i}>
-                      {g.options.join(" / ")} <span className="text-zinc-500">— “{g.quote}”</span>
+                      {g.options.join(" / ")} <span className="text-muted-foreground">— “{g.quote}”</span>
                     </li>
                   ))}
                 </ul>
@@ -210,18 +210,18 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
                     </a>
                   )}
                 </td>
-                <td className="py-1 text-zinc-500">fetched {fmtDate(s.fetched_at)}</td>
+                <td className="py-1 text-muted-foreground">fetched {fmtDate(s.fetched_at)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted-foreground">
           first seen {fmtDate(o.first_seen_at)} · last seen {fmtDate(o.last_seen_at)}
         </p>
       </Section>
 
       <Section title="Job description (as fetched)">
-        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap text-sm text-zinc-700">{o.jd_text}</pre>
+        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap text-sm text-foreground/80">{o.jd_text}</pre>
       </Section>
     </main>
   );

@@ -40,7 +40,7 @@ function Editor({ d }: { d: OutreachDetail }) {
       </label>
       {draft.sentences.map((s, i) => (
         <label key={i} className="block text-sm">
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-muted-foreground">
             {i + 1}. {s.kind}
             {s.claim_ids?.length ? ` · ${s.claim_ids.join(", ")}` : ""}
           </span>
@@ -56,11 +56,11 @@ function Editor({ d }: { d: OutreachDetail }) {
         Override reason (only if you want to keep a version the validator rejects)
         <input className="mt-1 w-full rounded border px-2 py-1" value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className="rounded bg-zinc-900 px-3 py-1 text-sm text-white disabled:opacity-40" disabled={m.isPending} onClick={() => m.mutate()}>
+      <button className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-40" disabled={m.isPending} onClick={() => m.mutate()}>
         Save and re-validate
       </button>
-      {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
-      {m.data && <p className="text-sm text-green-800">Saved: {m.data.status}</p>}
+      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
+      {m.data && <p className="text-sm text-success">Saved: {m.data.status}</p>}
     </Section>
   );
 }
@@ -83,7 +83,7 @@ function Resolve({ id }: { id: number }) {
         <button className="rounded border px-3 py-1 text-sm" onClick={() => m.mutate(false)}>It is not in Sent</button>
       </div>
       {m.data && <p className="text-sm">{m.data.message}</p>}
-      {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
+      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -92,7 +92,7 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
   const q = useQuery({ queryKey: ["outreach", id], queryFn: () => getOutreach(id) });
   if (q.error) return <LoadError error={q.error} />;
-  if (!q.data) return <main className="p-6 text-sm text-zinc-500">Loading…</main>;
+  if (!q.data) return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
   const d = q.data;
   return (
     <main className="mx-auto w-full max-w-5xl p-6 space-y-5">
@@ -108,7 +108,7 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
             <p className="text-sm">Subject: {d.draft.subject}</p>
             <Sentences sentences={d.draft.sentences} />
             {d.draft.errors.length > 0 && (
-              <ul className="list-disc pl-5 text-sm text-red-700">
+              <ul className="list-disc pl-5 text-sm text-destructive">
                 {d.draft.errors.map((e, i) => (
                   <li key={i}>{e}</li>
                 ))}
@@ -119,7 +119,7 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
       )}
       {d.last_errors.length > 0 && !d.draft && (
         <Section title="Last validator errors">
-          <ul className="list-disc pl-5 text-sm text-red-700">
+          <ul className="list-disc pl-5 text-sm text-destructive">
             {d.last_errors.map((e, i) => (
               <li key={i}>{e}</li>
             ))}
@@ -130,13 +130,13 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
       {d.status === "NEEDS_MANUAL_CHECK" && <Resolve id={id} />}
       <Section title="Events">
         {d.events.length === 0 ? (
-          <p className="text-sm text-zinc-500">None yet.</p>
+          <p className="text-sm text-muted-foreground">None yet.</p>
         ) : (
           <ul className="space-y-1 text-sm">
             {d.events.map((e, i) => (
               <li key={i}>
-                <span className="text-zinc-500">{new Date(e.at).toLocaleString()}</span> {e.kind}{" "}
-                <span className="text-xs text-zinc-400">{JSON.stringify(e.details)}</span>
+                <span className="text-muted-foreground">{new Date(e.at).toLocaleString()}</span> {e.kind}{" "}
+                <span className="text-xs text-muted-foreground/70">{JSON.stringify(e.details)}</span>
               </li>
             ))}
           </ul>

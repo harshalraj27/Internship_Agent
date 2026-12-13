@@ -12,7 +12,7 @@ const ORDER = ["QUEUED", "AWAITING_AI", "READY", "DRAFTED", "NEEDS_HUMAN_EDIT", 
 export default function PipelinePage() {
   const q = useQuery({ queryKey: ["pipeline"], queryFn: getPipeline });
   if (q.error) return <LoadError error={q.error} />;
-  if (!q.data) return <main className="p-6 text-sm text-zinc-500">Loading…</main>;
+  if (!q.data) return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
   const p = q.data;
   const statuses = ORDER.filter((s) => p.counts[s]);
   const kinds = Object.keys(p.by_kind);
@@ -20,9 +20,9 @@ export default function PipelinePage() {
     <main className="mx-auto w-full max-w-6xl p-6 space-y-5">
       <h1 className="text-2xl font-semibold">Pipeline</h1>
       <div className="flex flex-wrap gap-3">
-        {statuses.length === 0 && <p className="text-sm text-zinc-500">No outreach yet.</p>}
+        {statuses.length === 0 && <p className="text-sm text-muted-foreground">No outreach yet.</p>}
         {statuses.map((s) => (
-          <div key={s} className="rounded-lg border bg-white px-4 py-2 text-center">
+          <div key={s} className="rounded-lg border bg-card px-4 py-2 text-center">
             <div className="text-2xl font-semibold">{p.counts[s]}</div>
             <StatusBadge value={s} />
           </div>
@@ -32,7 +32,7 @@ export default function PipelinePage() {
         <Section title="By kind">
           <table className="text-sm">
             <thead>
-              <tr className="text-left text-zinc-500">
+              <tr className="text-left text-muted-foreground">
                 <th className="pr-4">kind</th>
                 {statuses.map((s) => (
                   <th key={s} className="pr-4 font-normal">{s}</th>
@@ -55,7 +55,7 @@ export default function PipelinePage() {
       <Section title={`All emails (${p.rows.length})`}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-zinc-500">
+            <tr className="text-left text-muted-foreground">
               <th>id</th><th>status</th><th>kind</th><th>to</th><th>company / role</th><th>sent</th><th>replied</th>
             </tr>
           </thead>
@@ -63,7 +63,7 @@ export default function PipelinePage() {
             {p.rows.map((r) => (
               <tr key={r.id} className="border-t">
                 <td className="py-1 pr-2">
-                  <Link href={`/outreach/${r.id}`} className="underline decoration-zinc-300">{r.id}</Link>
+                  <Link href={`/outreach/${r.id}`} className="underline decoration-border">{r.id}</Link>
                 </td>
                 <td className="pr-2"><StatusBadge value={r.status} /></td>
                 <td className="pr-2">{r.kind}{r.parent_id ? ` (of ${r.parent_id})` : ""}</td>

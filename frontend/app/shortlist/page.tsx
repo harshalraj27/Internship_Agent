@@ -32,10 +32,10 @@ function OpenRoles() {
         <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> include INELIGIBLE
         and research roles
       </label>
-      {move.error && <p className="text-sm text-red-700">{(move.error as Error).message}</p>}
+      {move.error && <p className="text-sm text-destructive">{(move.error as Error).message}</p>}
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-zinc-500">
+          <tr className="text-left text-muted-foreground">
             <th className="py-1 pr-3">Score</th>
             <th className="py-1 pr-3">Eligibility</th>
             <th className="py-1 pr-3">Role</th>
@@ -53,10 +53,10 @@ function OpenRoles() {
                 <Badge value={o.verdict} />
               </td>
               <td className="py-1 pr-3">
-                <Link href={`/opportunities/${o.id}`} className="underline decoration-zinc-300 hover:decoration-zinc-700">
+                <Link href={`/opportunities/${o.id}`} className="underline decoration-border hover:decoration-foreground">
                   {o.title}
                 </Link>
-                <div className="text-xs text-zinc-500">{o.location}</div>
+                <div className="text-xs text-muted-foreground">{o.location}</div>
               </td>
               <td className="py-1 pr-3">
                 <CompanyLink id={o.company_id} name={o.company_name} />
@@ -79,18 +79,18 @@ function OpenRoles() {
           ))}
         </tbody>
       </table>
-      {rows.length === 0 && <p className="text-sm text-zinc-500">No open roles right now.</p>}
+      {rows.length === 0 && <p className="text-sm text-muted-foreground">No open roles right now.</p>}
     </Section>
   );
 }
 
 function SignalCell({ c, k }: { c: CompanyRow; k: string }) {
   const s = c.signals[k];
-  if (!s) return <span className="text-xs text-zinc-400">n/a</span>;
+  if (!s) return <span className="text-xs text-muted-foreground/70">n/a</span>;
   return (
     <div title={s.note} className="space-y-0.5">
       <Bar value={s.value} />
-      <div className="text-xs text-zinc-500">
+      <div className="text-xs text-muted-foreground">
         {s.value.toFixed(2)}
         {s.share != null && ` · ${Math.round(s.share * 100)}%`}
       </div>
@@ -106,7 +106,7 @@ function Speculative() {
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   return (
     <Section title={`Speculative targets (${rows.length})`}>
-      <p className="text-sm text-zinc-600">
+      <p className="text-sm text-muted-foreground">
         Companies with no open relevant intern posting (or set to speculative only), ranked by hiring signal. Eligibility
         is UNCERTAIN: there is no posting to check. n/a = no data for that signal; the weights are renormalized over the
         rest (the % is each signal&apos;s share). Size / stage points are then added: a bonus for startups, a mild
@@ -114,7 +114,7 @@ function Speculative() {
       </p>
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-zinc-500">
+          <tr className="text-left text-muted-foreground">
             <th className="py-1 pr-3">Score</th>
             <th className="py-1 pr-3">Company</th>
             {SIGNALS.map((k) => (
@@ -139,7 +139,7 @@ function Speculative() {
                 </td>
               ))}
               <td className="py-1 pr-3 text-xs tabular-nums" title={c.size_stage?.note}>
-                {c.size_stage ? `${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}` : <span className="text-zinc-400">n/a</span>}
+                {c.size_stage ? `${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}` : <span className="text-muted-foreground/70">n/a</span>}
               </td>
               <td className="py-1 text-xs">{c.mode}</td>
             </tr>
@@ -153,7 +153,7 @@ function Speculative() {
 export default function ShortlistPage() {
   const [tab, setTab] = useState<"open" | "spec">("open");
   const tabCls = (t: string) =>
-    `rounded-t border-b-2 px-3 py-1 text-sm ${tab === t ? "border-zinc-900 font-medium" : "border-transparent text-zinc-500"}`;
+    `rounded-t border-b-2 px-3 py-1 text-sm ${tab === t ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`;
   return (
     <main className="mx-auto w-full max-w-6xl p-6 space-y-4">
       <h1 className="text-2xl font-semibold">Shortlist</h1>

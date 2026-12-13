@@ -561,6 +561,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/outreach/{outreach_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Outreach
+         * @description Approve the exact hash the owner was shown. Sent later by send_due (Undo until then).
+         */
+        post: operations["approveOutreach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/outreach/{outreach_id}/send": {
         parameters: {
             query?: never;
@@ -572,9 +592,67 @@ export interface paths {
         put?: never;
         /**
          * Approve And Send
-         * @description The per-email approval. Sends only if the hash is what the owner was shown.
+         * @description Kept for old clients: the same as /approve (one rule, decision 025).
          */
         post: operations["approveAndSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Approval */
+        post: operations["undoApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Opened
+         * @description The owner has the full email open: this exact version may be bulk-approved.
+         */
+        post: operations["markOpened"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/approve-bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Bulk
+         * @description Approve several emails at once: only versions the owner opened; each one is checked
+         *     on its own (an error on one never stops the rest).
+         */
+        post: operations["approveBulk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -912,6 +990,27 @@ export interface components {
             }[];
             /** Error */
             error: string | null;
+        };
+        /** BulkIn */
+        BulkIn: {
+            /** Items */
+            items: components["schemas"]["BulkItem"][];
+        };
+        /** BulkItem */
+        BulkItem: {
+            /** Id */
+            id: number;
+            /** Content Hash */
+            content_hash: string;
+        };
+        /** BulkResult */
+        BulkResult: {
+            /** Id */
+            id: number;
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
         };
         /** CaveatIn */
         CaveatIn: {
@@ -1613,6 +1712,21 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Subject */
+            subject?: string | null;
+            /** Preview */
+            preview?: string | null;
+            /** Content Hash */
+            content_hash?: string | null;
+            /**
+             * Opened
+             * @default false
+             */
+            opened: boolean;
+            /** Send Label */
+            send_label?: string | null;
+            /** Last Error */
+            last_error?: string | null;
             contact: components["schemas"]["ContactOut"];
             draft: components["schemas"]["DraftOut"] | null;
             review: components["schemas"]["ReviewOut"] | null;
@@ -1663,6 +1777,21 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Subject */
+            subject?: string | null;
+            /** Preview */
+            preview?: string | null;
+            /** Content Hash */
+            content_hash?: string | null;
+            /**
+             * Opened
+             * @default false
+             */
+            opened: boolean;
+            /** Send Label */
+            send_label?: string | null;
+            /** Last Error */
+            last_error?: string | null;
         };
         /** PageDecisionIn */
         PageDecisionIn: {
@@ -1973,6 +2102,14 @@ export interface components {
             daily_cap: number;
             /** Awaiting Approval */
             awaiting_approval: components["schemas"]["OutreachRow"][];
+            /** Approved */
+            approved: components["schemas"]["OutreachRow"][];
+            /** Send Window */
+            send_window: string[];
+            /** In Window */
+            in_window: boolean;
+            /** Next Send */
+            next_send: string | null;
             /** Needs Attention */
             needs_attention: components["schemas"]["OutreachRow"][];
             /** Queued */
@@ -3208,6 +3345,41 @@ export interface operations {
             };
         };
     };
+    approveOutreach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     approveAndSend: {
         parameters: {
             query?: never;
@@ -3230,6 +3402,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undoApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    markOpened: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approveBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkResult"][];
                 };
             };
             /** @description Validation Error */

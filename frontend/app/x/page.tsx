@@ -45,12 +45,12 @@ export default function AddFromXPage() {
           Post text * (pasted exactly; DMs may only quote this)
           <textarea className="mt-1 w-full rounded border px-2 py-1" rows={5} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
         </label>
-        <button className="rounded bg-zinc-900 px-3 py-1 text-sm text-white disabled:opacity-40"
+        <button className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-40"
           disabled={m.isPending || !f.url || !f.company || f.text.trim().length < 20 || (f.as_ === "opportunity" && (!f.title || !f.location))}
           onClick={() => m.mutate()}>Add</button>
-        {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
+        {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
         {m.data && (
-          <p className="text-sm text-green-800">
+          <p className="text-sm text-success">
             Added post {m.data.id}: company {m.data.company_id}, contact {m.data.contact_id}
             {m.data.opportunity_id ? <> , <Link className="underline" href={`/opportunities/${m.data.opportunity_id}`}>job {m.data.opportunity_id}</Link></> : null}.
             Queue an <b>x_dm</b> for that contact on <Link className="underline" href="/contacts">Contacts</Link>.

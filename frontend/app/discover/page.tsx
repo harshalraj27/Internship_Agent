@@ -21,7 +21,7 @@ function HideButton({ r }: { r: DiscoverRow }) {
     onSettled: () => qc.invalidateQueries({ queryKey: ["discover"] }),
   });
   return (
-    <button className="text-xs text-zinc-500 underline" onClick={() => m.mutate()} title={m.error ? (m.error as Error).message : ""}>
+    <button className="text-xs text-muted-foreground underline" onClick={() => m.mutate()} title={m.error ? (m.error as Error).message : ""}>
       {r.hidden ? "show" : "hide"}
     </button>
   );
@@ -43,12 +43,12 @@ export default function DiscoverPage() {
         <label className="inline-flex items-center gap-1">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> hidden only
         </label>
-        <span className="text-zinc-500">Companies with a matched skill come first, then by raw (unclamped) score. `ia daily` queues only with two matched skills (one is enough for a target domain or a careers-page address) and a score at or above the fit threshold.</span>
+        <span className="text-muted-foreground">Companies with a matched skill come first, then by raw (unclamped) score. `ia daily` queues only with two matched skills (one is enough for a target domain or a careers-page address) and a score at or above the fit threshold.</span>
       </div>
       <Section title={`Companies (${rows.length}${rows.length === 200 ? "+" : ""})`}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-zinc-500">
+            <tr className="text-left text-muted-foreground">
               <th>company</th><th>skill overlap</th><th>raw (shown)</th><th>where</th><th>YC</th><th>size</th><th>eligibility</th><th>board</th><th>contacts</th><th></th>
             </tr>
           </thead>
@@ -56,27 +56,27 @@ export default function DiscoverPage() {
             {rows.map((r) => (
               <tr key={r.id} className="border-t align-top">
                 <td className="py-1 pr-2">
-                  <Link href={`/companies/${encodeURIComponent(r.id)}`} className="underline decoration-zinc-300">{r.name}</Link>
-                  <div className="text-xs text-zinc-500">{r.one_liner}</div>
-                  <div className="text-xs text-zinc-400">{r.source}{r.contacted ? " · contacted" : ""}</div>
+                  <Link href={`/companies/${encodeURIComponent(r.id)}`} className="underline decoration-border">{r.name}</Link>
+                  <div className="text-xs text-muted-foreground">{r.one_liner}</div>
+                  <div className="text-xs text-muted-foreground/70">{r.source}{r.contacted ? " · contacted" : ""}</div>
                 </td>
                 <td className="pr-2 text-xs">
                   {r.skill_overlap == null ? (
-                    <span className="text-zinc-400">no data</span>
+                    <span className="text-muted-foreground/70">no data</span>
                   ) : (
                     <>
-                      <span className={r.skills_matched.length ? "font-medium" : "text-zinc-400"}>
+                      <span className={r.skills_matched.length ? "font-medium" : "text-muted-foreground/70"}>
                         {r.skills_matched.length}/{r.skills_found}
                       </span>
-                      <div className="text-zinc-500">{r.skills_matched.join(", ") || "none of yours"}</div>
+                      <div className="text-muted-foreground">{r.skills_matched.join(", ") || "none of yours"}</div>
                     </>
                   )}
                 </td>
-                <td className="pr-2">{r.raw_score ?? "–"}{r.score != null && r.score !== r.raw_score ? <span className="text-xs text-zinc-400"> ({r.score})</span> : null}</td>
+                <td className="pr-2">{r.raw_score ?? "–"}{r.score != null && r.score !== r.raw_score ? <span className="text-xs text-muted-foreground/70"> ({r.score})</span> : null}</td>
                 <td className="pr-2 text-xs">{r.bucket}</td>
                 <td className="pr-2 text-xs">{r.yc_batch ?? ""}</td>
                 <td className="pr-2 text-xs">{r.team_size ?? ""}</td>
-                <td className="pr-2 text-xs">{r.eligibility}<div className="text-zinc-500">{r.eligibility_reason}</div></td>
+                <td className="pr-2 text-xs">{r.eligibility}<div className="text-muted-foreground">{r.eligibility_reason}</div></td>
                 <td className="pr-2 text-xs">{r.board ?? ""}</td>
                 <td className="pr-2 text-xs">{r.contacts || ""}</td>
                 <td><HideButton r={r} /></td>

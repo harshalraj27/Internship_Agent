@@ -1501,13 +1501,66 @@
         }
       }
     },
+    "/outreach/{outreach_id}/approve": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Approve Outreach",
+        "description": "Approve the exact hash the owner was shown. Sent later by send_due (Undo until then).",
+        "operationId": "approveOutreach",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/outreach/{outreach_id}/send": {
       "post": {
         "tags": [
           "outreach"
         ],
         "summary": "Approve And Send",
-        "description": "The per-email approval. Sends only if the hash is what the owner was shown.",
+        "description": "Kept for old clients: the same as /approve (one rule, decision 025).",
         "operationId": "approveAndSend",
         "parameters": [
           {
@@ -1537,6 +1590,147 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outreach/{outreach_id}/undo": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Undo Approval",
+        "operationId": "undoApproval",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outreach/{outreach_id}/opened": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Mark Opened",
+        "description": "The owner has the full email open: this exact version may be bulk-approved.",
+        "operationId": "markOpened",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outreach/approve-bulk": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Approve Bulk",
+        "description": "Approve several emails at once: only versions the owner opened; each one is checked\non its own (an error on one never stops the rest).",
+        "operationId": "approveBulk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BulkResult"
+                  },
+                  "type": "array",
+                  "title": "Response Approvebulk"
                 }
               }
             }
@@ -2331,6 +2525,63 @@
           "error"
         ],
         "title": "BoardFetchOut"
+      },
+      "BulkIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BulkIn"
+      },
+      "BulkItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "content_hash"
+        ],
+        "title": "BulkItem"
+      },
+      "BulkResult": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ok",
+          "message"
+        ],
+        "title": "BulkResult"
       },
       "CaveatIn": {
         "properties": {
@@ -4761,6 +5012,66 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "opened": {
+            "type": "boolean",
+            "title": "Opened",
+            "default": false
+          },
+          "send_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Label"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
           "contact": {
             "$ref": "#/components/schemas/ContactOut"
           },
@@ -4976,6 +5287,66 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "opened": {
+            "type": "boolean",
+            "title": "Opened",
+            "default": false
+          },
+          "send_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Label"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
           }
         },
         "type": "object",
@@ -5920,6 +6291,35 @@
             "type": "array",
             "title": "Awaiting Approval"
           },
+          "approved": {
+            "items": {
+              "$ref": "#/components/schemas/OutreachRow"
+            },
+            "type": "array",
+            "title": "Approved"
+          },
+          "send_window": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Send Window"
+          },
+          "in_window": {
+            "type": "boolean",
+            "title": "In Window"
+          },
+          "next_send": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Send"
+          },
           "needs_attention": {
             "items": {
               "$ref": "#/components/schemas/OutreachRow"
@@ -5966,6 +6366,10 @@
           "sent_today",
           "daily_cap",
           "awaiting_approval",
+          "approved",
+          "send_window",
+          "in_window",
+          "next_send",
           "needs_attention",
           "queued",
           "pending_batches",

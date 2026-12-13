@@ -18,21 +18,21 @@ import {
 } from "@/lib/api";
 
 const STATUS: Record<string, string> = {
-  PROPOSED: "bg-blue-100 text-blue-800",
-  CONFIRMED: "bg-green-100 text-green-800",
-  REJECTED: "bg-zinc-200 text-zinc-600",
-  STALE: "bg-orange-100 text-orange-800",
-  OK: "bg-green-100 text-green-800",
-  UNMAPPED: "bg-red-100 text-red-800",
-  NUMBERS_UNBACKED: "bg-yellow-100 text-yellow-800",
-  open: "bg-red-100 text-red-800",
-  resolved: "bg-green-100 text-green-800",
-  withdrawn: "bg-zinc-200 text-zinc-600",
+  PROPOSED: "bg-info/15 text-info",
+  CONFIRMED: "bg-success/15 text-success",
+  REJECTED: "bg-muted text-muted-foreground",
+  STALE: "bg-warning/15 text-warning",
+  OK: "bg-success/15 text-success",
+  UNMAPPED: "bg-destructive/15 text-destructive",
+  NUMBERS_UNBACKED: "bg-warning/15 text-warning",
+  open: "bg-destructive/15 text-destructive",
+  resolved: "bg-success/15 text-success",
+  withdrawn: "bg-muted text-muted-foreground",
 };
 
 function Badge({ value }: { value: string }) {
   return (
-    <span className={`rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap ${STATUS[value] ?? "bg-zinc-100"}`}>
+    <span className={`rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap ${STATUS[value] ?? "bg-muted"}`}>
       {value}
     </span>
   );
@@ -40,7 +40,7 @@ function Badge({ value }: { value: string }) {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border bg-white p-4 space-y-3">
+    <section className="rounded-lg border bg-card p-4 space-y-3">
       <h2 className="font-medium">{title}</h2>
       {children}
     </section>
@@ -70,7 +70,7 @@ export default function ProfilePage() {
   if (loadError) {
     return (
       <main className="mx-auto w-full max-w-6xl p-6">
-        <p className="text-red-700">
+        <p className="text-destructive">
           Cannot load the profile from {API_URL}: {(loadError as Error).message}. Start the API with{" "}
           <code>uv run ia serve</code> in backend/.
         </p>
@@ -91,27 +91,27 @@ export default function ProfilePage() {
     <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Profile</h1>
-        <span className="text-sm text-zinc-500">
+        <span className="text-sm text-muted-foreground">
           {all.length} claims ·{" "}
           {Object.entries(counts)
             .map(([k, v]) => `${v} ${k.toLowerCase()}`)
             .join(" · ") || "none yet"}
         </span>
       </div>
-      <p className="text-sm text-zinc-600">
+      <p className="text-sm text-muted-foreground">
         Claims are proposed by extraction batches and are used nowhere until you confirm them. Every action here is
         recorded in the audit log as an owner action.
       </p>
-      {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="rounded bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
 
       {selfAttested.length > 0 && (
-        <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
+        <div className="flex items-center gap-3 rounded-lg border border-info/40 bg-info/10 p-3 text-sm">
           <span>
             {selfAttested.length} self-attested resume claims (education, achievements) are waiting:{" "}
             {selfAttested.map((c) => c.id).join(", ")}
           </span>
           <button
-            className="ml-auto rounded bg-blue-700 px-3 py-1 text-white disabled:opacity-50"
+            className="ml-auto rounded bg-primary px-3 py-1 text-primary-foreground disabled:opacity-50"
             disabled={group.isPending}
             onClick={() => group.mutate()}
           >
@@ -123,7 +123,7 @@ export default function ProfilePage() {
       <Section title="Projects">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-zinc-500">
+            <tr className="text-left text-muted-foreground">
               <th className="py-1 pr-3">Project</th>
               <th className="py-1 pr-3">Status</th>
               <th className="py-1 pr-3">Kind</th>
@@ -160,7 +160,7 @@ export default function ProfilePage() {
       ))}
       {all.length === 0 && !claims.isLoading && (
         <Section title="Claims">
-          <p className="text-sm text-zinc-600">
+          <p className="text-sm text-muted-foreground">
             No claims yet. Pending extraction batches appear in <code>uv run ia batch list</code>; tell Claude Code{" "}
             <code>process batch &lt;id&gt;</code> for each.
           </p>
@@ -175,11 +175,11 @@ function ConflictRow({ c }: { c: Conflict }) {
     <div className="border-t pt-2 text-sm first:border-t-0 first:pt-0">
       <div className="flex items-center gap-2">
         <Badge value={c.status} />
-        <span className="font-mono text-xs text-zinc-500">{c.key}</span>
-        <span className="text-xs text-zinc-400">{c.kind}</span>
+        <span className="font-mono text-xs text-muted-foreground">{c.key}</span>
+        <span className="text-xs text-muted-foreground/70">{c.kind}</span>
       </div>
       <p className="mt-1">{c.summary}</p>
-      {c.resolution_note && <p className="mt-1 text-zinc-600">Resolution: {c.resolution_note}</p>}
+      {c.resolution_note && <p className="mt-1 text-muted-foreground">Resolution: {c.resolution_note}</p>}
     </div>
   );
 }
@@ -188,26 +188,26 @@ function VariantCoverage({ v }: { v: Variant }) {
   const ok = v.coverage.filter((r) => r.status === "OK").length;
   return (
     <Section title={`Variant ${v.id} (${v.file})`}>
-      <p className="text-sm text-zinc-600">
+      <p className="text-sm text-muted-foreground">
         pages {v.page_count ?? "not compiled"}
         {v.owner_page_count != null && ` · your PDF ${v.owner_page_count} page(s), text similarity ${v.owner_text_similarity}`}
         {v.derived_from && ` · derived from ${v.derived_from}, reorder-only ${v.reorder_only ? "PASS" : "FAIL"}`}
         {" · "}
         {ok}/{v.coverage.length} lines backed by confirmed claims
-        {v.flagged && <span className="text-orange-700"> · FLAGGED: {v.flag_reason}</span>}
+        {v.flagged && <span className="text-warning"> · FLAGGED: {v.flag_reason}</span>}
       </p>
       <table className="w-full text-sm">
         <tbody>
           {v.coverage.map((r) => (
             <tr key={r.line} className="border-t align-top">
-              <td className="py-1 pr-2 font-mono text-xs text-zinc-500">L{r.line}</td>
+              <td className="py-1 pr-2 font-mono text-xs text-muted-foreground">L{r.line}</td>
               <td className="py-1 pr-2">
                 <Badge value={r.status} />
                 {r.uncovered_numbers.length > 0 && (
-                  <div className="text-xs text-yellow-800">unbacked: {r.uncovered_numbers.join(", ")}</div>
+                  <div className="text-xs text-warning">unbacked: {r.uncovered_numbers.join(", ")}</div>
                 )}
               </td>
-              <td className="py-1 pr-2 text-xs text-zinc-500">{r.claims.join(" ") || "—"}</td>
+              <td className="py-1 pr-2 text-xs text-muted-foreground">{r.claims.join(" ") || "—"}</td>
               <td className="py-1">{r.text}</td>
             </tr>
           ))}
@@ -232,7 +232,7 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs">{c.id}</span>
         <Badge value={c.status} />
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-muted-foreground">
           {c.kind}
           {c.qualifier && ` · ${c.qualifier}`}
           {c.resume_lines.length > 0 && ` · backs resume ${c.resume_lines.map((l) => `L${l}`).join(", ")}`}
@@ -241,7 +241,7 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
         </span>
         {c.caveat_for.length > 0 && (
           <span
-            className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900"
+            className="rounded bg-warning/15 px-1.5 py-0.5 text-xs text-warning"
             title="Context, never a selling point: never cited alone in an email (SPEC §4.1)"
           >
             caveat for {c.caveat_for.join(", ")}
@@ -249,7 +249,7 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
         )}
         <div className="ml-auto flex gap-2">
           {c.status !== "CONFIRMED" && c.status !== "REJECTED" && (
-            <button className="rounded bg-green-700 px-2 py-0.5 text-white disabled:opacity-50" disabled={busy} onClick={() => confirm.mutate()}>
+            <button className="rounded bg-success px-2 py-0.5 text-background disabled:opacity-50" disabled={busy} onClick={() => confirm.mutate()}>
               Confirm
             </button>
           )}
@@ -268,7 +268,7 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
       {mode === "edit" ? (
         <div className="mt-2 flex gap-2">
           <textarea className="w-full rounded border p-1" rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="self-start rounded bg-zinc-800 px-2 py-0.5 text-white" disabled={busy} onClick={() => edit.mutate()}>
+          <button className="self-start rounded bg-foreground/80 px-2 py-0.5 text-background" disabled={busy} onClick={() => edit.mutate()}>
             Save
           </button>
         </div>
@@ -278,16 +278,16 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
       {mode === "reject" && (
         <div className="mt-2 flex gap-2">
           <input className="w-full rounded border p-1" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button className="rounded bg-red-700 px-2 py-0.5 text-white" disabled={busy || !reason.trim()} onClick={() => reject.mutate()}>
+          <button className="rounded bg-destructive px-2 py-0.5 text-white" disabled={busy || !reason.trim()} onClick={() => reject.mutate()}>
             Reject
           </button>
         </div>
       )}
-      <blockquote className="mt-2 border-l-2 pl-2 text-xs text-zinc-600">
+      <blockquote className="mt-2 border-l-2 pl-2 text-xs text-muted-foreground">
         “{c.source_quote}”
-        <div className="mt-0.5 font-mono break-all text-zinc-400">{c.source_ref}</div>
+        <div className="mt-0.5 font-mono break-all text-muted-foreground/70">{c.source_ref}</div>
       </blockquote>
-      {(c.notes || c.stale_reason) && <p className="mt-1 text-xs text-zinc-500">{c.stale_reason ?? c.notes}</p>}
+      {(c.notes || c.stale_reason) && <p className="mt-1 text-xs text-muted-foreground">{c.stale_reason ?? c.notes}</p>}
     </div>
   );
 }

@@ -51,7 +51,7 @@ export default function OpportunitiesPage() {
     <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Opportunities</h1>
-        <span className="text-sm text-zinc-500">
+        <span className="text-sm text-muted-foreground">
           {rows.length} shown of {all.length} · intern postings in target role families, from boards and manual adds
         </span>
       </div>
@@ -85,7 +85,7 @@ export default function OpportunitiesPage() {
       <Section title="Jobs">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-zinc-500">
+            <tr className="text-left text-muted-foreground">
               <th className="py-1 pr-3">Score</th>
               <th className="py-1 pr-3">Eligibility</th>
               <th className="py-1 pr-3">Title</th>
@@ -105,7 +105,7 @@ export default function OpportunitiesPage() {
                   {o.is_research && <Badge value="research" />}
                 </td>
                 <td className="py-1 pr-3">
-                  <Link href={`/opportunities/${o.id}`} className="underline decoration-zinc-300 hover:decoration-zinc-700">
+                  <Link href={`/opportunities/${o.id}`} className="underline decoration-border hover:decoration-foreground">
                     {o.title}
                   </Link>
                 </td>
@@ -119,16 +119,16 @@ export default function OpportunitiesPage() {
                 <td className="py-1 pr-3">
                   <Badge value={o.status} />
                 </td>
-                <td className="py-1 text-zinc-500">{fmtDate(o.last_seen_at)}</td>
+                <td className="py-1 text-muted-foreground">{fmtDate(o.last_seen_at)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="text-sm text-zinc-500">No opportunities match. Run `uv run ia scout`.</p>}
+        {rows.length === 0 && <p className="text-sm text-muted-foreground">No opportunities match. Run `uv run ia scout`.</p>}
       </Section>
 
       <Section title="Add job">
-        <p className="text-sm text-zinc-600">
+        <p className="text-sm text-muted-foreground">
           Paste the JD text, or give the URL of a public job page (it is fetched once). LinkedIn, Unstop and Internshala
           pages are never fetched: paste their text instead.
         </p>
@@ -146,7 +146,7 @@ export default function OpportunitiesPage() {
         />
         <div className="flex items-center gap-3">
           <button
-            className="rounded bg-zinc-900 px-3 py-1 text-sm text-white disabled:opacity-50"
+            className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-50"
             disabled={add.isPending || !form.company || !form.title || !form.location || (!form.url && !form.text)}
             onClick={() => {
               setMsg(null);
