@@ -345,6 +345,7 @@ def _decide(cfg: Config, s: Session, gm: ApprovalGmail, r: ApprovalRequest, m: d
             cmd: Command, c: Cycle) -> bool:  # fmt: skip
     """Consume the request atomically; returns False if someone else already did."""
     status = {"approve": "approved_held", "skip": "skipped", "revise": "revise"}[cmd.kind]
+    # approved_held: approved by email; send.approve runs in _send_held (it needs Gmail)
     res = s.execute(update(ApprovalRequest).where(
         ApprovalRequest.id == r.id, ApprovalRequest.status == "open",
         ApprovalRequest.decided_at.is_(None)).values(
@@ -376,44 +377,58 @@ def _decide(cfg: Config, s: Session, gm: ApprovalGmail, r: ApprovalRequest, m: d
 
 
 def _send_held(cfg: Config, gm: ApprovalGmail, now: datetime, c: Cycle) -> None:
+    """Email approvals follow the dashboard rule (decision 025): an approved_held request whose
+    outreach is still DRAFTED is approved (DRAFTED -> APPROVED); send.send_due sends every
+    APPROVED email that may go out; each request then gets one note per change."""
     with session_scope(cfg) as s:
-        ids = list(s.scalars(select(ApprovalRequest.id).where(
-            ApprovalRequest.status == "approved_held").order_by(ApprovalRequest.decided_at)))
-    for rid in ids:
+        q = (select(ApprovalRequest).where(ApprovalRequest.status == "approved_held")
+             .order_by(ApprovalRequest.decided_at))  # fmt: skip
+        rows = [(r.id, r.outreach_id, r.content_hash, r.decided_at) for r in s.scalars(q)]
+    for rid, oid, full, decided in rows:
         with session_scope(cfg) as s:
-            r = s.get(ApprovalRequest, rid)
-            assert r is not None
-            hold = None
-            if not in_window(cfg, now):
-                w0, w1 = settings(cfg)["window"]
-                hold = f"held: outside {w0}-{w1} IST; it goes out at {w0}"
-            elif queue.sent_today(s, cfg, now) >= cfg.outreach.daily_cap:
-                hold = f"held: daily cap reached ({cfg.outreach.daily_cap}); it goes out tomorrow"
-            if hold:
-                if r.result != hold:
-                    r.result = hold
-                    _note(cfg, gm, r, f"Approved ({r.hash8}); {hold}.")
-                c.held.append(f"{r.outreach_id}: {hold}")
-                continue
-            oid, full = r.outreach_id, r.content_hash
+            o = s.get(Outreach, oid)
+            pending = o is not None and o.status == "DRAFTED"
+        if not pending:
+            continue
         try:
-            status = send.approve_and_send(cfg, gm, oid, full, now=now)
-            result = "sent" if status == "SENT" else status
+            # the undo period counts from your reply, not from when it was read
+            at = min(queue.as_utc(decided), now) if decided else now
+            send.approve(cfg, gm, oid, full, via="email", now=at)
         except send.SendError as e:
-            status, result = "ERROR", str(e)
+            with session_scope(cfg) as s:
+                r = s.get(ApprovalRequest, rid)
+                assert r is not None
+                r.status, r.result = "error", str(e)[:500]
+                _note(cfg, gm, r, f"Not approved: {e}. Nothing was sent.")
+            c.errors.append(f"{oid}: {e}")
+    due = send.send_due(cfg, gm, now=now)
+    c.errors += due.errors
+    for rid, oid, _, _ in rows:
         with session_scope(cfg) as s:
             r = s.get(ApprovalRequest, rid)
-            assert r is not None
-            if status == "SENT":
+            o = s.get(Outreach, oid)
+            if r is None or r.status != "approved_held" or o is None:
+                continue
+            if o.status == "SENT":
                 r.status, r.result = "sent", "sent"
                 _note(cfg, gm, r, f"Sent ✓ {now.astimezone(IST):%Y-%m-%d %H:%M} IST")
                 c.sent.append(f"{oid}")
+            elif o.status == "APPROVED":
+                hold = due.held.get(oid) or "approved"
+                if hold == "undo period":
+                    hold = "approved; it goes out in a minute"
+                if r.result != hold:
+                    r.result = hold
+                    _note(cfg, gm, r, f"Approved ({r.hash8}); {hold}.")
+                c.held.append(f"{oid}: {hold}")
             else:
-                r.status, r.result = "error", result[:500]
+                r.status, r.result = "error", f"outreach is {o.status}"
                 extra = (" Check Gmail Sent, then `uv run ia outreach resolve`."
-                         if status == "NEEDS_MANUAL_CHECK" else "")  # fmt: skip
-                _note(cfg, gm, r, f"Not sent: {result}.{extra}")
-                c.errors.append(f"{oid}: {result}")
+                         if o.status == "NEEDS_MANUAL_CHECK" else "")  # fmt: skip
+                _note(cfg, gm, r, f"Not sent: the email is now {o.status}.{extra}")
+                c.errors.append(f"{oid}: {o.status}")
+    # dashboard approvals sent by this cycle
+    c.sent += [x for x in due.sent if x not in c.sent]
 
 
 def poll(cfg: Config, gm: ApprovalGmail, *, now: datetime | None = None) -> Cycle:
@@ -428,6 +443,31 @@ def poll(cfg: Config, gm: ApprovalGmail, *, now: datetime | None = None) -> Cycl
         _read_replies(cfg, gm, now, c)
         _send_held(cfg, gm, now, c)
     return c
+
+
+def send_loop(cfg: Config, stop: Any, every: int = 15) -> None:  # stop: threading.Event
+    """Background sender for `ia serve`: send.send_due under the poller lock. Never raises."""
+    import logging
+
+    import httpx
+
+    from ia.outreach import gmail
+
+    log = logging.getLogger("ia.approvals")
+    while not stop.wait(every):
+        try:
+            with session_scope(cfg) as s:
+                if not s.scalar(select(Outreach.id).where(Outreach.status == "APPROVED")):
+                    continue
+            if gmail.token_path(cfg).exists() and cfg.secrets().ia_owner_address:
+                with _lock(cfg), httpx.Client(timeout=60) as http:
+                    r = send.send_due(cfg, gmail.Gmail(cfg, http))
+                if r.sent or r.errors:
+                    log.info("send_due: sent %s errors %s", r.sent, r.errors)
+        except Busy:
+            pass
+        except Exception as e:  # noqa: BLE001 (keep the server up; report and retry)
+            log.warning("send_due failed: %s", type(e).__name__ + ": " + str(e)[:200])
 
 
 def run_loop(cfg: Config, stop: Any) -> None:  # stop: threading.Event

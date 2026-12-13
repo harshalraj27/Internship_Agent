@@ -123,11 +123,11 @@ def test_window_and_cap_hold_then_send(env):  # noqa: F811
     _, h8, t1, _, _ = requests(env)[o1]
     gm.owner_replies(t1, f"APPROVE {h8}", ms(NIGHT_IST) + 1000)
     c = approvals.poll(env, gm, now=NIGHT_IST + timedelta(minutes=3))
-    assert c.held and status(env, o1) == "DRAFTED" and requests(env)[o1][3] == "approved_held"
+    assert c.held and status(env, o1) == "APPROVED" and requests(env)[o1][3] == "approved_held"
     assert any("outside 09:00-21:00 IST" in t for t in gm.thread_texts(t1))
     morning = datetime(2026, 12, 10, 3, 35, tzinfo=UTC)  # 09:05 IST next day
     env.outreach.daily_cap = 0
-    assert approvals.poll(env, gm, now=morning).held and status(env, o1) == "DRAFTED"
+    assert approvals.poll(env, gm, now=morning).held and status(env, o1) == "APPROVED"
     env.outreach.daily_cap = 10
     assert approvals.poll(env, gm, now=morning).sent == [str(o1)]
 
@@ -174,3 +174,73 @@ def test_lock_and_atomic_consume(env):  # noqa: F811
         assert approvals._decide(env, s, gm, r, m, cmd, approvals.Cycle()) is True
         r2 = s.get(ApprovalRequest, rid)
         assert approvals._decide(env, s, gm, r2, m, cmd, approvals.Cycle()) is False
+
+
+# ---- decision 025: one approval rule for the dashboard, bulk, email and CLI
+
+
+def test_dashboard_approve_waits_for_undo_then_window_then_sends(env):  # noqa: F811
+    from ia.outreach import send
+
+    gm, o1, o2 = drafted(env)
+    h1 = send.review(env, gm, o1).live_hash
+    label = send.approve(env, gm, o1, h1, via="dashboard", now=NIGHT_IST)
+    assert status(env, o1) == "APPROVED" and label == "sends tomorrow 09:00"
+    assert send.send_due(env, gm, now=NIGHT_IST + timedelta(minutes=5)).held[o1].startswith(
+        "held: outside")  # fmt: skip
+    morning = datetime(2026, 12, 10, 3, 35, tzinfo=UTC)
+    assert send.send_due(env, gm, now=morning).sent == [str(o1)]
+    assert status(env, o1) == "SENT"
+    assert send.send_due(env, gm, now=morning).sent == []  # never twice
+
+    # inside the window: the undo period first, then it goes
+    h2 = send.review(env, gm, o2).live_hash
+    assert send.approve(env, gm, o2, h2, via="dashboard", now=NOON_IST) == "sends in a moment"
+    assert send.send_due(env, gm, now=NOON_IST + timedelta(seconds=10)).held[o2] == "undo period"
+    assert send.send_due(env, gm, now=NOON_IST + timedelta(seconds=61)).sent == [str(o2)]
+
+
+def test_undo_until_the_send_starts(env):  # noqa: F811
+    from ia.outreach import send
+
+    gm, o1, _ = drafted(env)
+    approvals.poll(env, gm, now=NIGHT_IST)
+    _, h8, t1, _, _ = requests(env)[o1]
+    gm.owner_replies(t1, f"APPROVE {h8}", ms(NIGHT_IST) + 1000)
+    approvals.poll(env, gm, now=NIGHT_IST + timedelta(minutes=3))
+    assert status(env, o1) == "APPROVED"
+    send.undo(env, o1)
+    assert status(env, o1) == "DRAFTED" and requests(env)[o1][3] == "superseded"
+    morning = datetime(2026, 12, 10, 3, 35, tzinfo=UTC)
+    c = approvals.poll(env, gm, now=morning)  # the old email approval is not used again
+    assert c.sent == [] and status(env, o1) == "DRAFTED"
+    with pytest.raises(send.SendError):
+        send.undo(env, o1)  # nothing to undo
+
+
+def test_a_draft_edited_after_approval_goes_back_to_the_owner(env):  # noqa: F811
+    from ia.outreach import send
+
+    gm, o1, _ = drafted(env)
+    h1 = send.review(env, gm, o1).live_hash
+    send.approve(env, gm, o1, h1, via="dashboard", now=NOON_IST)
+    with session_scope(env) as s:
+        draft_id = compose.last_draft(s, o1).gmail_draft_id
+    gm.owner_edits_in_gmail(draft_id, "Widget Tracker", "Widget Tracker 2")
+    r = send.send_due(env, gm, now=NOON_IST + timedelta(minutes=2))
+    assert r.sent == [] and r.errors and status(env, o1) == "DRAFTED"
+
+
+def test_opened_is_tracked_per_exact_version(env):  # noqa: F811
+    from ia.outreach import send
+
+    gm, o1, _ = drafted(env)
+    h1 = send.review(env, gm, o1).live_hash
+    with session_scope(env) as s:
+        assert not send.was_opened(s, o1, h1)
+    send.opened(env, o1, h1)
+    send.opened(env, o1, h1)  # idempotent
+    with session_scope(env) as s:
+        assert send.was_opened(s, o1, h1) and not send.was_opened(s, o1, "other")
+    with pytest.raises(send.SendError):
+        send.opened(env, o1, "stale-hash")

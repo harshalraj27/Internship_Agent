@@ -32,7 +32,7 @@ from ia.outreach.queue import as_utc
 from ia.outreach.send import GmailLike, event, owner_address
 
 BOUNCE_FROM = ("mailer-daemon@", "postmaster@")
-FOLLOWUP_OPEN = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "NEEDS_HUMAN_EDIT")
+FOLLOWUP_OPEN = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "APPROVED", "NEEDS_HUMAN_EDIT")
 NO_REPLY = re.compile(r"no-?reply|do-?not-?reply", re.I)
 AUTO_PRECEDENCE = {"auto_reply", "bulk", "junk"}
 AUTO_WINDOW = timedelta(minutes=2)

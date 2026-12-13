@@ -238,7 +238,8 @@ def outreach_show(outreach_id: int) -> None:
 
 @outreach_app.command("send")
 def outreach_send(outreach_id: int) -> None:
-    """Per-email approval: shows the email, you type the first 8 hash characters, it sends."""
+    """Per-email approval: shows the email, you type the first 8 hash characters; it sends now
+    if inside the send window and under the cap, otherwise it waits as APPROVED."""
     cfg = get_config()
     try:
         with httpx.Client(timeout=60) as http:
@@ -249,10 +250,16 @@ def outreach_send(outreach_id: int) -> None:
             if typed.strip() != r.live_hash[:8]:
                 console.print("not sent")
                 raise typer.Exit(0)
-            status = send.approve_and_send(cfg, gm, outreach_id, r.live_hash)
+            label = send.approve(cfg, gm, outreach_id, r.live_hash, via="cli")
+            due = send.send_due(cfg, gm, only=outreach_id, grace=False)
     except (send.SendError, gmail.GmailError) as e:
         _fail(str(e))
-    console.print(f"outreach {outreach_id}: {status}")
+    if due.sent:
+        console.print(f"outreach {outreach_id}: SENT")
+    else:
+        why = due.held.get(outreach_id) or "; ".join(due.errors) or label
+        console.print(f"outreach {outreach_id}: APPROVED ({why}); `ia approvals poll` or "
+                      "`ia serve` sends it", markup=False)
 
 
 @outreach_app.command("cancel")

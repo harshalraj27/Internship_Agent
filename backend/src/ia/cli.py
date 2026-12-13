@@ -126,6 +126,8 @@ def serve(reload: bool = False) -> None:
     stop = threading.Event()
     if not reload:  # email approvals: one poller thread beside the API (decision 018)
         threading.Thread(target=approvals.run_loop, args=(cfg, stop), daemon=True).start()
+        # approved emails: sent ~15 s after they may go (undo period, window, cap; dec. 025)
+        threading.Thread(target=approvals.send_loop, args=(cfg, stop), daemon=True).start()
     try:
         uvicorn.run(
             "ia.api.app:create_app", factory=True, host=cfg.api.host, port=cfg.api.port,

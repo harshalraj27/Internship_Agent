@@ -155,6 +155,7 @@ approvals:
   enabled: true
   send_window: ["09:00", "21:00"]   # local; an APPROVE outside it is held
   reply_valid_hours: 48
+  undo_seconds: 60                  # an approved email waits this long (Undo) before it can go
   poll_seconds: 180                 # inside `ia serve`
   schedule_every_minutes: 10        # Task Scheduler, inside the send window
   task_name: InternshipAgentApprovals

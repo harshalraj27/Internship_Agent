@@ -24,7 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ia.core import audit, states
@@ -39,7 +39,7 @@ from ia.core.models import (
     Outreach,
     utcnow,
 )
-from ia.outreach import compose, personal, queue
+from ia.outreach import compose, personal, queue, window
 from ia.outreach.gmail import Attachment, GmailError, build_message, content_hash, normalize
 
 
@@ -173,7 +173,7 @@ def review(cfg: Config, gm: GmailLike, outreach_id: int) -> Review:
         o = s.get(Outreach, outreach_id)
         if o is not None and o.kind == "x_dm":
             raise SendError(f"outreach {outreach_id} is an X DM: the owner sends it in X")
-        if o is None or o.status != "DRAFTED":
+        if o is None or o.status not in ("DRAFTED", "APPROVED"):
             raise SendError(f"outreach {outreach_id} is not waiting for approval")
         d = compose.last_draft(s, outreach_id)
         assert d is not None and d.gmail_draft_id
@@ -195,6 +195,46 @@ def _suppressed(s: Session, o: Outreach) -> str | None:
     return None
 
 
+def _check(s: Session, cfg: Config, gm: GmailLike, o: Outreach | None, outreach_id: int,
+           shown_hash: str, now, *, want: str, cap: bool) -> tuple[Contact, EmailDraft, str]:  # noqa: ANN001
+    """Every check an approval and a send share. Returns (contact, draft, live hash)."""
+    if o is not None and o.kind == "x_dm":
+        raise SendError(f"outreach {outreach_id} is an X DM: the owner sends it in X")
+    if o is None or o.status != want:
+        what = "waiting for approval" if want == "DRAFTED" else "approved"
+        raise SendError(f"outreach {outreach_id} is not {what}")
+    c = s.get(Contact, o.contact_id)
+    assert c is not None
+    if c.status != "active" or not c.email:
+        raise SendError(f"contact {c.id} is {c.status}" + ("" if c.email else ", no email"))
+    why = _suppressed(s, o)
+    if why:
+        raise SendError(f"follow-up suppressed: {why}")
+    if cap:
+        n = queue.sent_today(s, cfg, now)
+        if n >= cfg.outreach.daily_cap:
+            raise SendError(f"daily cap reached ({n}/{cfg.outreach.daily_cap} today)")
+    last = queue.in_cooldown(s, cfg, c.id, now)
+    if last and o.kind != "followup" and not o.cooldown_override:
+        raise SendError(f"{c.email} was emailed on {last:%Y-%m-%d} (cool-down)")
+    d = compose.last_draft(s, o.id)
+    assert d is not None and d.gmail_draft_id
+    if not _usable(d):
+        raise SendError("the current draft has validator errors and no override")
+    bad = compose.uncitable(s, d)
+    if bad:
+        raise SendError(f"the draft cites claims that are no longer CONFIRMED: {bad}")
+    if shown_hash != d.content_hash:
+        raise SendError("the email changed since it was shown; reload and review again")
+    live = content_hash(normalize(gm.get_draft_raw(d.gmail_draft_id)))
+    if live != shown_hash:
+        raise SendError(
+            "the Gmail draft was edited after it was shown (approval void); "
+            "edit in the dashboard, or reset the draft, then review again"
+        )
+    return c, d, live
+
+
 def approve_and_send(
     cfg: Config,
     gm: GmailLike,
@@ -202,47 +242,34 @@ def approve_and_send(
     shown_hash: str,
     *,
     now=None,  # noqa: ANN001
+    approved: bool = False,
 ) -> str:
-    """The owner's per-email approval. Returns the final status."""
+    """Send now. Returns the final status. `approved=False`: a DRAFTED email, approved and sent
+    in one step (tests, and the building block). `approved=True`: an APPROVED email whose
+    Approval row already exists (send_due); it is claimed atomically, so two pollers can never
+    both send it."""
     now = now or utcnow()
     with session_scope(cfg) as s:
         o = s.get(Outreach, outreach_id)
-        if o is not None and o.kind == "x_dm":
-            raise SendError(f"outreach {outreach_id} is an X DM: the owner sends it in X")
-        if o is None or o.status != "DRAFTED":
-            raise SendError(f"outreach {outreach_id} is not waiting for approval")
-        c = s.get(Contact, o.contact_id)
-        assert c is not None
-        if c.status != "active" or not c.email:
-            raise SendError(f"contact {c.id} is {c.status}" + ("" if c.email else ", no email"))
-        why = _suppressed(s, o)
-        if why:
-            raise SendError(f"follow-up suppressed: {why}")
-        n = queue.sent_today(s, cfg, now)
-        if n >= cfg.outreach.daily_cap:
-            raise SendError(f"daily cap reached ({n}/{cfg.outreach.daily_cap} today)")
-        last = queue.in_cooldown(s, cfg, c.id, now)
-        if last and o.kind != "followup" and not o.cooldown_override:
-            raise SendError(f"{c.email} was emailed on {last:%Y-%m-%d} (cool-down)")
-        d = compose.last_draft(s, o.id)
-        assert d is not None and d.gmail_draft_id
-        if not _usable(d):
-            raise SendError("the current draft has validator errors and no override")
-        bad = compose.uncitable(s, d)
-        if bad:
-            raise SendError(f"the draft cites claims that are no longer CONFIRMED: {bad}")
-        if shown_hash != d.content_hash:
-            raise SendError("the email changed since it was shown; reload and review again")
-        live = content_hash(normalize(gm.get_draft_raw(d.gmail_draft_id)))
-        if live != shown_hash:
-            raise SendError(
-                "the Gmail draft was edited after it was shown (approval void); "
-                "edit in the dashboard, or reset the draft, then review again"
-            )
-        s.add(Approval(outreach_id=o.id, draft_id=d.id, content_hash=live, approved_at=now))
-        audit.record(s, actor="owner", action="approve_send", entity_type="outreach",
-                     entity_id=str(o.id), details={"hash": live, "to": c.email})  # fmt: skip
-        states.transition(s, "outreach", o, str(o.id), "SENDING", actor="owner")
+        c, d, live = _check(s, cfg, gm, o, outreach_id, shown_hash, now,
+                            want="APPROVED" if approved else "DRAFTED", cap=True)  # fmt: skip
+        assert o is not None
+        if approved:
+            res = s.execute(update(Outreach).where(Outreach.id == o.id,
+                                                   Outreach.status == "APPROVED")
+                            .values(status="SENDING")
+                            .execution_options(synchronize_session=False))  # fmt: skip
+            if res.rowcount != 1:  # type: ignore[attr-defined]
+                raise SendError(f"outreach {outreach_id} is already being sent")
+            s.refresh(o)
+            audit.record(s, actor="system", action="transition", entity_type="outreach",
+                         entity_id=str(o.id), before="APPROVED", after="SENDING",
+                         details={"hash": live})  # fmt: skip
+        else:
+            s.add(Approval(outreach_id=o.id, draft_id=d.id, content_hash=live, approved_at=now))
+            audit.record(s, actor="owner", action="approve_send", entity_type="outreach",
+                         entity_id=str(o.id), details={"hash": live, "to": c.email})  # fmt: skip
+            states.transition(s, "outreach", o, str(o.id), "SENDING", actor="owner")
         o.send_attempted_at, o.updated_at = now, now
         event(s, o, "send_attempt", draft=d.gmail_draft_id, hash=live)
         draft_id = d.gmail_draft_id
@@ -255,6 +282,146 @@ def approve_and_send(
             return _not_sent(cfg, outreach_id, str(e))
         return reconcile(cfg, gm, outreach_id, reason=str(e))
     return _mark_sent(cfg, outreach_id, res["id"], res.get("threadId"), via="send")
+
+
+# ------------------------------------------------- approve / undo / send_due (decision 025)
+
+
+def approve(cfg: Config, gm: GmailLike, outreach_id: int, shown_hash: str, *, via: str,
+            now=None) -> str:  # noqa: ANN001  # fmt: skip
+    """The owner approves the exact hash they were shown: DRAFTED -> APPROVED. Nothing is sent
+    here; `send_due` sends it after the undo grace period, inside the send window and under the
+    daily cap. Returns a short label ("sends 09:00")."""
+    now = now or utcnow()
+    with session_scope(cfg) as s:
+        o = s.get(Outreach, outreach_id)
+        c, d, live = _check(s, cfg, gm, o, outreach_id, shown_hash, now, want="DRAFTED",
+                            cap=False)  # fmt: skip
+        assert o is not None
+        s.add(Approval(outreach_id=o.id, draft_id=d.id, content_hash=live, approved_at=now))
+        audit.record(s, actor="owner", action="approve", entity_type="outreach",
+                     entity_id=str(o.id),
+                     details={"hash": live, "to": c.email, "via": via})  # fmt: skip
+        states.transition(s, "outreach", o, str(o.id), "APPROVED", actor="owner",
+                          details={"via": via})  # fmt: skip
+        o.updated_at = now
+    return window.label(window.eta(cfg, now, now), now)
+
+
+def current_approval(s: Session, oid: int) -> Approval | None:
+    return s.scalar(select(Approval).where(Approval.outreach_id == oid,
+                                           Approval.consumed_at.is_(None))
+                    .order_by(Approval.id.desc()).limit(1))  # fmt: skip
+
+
+def undo(cfg: Config, outreach_id: int, *, now=None) -> None:  # noqa: ANN001
+    """APPROVED -> DRAFTED until the send starts. An email approval of it is closed too."""
+    from ia.core.models import ApprovalRequest
+
+    now = now or utcnow()
+    with session_scope(cfg) as s:
+        res = s.execute(update(Outreach).where(Outreach.id == outreach_id,
+                                               Outreach.status == "APPROVED")
+                        .values(status="DRAFTED", updated_at=now)
+                        .execution_options(synchronize_session=False))  # fmt: skip
+        if res.rowcount != 1:  # type: ignore[attr-defined]
+            o = s.get(Outreach, outreach_id)
+            raise SendError(f"outreach {outreach_id} is {o.status if o else 'missing'}; "
+                            "only an approved email that has not started sending can be undone")
+        audit.record(s, actor="owner", action="transition", entity_type="outreach",
+                     entity_id=str(outreach_id), before="APPROVED", after="DRAFTED",
+                     details={"undo": True})  # fmt: skip
+        a = current_approval(s, outreach_id)
+        if a is not None:
+            a.consumed_at, a.result = now, "undone"
+        for r in s.scalars(select(ApprovalRequest).where(
+                ApprovalRequest.outreach_id == outreach_id,
+                ApprovalRequest.status == "approved_held")):  # fmt: skip
+            r.status, r.result = "superseded", "undone on the dashboard; nothing was sent"
+
+
+def hold_reason(cfg: Config, s: Session, approved_at, now) -> str | None:  # noqa: ANN001
+    """Why an approved email cannot go out yet (None: it can)."""
+    if queue.as_utc(now) < queue.as_utc(approved_at) + timedelta(
+            seconds=window.undo_seconds(cfg)):  # fmt: skip
+        return "undo period"
+    if not window.in_window(cfg, now):
+        w0, w1 = window.bounds(cfg)
+        return f"held: outside {w0}-{w1} IST; it goes out at {w0}"
+    if queue.sent_today(s, cfg, now) >= cfg.outreach.daily_cap:
+        return f"held: daily cap reached ({cfg.outreach.daily_cap}); it goes out tomorrow"
+    return None
+
+
+@dataclass
+class DueResult:
+    sent: list[str]
+    held: dict[int, str]
+    errors: list[str]
+
+
+def send_due(cfg: Config, gm: GmailLike, *, now=None, only: int | None = None,
+             grace: bool = True) -> DueResult:  # noqa: ANN001  # fmt: skip
+    """Send every APPROVED email that may go out now, oldest approval first. One that fails its
+    checks (draft edited in Gmail, contact blacklisted...) goes back to DRAFTED with the reason,
+    so the owner sees it again. `grace=False` skips the undo period (the CLI, where the owner
+    typed the hash)."""
+    now = now or utcnow()
+    out = DueResult([], {}, [])
+    with session_scope(cfg) as s:
+        q = select(Outreach.id).where(Outreach.status == "APPROVED")
+        if only is not None:
+            q = q.where(Outreach.id == only)
+        order = []
+        for oid in s.scalars(q):
+            a = current_approval(s, oid)
+            if a is not None:
+                order.append((queue.as_utc(a.approved_at), oid, a.content_hash))
+        order.sort()
+    for approved_at, oid, h in order:
+        with session_scope(cfg) as s:
+            why = hold_reason(cfg, s, approved_at if grace else approved_at - timedelta(days=1),
+                              now)  # fmt: skip
+        if why:
+            out.held[oid] = why
+            continue
+        try:
+            status = approve_and_send(cfg, gm, oid, h, now=now, approved=True)
+            (out.sent if status == "SENT" else out.errors).append(
+                str(oid) if status == "SENT" else f"{oid}: {status}")  # fmt: skip
+        except SendError as e:
+            out.errors.append(f"{oid}: {e}")
+            if "already being sent" not in str(e):
+                with session_scope(cfg) as s:  # back to the owner, with the reason
+                    o = s.get(Outreach, oid)
+                    if o is not None and o.status == "APPROVED":
+                        a = current_approval(s, oid)
+                        if a is not None:
+                            a.consumed_at, a.result = now, "not_sent"
+                        o.last_errors_json = json.dumps([str(e)[:300]])
+                        event(s, o, "send_error", error=str(e)[:300])
+                        states.transition(s, "outreach", o, str(oid), "DRAFTED", actor="system",
+                                          details={"error": str(e)[:300]})  # fmt: skip
+    return out
+
+
+def opened(cfg: Config, outreach_id: int, shown_hash: str) -> None:
+    """The owner opened (read) this exact version on the dashboard: bulk approve needs it."""
+    with session_scope(cfg) as s:
+        o = s.get(Outreach, outreach_id)
+        d = compose.last_draft(s, outreach_id)
+        if o is None or d is None or d.content_hash != shown_hash:
+            raise SendError("the email changed; reload it")
+        if not was_opened(s, outreach_id, shown_hash):
+            event(s, o, "opened", hash=shown_hash)
+
+
+def was_opened(s: Session, outreach_id: int, h: str) -> bool:
+    for (dj,) in s.execute(select(EmailEvent.details_json).where(
+            EmailEvent.outreach_id == outreach_id, EmailEvent.kind == "opened")):  # fmt: skip
+        if dj and json.loads(dj).get("hash") == h:
+            return True
+    return False
 
 
 def _consume(s: Session, o: Outreach, result: str) -> None:

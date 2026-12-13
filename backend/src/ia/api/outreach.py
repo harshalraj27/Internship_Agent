@@ -1,8 +1,10 @@
 """Phase 3 endpoints: contacts, outreach (queue, edit, review, approve & send), sync, and the
 Today / Pipeline / Batches views. Owner actions use the JSON + allowed-origin guard.
 
-The only action here that sends email is POST /outreach/{id}/send: the owner's per-email
-approval of the exact content hash they were shown (decision 014/015).
+Approving (POST /outreach/{id}/approve, /send, /outreach/approve-bulk) never sends by itself:
+it moves the email to APPROVED for the exact hash the owner was shown; send.send_due sends it
+after the undo period, inside the send window, under the cap (decision 025). Bulk approval only
+takes emails whose exact version the owner opened (POST /outreach/{id}/opened).
 No `from __future__ import annotations`: FastAPI must resolve the local `DB` alias.
 """
 
@@ -31,7 +33,7 @@ from ia.core.models import (
     Outreach,
     utcnow,
 )
-from ia.outreach import compose, contacts, gmail, personal, queue, send, sync
+from ia.outreach import compose, contacts, gmail, personal, queue, send, sync, window
 from ia.outreach.send import GmailLike
 
 Kind = Literal["cold", "referral", "application", "speculative", "followup", "x_dm"]
@@ -105,6 +107,28 @@ class OutreachRow(BaseModel):
     sent_at: datetime | None
     replied_at: datetime | None
     updated_at: datetime
+    # set for emails waiting for approval or approved (DRAFTED / APPROVED)
+    subject: str | None = None
+    preview: str | None = None  # the first sentence
+    content_hash: str | None = None  # the validated version (what bulk approve approves)
+    opened: bool = False  # the owner opened this exact version on the dashboard
+    send_label: str | None = None  # APPROVED: "sends 09:00" / "held: daily cap reached ..."
+    last_error: str | None = None
+
+
+class BulkItem(BaseModel):
+    id: int
+    content_hash: str
+
+
+class BulkIn(BaseModel):
+    items: list[BulkItem]
+
+
+class BulkResult(BaseModel):
+    id: int
+    ok: bool
+    message: str
 
 
 class CitedClaim(BaseModel):
@@ -213,6 +237,10 @@ class Today(BaseModel):
     sent_today: int
     daily_cap: int
     awaiting_approval: list[OutreachRow]
+    approved: list[OutreachRow]  # approved, not sent yet (Undo is possible)
+    send_window: list[str]
+    in_window: bool
+    next_send: str | None  # label of the earliest approved email
     needs_attention: list[OutreachRow]  # NEEDS_HUMAN_EDIT / NEEDS_MANUAL_CHECK
     queued: int
     pending_batches: list[BatchOut]
@@ -264,7 +292,7 @@ def make_router(
         if o.kind == "followup" and o.parent_id:
             opp_id = s.get(Outreach, o.parent_id).opportunity_id  # type: ignore[union-attr]
         opp = s.get(Opportunity, opp_id) if opp_id else None
-        return OutreachRow(
+        row = OutreachRow(
             id=o.id, kind=o.kind, status=o.status, company_id=o.company_id,  # type: ignore[arg-type]
             company_name=o.company_name, opportunity_id=opp_id,
             role_title=opp.title if opp else None, contact_id=o.contact_id,
@@ -272,6 +300,24 @@ def make_router(
             parent_id=o.parent_id, variant_id=o.variant_id, batch_id=o.batch_id,
             sent_at=o.sent_at, replied_at=o.replied_at, updated_at=o.updated_at,
         )  # fmt: skip
+        errs = json.loads(o.last_errors_json or "[]")
+        row.last_error = str(errs[0])[:300] if errs and o.status == "DRAFTED" else None
+        if o.status in ("DRAFTED", "APPROVED"):
+            d = compose.last_draft(s, o.id)
+            if d is not None:
+                sents = json.loads(d.sentences_json or "[]")
+                row.subject, row.content_hash = d.subject, d.content_hash
+                row.preview = sents[0]["text"] if sents else None
+                row.opened = bool(d.content_hash) and send.was_opened(s, o.id, d.content_hash)
+        if o.status == "APPROVED":
+            a = send.current_approval(s, o.id)
+            now = utcnow()
+            if a is not None:
+                why = send.hold_reason(cfg, s, a.approved_at, now)
+                capped = why is not None and why.startswith("held: daily cap")
+                row.send_label = why if capped else window.label(
+                    window.eta(cfg, a.approved_at, now), now)
+        return row
 
     def _draft(s: Session, d: EmailDraft) -> DraftOut:
         ids = {cid for x in json.loads(d.sentences_json) for cid in x.get("claim_ids", [])}
@@ -365,7 +411,7 @@ def make_router(
     def _detail(s: Session, o: Outreach, with_review: bool) -> OutreachDetail:
         d = compose.last_draft(s, o.id)
         rv, rv_err = None, None
-        if with_review and o.status == "DRAFTED":
+        if with_review and o.status in ("DRAFTED", "APPROVED"):
             try:
                 with httpx.Client(timeout=30) as http:
                     r = send.review(cfg, factory(http), o.id)
@@ -455,16 +501,67 @@ def make_router(
         return ActionOut(ok=True, message=f"{len(out['drafted'])} Gmail draft(s) ready",
                          details=out)  # fmt: skip
 
+    def _approve(outreach_id: int, content_hash: str) -> ActionOut:
+        try:
+            with httpx.Client(timeout=60) as http:
+                label = send.approve(cfg, factory(http), outreach_id, content_hash,
+                                     via="dashboard")  # fmt: skip
+        except (send.SendError, gmail.GmailError) as e:
+            raise HTTPException(409, str(e)) from None
+        return ActionOut(ok=True, message=f"Approved · {label}")
+
+    @router.post("/outreach/{outreach_id}/approve", response_model=ActionOut,
+                 operation_id="approveOutreach", dependencies=[Owner])  # fmt: skip
+    def approve_outreach(outreach_id: int, body: SendIn) -> ActionOut:
+        """Approve the exact hash the owner was shown. Sent later by send_due (Undo until then)."""
+        return _approve(outreach_id, body.content_hash)
+
     @router.post("/outreach/{outreach_id}/send", response_model=ActionOut,
                  operation_id="approveAndSend", dependencies=[Owner])  # fmt: skip
     def approve_and_send(outreach_id: int, body: SendIn) -> ActionOut:
-        """The per-email approval. Sends only if the hash is what the owner was shown."""
+        """Kept for old clients: the same as /approve (one rule, decision 025)."""
+        return _approve(outreach_id, body.content_hash)
+
+    @router.post("/outreach/{outreach_id}/undo", response_model=ActionOut,
+                 operation_id="undoApproval", dependencies=[Owner])  # fmt: skip
+    def undo_approval(outreach_id: int) -> ActionOut:
         try:
-            with httpx.Client(timeout=60) as http:
-                status = send.approve_and_send(cfg, factory(http), outreach_id, body.content_hash)
-        except (send.SendError, gmail.GmailError) as e:
+            send.undo(cfg, outreach_id)
+        except send.SendError as e:
             raise HTTPException(409, str(e)) from None
-        return ActionOut(ok=status == "SENT", message=status)
+        return ActionOut(ok=True, message="Undone: back to waiting for approval. Nothing was sent.")
+
+    @router.post("/outreach/{outreach_id}/opened", response_model=ActionOut,
+                 operation_id="markOpened", dependencies=[Owner])  # fmt: skip
+    def mark_opened(outreach_id: int, body: SendIn) -> ActionOut:
+        """The owner has the full email open: this exact version may be bulk-approved."""
+        try:
+            send.opened(cfg, outreach_id, body.content_hash)
+        except send.SendError as e:
+            raise HTTPException(409, str(e)) from None
+        return ActionOut(ok=True, message="opened")
+
+    @router.post("/outreach/approve-bulk", response_model=list[BulkResult],
+                 operation_id="approveBulk", dependencies=[Owner])  # fmt: skip
+    def approve_bulk(body: BulkIn) -> list[BulkResult]:
+        """Approve several emails at once: only versions the owner opened; each one is checked
+        on its own (an error on one never stops the rest)."""
+        out = []
+        with httpx.Client(timeout=60) as http:
+            gm = factory(http)
+            for it in body.items:
+                with session_scope(cfg) as s:
+                    seen = send.was_opened(s, it.id, it.content_hash)
+                if not seen:
+                    msg = "open the email first (not approved)"
+                    out.append(BulkResult(id=it.id, ok=False, message=msg))
+                    continue
+                try:
+                    label = send.approve(cfg, gm, it.id, it.content_hash, via="dashboard-bulk")
+                    out.append(BulkResult(id=it.id, ok=True, message=f"Approved · {label}"))
+                except (send.SendError, gmail.GmailError) as e:
+                    out.append(BulkResult(id=it.id, ok=False, message=str(e)))
+        return out
 
     @router.post("/outreach/{outreach_id}/resolve", response_model=ActionOut,
                  operation_id="resolveOutreach", dependencies=[Owner])  # fmt: skip
@@ -512,7 +609,10 @@ def make_router(
             Outreach.kind == "followup", Outreach.status.in_(sync.FOLLOWUP_OPEN)))]  # fmt: skip
         return Today(
             setup=_setup(), sent_today=queue.sent_today(s, cfg), daily_cap=cfg.outreach.daily_cap,
-            awaiting_approval=rows("DRAFTED")[: cfg.outreach.daily_cap],
+            awaiting_approval=[r for r in rows("DRAFTED") if r.kind != "x_dm"],
+            approved=(appr := rows("APPROVED")), send_window=list(window.bounds(cfg)),
+            in_window=window.in_window(cfg, utcnow()),
+            next_send=appr[0].send_label if appr else None,
             needs_attention=rows("NEEDS_HUMAN_EDIT", "NEEDS_MANUAL_CHECK", "SENDING", "READY"),
             queued=len(rows("QUEUED")), pending_batches=_pending_batches(s), replies=replies,
             followups_open=fups, counts=compose.counts(s),

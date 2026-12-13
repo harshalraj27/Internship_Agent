@@ -29,7 +29,7 @@ from ia.outreach import contacts
 
 JOB_KINDS = ("cold", "referral", "application")
 KINDS = (*JOB_KINDS, "speculative", "x_dm")  # x_dm: drafted here, sent by the owner in X
-LIVE = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "SENDING")
+LIVE = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "APPROVED", "NEEDS_HUMAN_EDIT", "SENDING")
 SENT_LIKE = ("SENT", "REPLIED", "BOUNCED", "NEEDS_MANUAL_CHECK")
 
 
