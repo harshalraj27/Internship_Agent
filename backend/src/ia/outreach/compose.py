@@ -427,6 +427,25 @@ def owner_edit(
     return d
 
 
+def preview(session: Session, cfg: Config, outreach_id: int, *, subject: str,
+            sentences: list[dict]) -> tuple[list[str], list[str], str]:  # fmt: skip
+    """What owner_edit would store, without storing it: (errors, style warnings, body)."""
+    o = session.get(Outreach, outreach_id)
+    if o is None:
+        raise ComposeError(f"no outreach {outreach_id}")
+    contact = session.get(Contact, o.contact_id)
+    assert contact is not None
+    try:
+        out = EmailComposeOutput.model_validate({"subject": subject, "sentences": sentences})
+        errors = validate.check(trusted_input(session, o), out)
+        parsed = list(out.sentences)
+    except ValidationError as e:
+        errors = [f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()]
+        parsed = []
+    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature, o.kind)
+    return errors, style.warnings(subject, sentences, _taxonomy(cfg)), body
+
+
 DICTATED = "owner_dictated"  # EmailDraft.origin: the body is the owner's exact text
 
 

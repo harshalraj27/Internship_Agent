@@ -14,10 +14,11 @@ Schema changes go through Alembic migrations in backend/migrations; keep these i
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -540,6 +541,8 @@ class Outreach(Base):
     cooldown_override: Mapped[str | None] = mapped_column(Text)  # owner's typed reason
     owner_notes: Mapped[str | None] = mapped_column(Text)  # REVISE notes for the next batch
     dm_copied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # x_dm only
+    skip_reason: Mapped[str | None] = mapped_column(String(32))  # manual.SKIP_REASONS, on cancel
+    reply_outcome: Mapped[str | None] = mapped_column(String(24))  # manual.OUTCOMES, owner tag
     gmail_message_id: Mapped[str | None] = mapped_column(String(64))
     gmail_thread_id: Mapped[str | None] = mapped_column(String(64), index=True)
     send_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -738,3 +741,22 @@ class ApprovalRequest(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     result: Mapped[str | None] = mapped_column(Text)
     seen_message_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+
+
+class ManualOutreach(Base):
+    """Outreach the owner did by hand: a LinkedIn message, an X DM sent outside the tool, or an
+    email from their own client. Shown in the company timeline and the stats; `channel="email"`
+    also counts toward the daily email cap on the day it happened (queue.sent_today)."""
+
+    __tablename__ = "manual_outreach"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[str | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    company_name: Mapped[str] = mapped_column(Text)
+    person: Mapped[str] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(String(16))  # linkedin | x | email
+    happened_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(Text)
+    outcome: Mapped[str | None] = mapped_column(String(24))
+    outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

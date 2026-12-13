@@ -10,7 +10,7 @@ No `from __future__ import annotations`: FastAPI must resolve the local `DB` ali
 
 import json
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ia import runner
 from ia.core import states
 from ia.core.config import Config
 from ia.core.db import session_scope
@@ -29,11 +30,12 @@ from ia.core.models import (
     Contact,
     EmailDraft,
     EmailEvent,
+    ManualOutreach,
     Opportunity,
     Outreach,
     utcnow,
 )
-from ia.outreach import compose, contacts, gmail, personal, queue, send, sync, window
+from ia.outreach import compose, contacts, gmail, manual, personal, queue, send, sync, window
 from ia.outreach.send import GmailLike
 
 Kind = Literal["cold", "referral", "application", "speculative", "followup", "x_dm"]
@@ -114,6 +116,76 @@ class OutreachRow(BaseModel):
     opened: bool = False  # the owner opened this exact version on the dashboard
     send_label: str | None = None  # APPROVED: "sends 09:00" / "held: daily cap reached ..."
     last_error: str | None = None
+    # not sent yet: other contact with this company in the last 7 days, any channel (warn only)
+    dup_warnings: list[str] = []
+    skip_reason: str | None = None
+    reply_outcome: str | None = None
+    thread_url: str | None = None  # the Gmail thread, once sent
+
+
+SkipReason = Literal["wrong_domain", "weak_contact", "too_big", "contacted_elsewhere", "other"]
+Outcome = Literal["interested", "call", "referred", "not_now", "rejected", "no_reply"]
+Channel = Literal["linkedin", "x", "email"]
+
+
+class SkipIn(BaseModel):
+    reason: str = "skipped on the dashboard"
+    skip_reason: SkipReason | None = None
+
+
+class OutcomeIn(BaseModel):
+    outcome: Outcome | None
+
+
+class PreviewIn(BaseModel):
+    subject: str
+    sentences: list[dict[str, Any]]
+
+
+class PreviewOut(BaseModel):
+    errors: list[str]
+    warnings: list[str]
+    body: str
+    words: int
+
+
+class ManualIn(BaseModel):
+    company: str
+    person: str
+    channel: Channel
+    happened_on: date
+    note: str | None = None
+
+
+class ManualOut(BaseModel):
+    id: int
+    company_id: str | None
+    company_name: str
+    person: str
+    channel: str
+    happened_on: date
+    note: str | None
+    outcome: str | None
+    dup_warnings: list[str] = []  # other contact with this company in the 7 days before
+
+
+class FollowupDue(BaseModel):
+    row: OutreachRow
+    days: int
+    due: bool
+    followup_id: int | None
+    followup_status: str | None
+
+
+class TimelineItem(BaseModel):
+    at: datetime | date
+    channel: str  # email | x | linkedin
+    source: Literal["tool", "manual"]
+    what: str
+    status: str | None
+    outreach_id: int | None = None
+    manual_id: int | None = None
+    outcome: str | None = None
 
 
 class BulkItem(BaseModel):
@@ -241,6 +313,8 @@ class Today(BaseModel):
     send_window: list[str]
     in_window: bool
     next_send: str | None  # label of the earliest approved email
+    followups_due: list[FollowupDue]
+    manual_recent: list[ManualOut]  # logged by hand, last 14 days
     needs_attention: list[OutreachRow]  # NEEDS_HUMAN_EDIT / NEEDS_MANUAL_CHECK
     queued: int
     pending_batches: list[BatchOut]
@@ -300,6 +374,14 @@ def make_router(
             parent_id=o.parent_id, variant_id=o.variant_id, batch_id=o.batch_id,
             sent_at=o.sent_at, replied_at=o.replied_at, updated_at=o.updated_at,
         )  # fmt: skip
+        row.skip_reason, row.reply_outcome = o.skip_reason, o.reply_outcome
+        if o.status in queue.LIVE and o.status != "SENDING":
+            row.dup_warnings = manual.recent_contacts(s, o.company_id, o.company_name,
+                                                      exclude=o.id)  # fmt: skip
+        if o.gmail_thread_id and o.sent_at:
+            acct = _account()
+            row.thread_url = ("https://mail.google.com/mail/"
+                              + (f"?authuser={acct}" if acct else "") + f"#all/{o.gmail_thread_id}")
         errs = json.loads(o.last_errors_json or "[]")
         row.last_error = str(errs[0])[:300] if errs and o.status == "DRAFTED" else None
         if o.status in ("DRAFTED", "APPROVED"):
@@ -342,6 +424,17 @@ def make_router(
         return BatchOut(id=b.id, task_type=b.task_type, status=b.status, items=b.item_count,
                         valid=valid, created_at=b.created_at,
                         command=f"process batch {b.id}")  # fmt: skip
+
+    def _account() -> str | None:
+        return (gmail.token_info(cfg) or {}).get("account")
+
+    def _manual(s: Session, m: ManualOutreach) -> ManualOut:
+        end = queue.as_utc(datetime.combine(m.happened_on, datetime.min.time())) + timedelta(days=1)
+        warn = manual.recent_contacts(s, m.company_id, m.company_name, now=end,
+                                      exclude_manual=m.id)  # fmt: skip
+        return ManualOut(id=m.id, company_id=m.company_id, company_name=m.company_name,
+                         person=m.person, channel=m.channel, happened_on=m.happened_on,
+                         note=m.note, outcome=m.outcome, dup_warnings=warn)  # fmt: skip
 
     def _setup() -> Setup:
         info = gmail.token_info(cfg)
@@ -473,12 +566,92 @@ def make_router(
 
     @router.post("/outreach/{outreach_id}/cancel", response_model=OutreachRow,
                  operation_id="cancelOutreach", dependencies=[Owner])  # fmt: skip
-    def cancel_outreach(outreach_id: int, body: ReasonIn, s: DB) -> OutreachRow:
+    def cancel_outreach(outreach_id: int, body: SkipIn, s: DB) -> OutreachRow:
+        """Cancel (skip) an unsent email; the skip reason is kept for ranking."""
         try:
-            o = queue.cancel(s, outreach_id, body.reason)
+            o = queue.cancel(s, outreach_id, body.reason, body.skip_reason)
         except queue.QueueError as e:
             raise HTTPException(409, str(e)) from None
         return _row(s, o)
+
+    @router.post("/outreach/{outreach_id}/outcome", response_model=OutreachRow,
+                 operation_id="setReplyOutcome", dependencies=[Owner])  # fmt: skip
+    def set_reply_outcome(outreach_id: int, body: OutcomeIn, s: DB) -> OutreachRow:
+        try:
+            o = manual.set_reply_outcome(s, outreach_id, body.outcome)
+        except manual.ManualError as e:
+            raise HTTPException(404, str(e)) from None
+        return _row(s, o)
+
+    @router.post("/outreach/{outreach_id}/preview", response_model=PreviewOut,
+                 operation_id="previewEdit", dependencies=[Owner])  # fmt: skip
+    def preview_edit(outreach_id: int, body: PreviewIn, s: DB) -> PreviewOut:
+        """Validate an edit without saving it (live validation while typing)."""
+        try:
+            errors, warnings, text = compose.preview(s, cfg, outreach_id, subject=body.subject,
+                                                     sentences=body.sentences)  # fmt: skip
+        except compose.ComposeError as e:
+            raise HTTPException(404, str(e)) from None
+        words = sum(len(x.get("text", "").split()) for x in body.sentences)
+        return PreviewOut(errors=errors, warnings=warnings, body=text, words=words)
+
+    @router.get("/manual", response_model=list[ManualOut], operation_id="listManual")
+    def list_manual(s: DB) -> list[ManualOut]:
+        q = select(ManualOutreach).order_by(ManualOutreach.happened_on.desc(),
+                                            ManualOutreach.id.desc())  # fmt: skip
+        return [_manual(s, m) for m in s.scalars(q)]
+
+    @router.post("/manual", response_model=ManualOut, operation_id="logManual",
+                 dependencies=[Owner])  # fmt: skip
+    def log_manual(body: ManualIn, s: DB) -> ManualOut:
+        """Record outreach you did yourself (LinkedIn, X, your own email). Sends nothing."""
+        try:
+            m = manual.log(s, company=body.company, person=body.person, channel=body.channel,
+                           happened_on=body.happened_on, note=body.note)  # fmt: skip
+        except manual.ManualError as e:
+            raise HTTPException(422, str(e)) from None
+        return _manual(s, m)
+
+    @router.post("/manual/{manual_id}/outcome", response_model=ManualOut,
+                 operation_id="setManualOutcome", dependencies=[Owner])  # fmt: skip
+    def set_manual_outcome(manual_id: int, body: OutcomeIn, s: DB) -> ManualOut:
+        try:
+            return _manual(s, manual.set_manual_outcome(s, manual_id, body.outcome))
+        except manual.ManualError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @router.get("/companies/{company_id}/timeline", response_model=list[TimelineItem],
+                operation_id="companyTimeline")  # fmt: skip
+    def company_timeline(company_id: str, s: DB) -> list[TimelineItem]:
+        """Every contact with one company, newest first: emails and DMs from the tool, and
+        outreach you logged by hand."""
+        items: list[TimelineItem] = []
+        for o in s.scalars(select(Outreach).where(Outreach.company_id == company_id)):
+            c = s.get(Contact, o.contact_id)
+            items.append(TimelineItem(
+                at=o.replied_at or o.sent_at or o.updated_at,
+                channel="x" if o.kind == "x_dm" else "email",
+                source="tool", what=f"{o.kind} to {c.name if c else '?'}", status=o.status,
+                outreach_id=o.id, outcome=o.reply_outcome))  # fmt: skip
+        for m in s.scalars(select(ManualOutreach).where(ManualOutreach.company_id == company_id)):
+            items.append(TimelineItem(at=m.happened_on, channel=m.channel, source="manual",
+                                      what=f"to {m.person}" + (f": {m.note}" if m.note else ""),
+                                      status=None, manual_id=m.id, outcome=m.outcome))  # fmt: skip
+
+        def key(i: TimelineItem) -> datetime:
+            if isinstance(i.at, datetime):
+                return queue.as_utc(i.at)
+            return queue.as_utc(datetime.combine(i.at, datetime.min.time()))
+
+        return sorted(items, key=key, reverse=True)
+
+    @router.post("/gmail/reconnect", response_model=ActionOut, operation_id="reconnectGmail",
+                 dependencies=[Owner])  # fmt: skip
+    def reconnect_gmail() -> ActionOut:
+        """Opens Google's consent page in your browser (`ia gmail auth` in the background)."""
+        pid = runner.reconnect_gmail(cfg)
+        msg = "Google's consent page is opening in your browser. Finish there; it saves itself."
+        return ActionOut(ok=True, message=msg, details={"pid": pid})
 
     @router.post("/outreach/export", response_model=ActionOut, operation_id="exportOutreach",
                  dependencies=[Owner])  # fmt: skip
@@ -613,6 +786,15 @@ def make_router(
             approved=(appr := rows("APPROVED")), send_window=list(window.bounds(cfg)),
             in_window=window.in_window(cfg, utcnow()),
             next_send=appr[0].send_label if appr else None,
+            followups_due=[FollowupDue(row=_row(s, o), days=d.days, due=d.due,
+                                       followup_id=d.followup_id,
+                                       followup_status=d.followup_status)
+                           for d in manual.followups_due(s, cfg)
+                           if (o := s.get(Outreach, d.outreach_id)) is not None],  # fmt: skip
+            manual_recent=[_manual(s, m) for m in s.scalars(
+                select(ManualOutreach)
+                .where(ManualOutreach.happened_on >= (utcnow() - timedelta(days=14)).date())
+                .order_by(ManualOutreach.happened_on.desc()))],  # fmt: skip
             needs_attention=rows("NEEDS_HUMAN_EDIT", "NEEDS_MANUAL_CHECK", "SENDING", "READY"),
             queued=len(rows("QUEUED")), pending_batches=_pending_batches(s), replies=replies,
             followups_open=fups, counts=compose.counts(s),

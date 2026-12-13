@@ -150,3 +150,10 @@ def ensure_up(cfg: Config) -> list[str]:
         return up(cfg)
     except Exception as e:  # noqa: BLE001 - the daily run must not fail because of this
         return [f"autostart failed: {e}"]
+
+
+def reconnect_gmail(cfg: Config) -> int:
+    """Start `ia gmail auth` in the background: it opens Google's consent page in the owner's
+    browser and stores the new token. Returns the pid (log: data/logs/gmail-auth-<date>.log)."""
+    args = [_pythonw(), "-m", "ia", "gmail", "auth"]
+    return _spawn(cfg, "gmail-auth", args, cfg.root / "backend")

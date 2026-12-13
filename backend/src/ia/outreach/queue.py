@@ -71,12 +71,18 @@ def local_day_start(cfg: Config, now: datetime | None = None) -> datetime:
 
 
 def sent_today(session: Session, cfg: Config, now: datetime | None = None) -> int:
-    """Send attempts since local midnight (SENDING counts: it may have gone out)."""
+    """Send attempts since local midnight (SENDING counts: it may have gone out), plus emails the
+    owner logged as sent by hand today (manual outreach, channel email; decision 026)."""
+    from ia.core.models import ManualOutreach
+
     start = local_day_start(cfg, now)
     rows = session.scalars(
         select(Outreach.send_attempted_at).where(Outreach.send_attempted_at.is_not(None))
     )
-    return sum(1 for d in rows if as_utc(d) >= start)
+    tool = sum(1 for d in rows if as_utc(d) >= start)
+    by_hand = session.scalars(select(ManualOutreach.id).where(
+        ManualOutreach.channel == "email", ManualOutreach.happened_on == start.date()))  # fmt: skip
+    return tool + len(list(by_hand))
 
 
 def queue(
@@ -175,14 +181,18 @@ def queue(
     return row
 
 
-def cancel(session: Session, outreach_id: int, reason: str) -> Outreach:
+def cancel(session: Session, outreach_id: int, reason: str,
+           skip_reason: str | None = None) -> Outreach:  # fmt: skip
+    """Cancel an unsent email. `skip_reason` (a manual.SKIP_REASONS code) is kept on the row so
+    ranking can learn from it later."""
     o = session.get(Outreach, outreach_id)
     if o is None:
         raise QueueError(f"no outreach {outreach_id}")
     try:
         states.transition(session, "outreach", o, str(o.id), "CANCELLED", actor="owner",
-                          details={"reason": reason})  # fmt: skip
+                          details={"reason": reason, "skip_reason": skip_reason})  # fmt: skip
     except states.InvalidTransition as e:
         raise QueueError(str(e)) from None
+    o.skip_reason = skip_reason
     o.updated_at = utcnow()
     return o
