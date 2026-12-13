@@ -120,3 +120,13 @@ def test_reconnect_gmail_starts_the_auth_command(env, monkeypatch):  # noqa: F81
     r = client(env, None).post("/gmail/reconnect", headers=JSON, json={}).json()
     assert r["ok"] and r["details"]["pid"] == 4242
     assert calls[0][-3:] == ["ia", "gmail", "auth"]
+
+
+def test_logged_today_counts_before_utc_midnight(env):  # noqa: F811
+    # 00:30 IST on 14 Dec is 19:00 UTC on 13 Dec: an entry for the local date must still warn
+    now = datetime(2026, 12, 13, 19, 0, tzinfo=UTC)
+    local = date(2026, 12, 14)
+    with session_scope(env) as s:
+        manual.log(s, company="Acme", person="Sam", channel="linkedin", happened_on=local)
+        assert manual.recent_contacts(s, "acme", "Acme", now=now) == []  # UTC date: skipped
+        assert manual.recent_contacts(s, "acme", "Acme", now=now, today=local)

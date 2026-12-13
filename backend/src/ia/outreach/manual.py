@@ -76,10 +76,13 @@ def set_reply_outcome(session: Session, oid: int, outcome: str | None) -> Outrea
 
 def recent_contacts(session: Session, company_id: str | None, company_name: str, *,
                     exclude: int | None = None, exclude_manual: int | None = None,
-                    now: datetime | None = None, days: int = DUP_DAYS) -> list[str]:  # fmt: skip
+                    now: datetime | None = None, today: date | None = None,
+                    days: int = DUP_DAYS) -> list[str]:  # fmt: skip
     """Every contact with this company in the last `days` days, on any channel (email sent or
-    approved, X DM, manual LinkedIn/X/email). Used to warn before approving or queueing."""
+    approved, X DM, manual LinkedIn/X/email). Used to warn before approving or queueing.
+    `today` is the owner's local date (manual entries carry local dates); default: UTC date."""
     now = now or utcnow()
+    today = today or now.date()
     since = now - timedelta(days=days)
     cid, name = company_id, company_name.strip()
     out: list[str] = []
@@ -100,7 +103,7 @@ def recent_contacts(session: Session, company_id: str | None, company_name: str,
                   if cid else ManualOutreach.company_name.ilike(name))  # fmt: skip
     label = {"linkedin": "LinkedIn", "x": "X", "email": "email (by hand)"}
     for m in session.scalars(mq):
-        if m.id == exclude_manual or m.happened_on > now.date():
+        if m.id == exclude_manual or m.happened_on > today:
             continue
         out.append(f"{label[m.channel]} to {m.person} on {m.happened_on:%d %b} (logged)")
     return out

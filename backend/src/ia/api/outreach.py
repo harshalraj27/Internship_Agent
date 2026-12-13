@@ -27,6 +27,7 @@ from ia.core.models import (
     Batch,
     BatchItem,
     Claim,
+    Company,
     Contact,
     EmailDraft,
     EmailEvent,
@@ -35,7 +36,18 @@ from ia.core.models import (
     Outreach,
     utcnow,
 )
-from ia.outreach import compose, contacts, gmail, manual, personal, queue, send, sync, window
+from ia.outreach import (
+    compose,
+    contacts,
+    gmail,
+    manual,
+    personal,
+    queue,
+    results,
+    send,
+    sync,
+    window,
+)
 from ia.outreach.send import GmailLike
 
 Kind = Literal["cold", "referral", "application", "speculative", "followup", "x_dm"]
@@ -187,6 +199,39 @@ class TimelineItem(BaseModel):
     outreach_id: int | None = None
     manual_id: int | None = None
     outcome: str | None = None
+
+
+class ChannelResult(BaseModel):
+    channel: Literal["email", "linkedin", "x"]
+    contacted: int  # first contacts only; follow-ups belong to the same conversation
+    bounced: int
+    replied: int
+    rate: float | None  # replied / (contacted - bounced)
+    median_days: float | None
+    approx: int  # replies timed to when you tagged the outcome (manual entries)
+    tool: int
+    manual: int
+    outcomes: dict[str, int]
+
+
+class WeekResult(BaseModel):
+    start: date
+    email: int
+    linkedin: int
+    x: int
+    replies: int
+
+
+class ResultsOut(BaseModel):
+    channels: list[ChannelResult]
+    weeks: list[WeekResult]
+
+
+class SearchHit(BaseModel):
+    kind: Literal["company", "contact", "outreach"]
+    label: str
+    sub: str | None
+    href: str
 
 
 class BulkItem(BaseModel):
@@ -377,8 +422,9 @@ def make_router(
         )  # fmt: skip
         row.skip_reason, row.reply_outcome = o.skip_reason, o.reply_outcome
         if o.status in queue.LIVE and o.status != "SENDING":
-            row.dup_warnings = manual.recent_contacts(s, o.company_id, o.company_name,
-                                                      exclude=o.id)  # fmt: skip
+            row.dup_warnings = manual.recent_contacts(
+                s, o.company_id, o.company_name, exclude=o.id,
+                today=queue.local_day_start(cfg).date())  # fmt: skip
         if o.gmail_thread_id and o.sent_at:
             acct = _account()
             row.thread_url = ("https://mail.google.com/mail/"
@@ -448,8 +494,11 @@ def make_router(
     # ---------------------------------------------------------------- contacts
 
     @router.get("/contacts", response_model=list[ContactOut], operation_id="listContacts")
-    def list_contacts(s: DB) -> list[ContactOut]:
-        return [_contact(s, c) for c in s.scalars(select(Contact).order_by(Contact.id.desc()))]
+    def list_contacts(s: DB, company_id: str | None = None) -> list[ContactOut]:
+        q = select(Contact).order_by(Contact.id.desc())
+        if company_id:
+            q = q.where(Contact.company_id == company_id)
+        return [_contact(s, c) for c in s.scalars(q)]
 
     @router.post("/contacts", response_model=ContactOut, operation_id="addContact",
                  dependencies=[Owner])  # fmt: skip
@@ -645,6 +694,43 @@ def make_router(
             return queue.as_utc(datetime.combine(i.at, datetime.min.time()))
 
         return sorted(items, key=key, reverse=True)
+
+    @router.get("/results", response_model=ResultsOut, operation_id="getResults")
+    def get_results(s: DB, weeks: int = 12) -> ResultsOut:
+        """Reply rate and time to reply per channel, and contacts per week (decision 027)."""
+        r = results.compute(s, today=queue.local_day_start(cfg).date(),
+                            weeks=max(1, min(weeks, 52)))  # fmt: skip
+        return ResultsOut(
+            channels=[ChannelResult(channel=c.channel, contacted=c.contacted, bounced=c.bounced,
+                                    replied=c.replied, rate=c.rate, median_days=c.median_days,
+                                    approx=c.approx, tool=c.tool, manual=c.manual,
+                                    outcomes=c.outcomes) for c in r.channels],
+            weeks=[WeekResult(start=w.start, replies=w.replies, **w.counts) for w in r.weeks],
+        )  # fmt: skip
+
+    @router.get("/search", response_model=list[SearchHit], operation_id="search")
+    def search(s: DB, q: str = "", limit: int = 8) -> list[SearchHit]:
+        """Ctrl+K: companies, contacts and outreach whose name, email or #id matches."""
+        q = q.strip()
+        if not q:
+            return []
+        n, like = max(1, min(limit, 20)), f"%{q}%"
+        hits: list[SearchHit] = []
+        if q.lstrip("#").isdigit() and (o := s.get(Outreach, int(q.lstrip("#")))):
+            hits.append(SearchHit(kind="outreach", label=f"#{o.id} {o.company_name}",
+                                  sub=f"{o.kind} · {o.status}",
+                                  href=f"/outreach/{o.id}"))  # fmt: skip
+        cos = s.scalars(select(Company).where((Company.name.ilike(like)) | (Company.id.ilike(like)))
+                        .order_by(func.length(Company.name)).limit(n))  # fmt: skip
+        hits += [SearchHit(kind="company", label=c.name, sub=c.id, href=f"/companies/{c.id}")
+                 for c in cos]  # fmt: skip
+        cts = s.scalars(select(Contact).where(Contact.name.ilike(like) | Contact.email.ilike(like))
+                        .order_by(Contact.id.desc()).limit(n))  # fmt: skip
+        hits += [SearchHit(kind="contact", label=c.name,
+                           sub=" · ".join(x for x in (c.company_name, c.email) if x),
+                           href=f"/companies/{c.company_id}" if c.company_id else "/contacts")
+                 for c in cts]  # fmt: skip
+        return hits
 
     @router.post("/gmail/reconnect", response_model=ActionOut, operation_id="reconnectGmail",
                  dependencies=[Owner])  # fmt: skip
