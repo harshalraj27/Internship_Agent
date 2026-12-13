@@ -170,7 +170,10 @@ def test_one_run_per_local_date_and_never_sends(dcfg, monkeypatch):
 
 def test_task_definitions(dcfg, tmp_path):
     ts = schedule.tasks(dcfg)
-    assert [t.args for t in ts] == ["daily", "approvals poll"]
+    assert [t.args for t in ts] == ["daily", "approvals poll", "up"]
+    xl = schedule.task_xml(ts[2], tmp_path, tmp_path / "pythonw.exe", "PC\\Owner")
+    assert "<LogonTrigger>" in xl and "CalendarTrigger" not in xl and "-m ia up" in xl
+    assert "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xl
     x = schedule.task_xml(ts[1], tmp_path, tmp_path / "pythonw.exe", "PC\\Owner")
     assert "<StartWhenAvailable>true</StartWhenAvailable>" in x and "PT10M" in x
     assert "<Duration>PT12H0M</Duration>" in x and "T09:00:00" in x

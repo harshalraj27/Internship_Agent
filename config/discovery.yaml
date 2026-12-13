@@ -147,6 +147,10 @@ daily:
   task_name: InternshipAgentDaily
   wake_to_run: true             # wake the PC from sleep (needs wake timers on in the power plan)
 
+dashboard:
+  autostart: true                 # `ia up` at logon: API + dashboard (Task Scheduler)
+  task_name: InternshipAgentDashboard
+
 approvals:
   enabled: true
   send_window: ["09:00", "21:00"]   # local; an APPROVE outside it is held

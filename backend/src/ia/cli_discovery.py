@@ -269,7 +269,12 @@ def daily(
             console.print(f"   quote: {(c['quote'] or '').replace(chr(10), ' ')}", markup=False)
         console.print_json(json.dumps(p, default=str))
         return
-    r = daily_mod.run(get_config(), force=force, limit=limit)
+    from ia import runner
+
+    cfg = get_config()
+    for line in runner.ensure_up(cfg):  # the dashboard is up by the time you look at it
+        console.print(line, markup=False)
+    r = daily_mod.run(cfg, force=force, limit=limit)
     if "already" in r:
         console.print(f"daily run for {r['date']} already done ({r['already']}); --force to rerun")
     console.print_json(json.dumps(r, default=str))

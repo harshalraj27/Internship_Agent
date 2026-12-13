@@ -136,6 +136,24 @@ def serve(reload: bool = False) -> None:
 
 
 @app.command()
+def up(rebuild: Annotated[bool, typer.Option(help="Rebuild the dashboard first")] = False) -> None:
+    """Start the API and the dashboard in the background (no terminals needed)."""
+    from ia import runner
+
+    for line in runner.up(get_config(), rebuild=rebuild):
+        console.print(line, markup=False)
+
+
+@app.command()
+def down() -> None:
+    """Stop the API and dashboard that `ia up` started."""
+    from ia import runner
+
+    for line in runner.down(get_config()):
+        console.print(line, markup=False)
+
+
+@app.command()
 def openapi(out: Annotated[Path, typer.Option(help="Where to write openapi.json")]) -> None:
     """Write the API's OpenAPI schema (the frontend generates its TS types from it)."""
     from ia.api.app import create_app

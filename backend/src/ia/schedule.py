@@ -8,6 +8,7 @@ Both: StartWhenAvailable (a missed run starts at the next logon), no overlapping
 pythonw.exe (no console window); output in data/logs/. The daily task also has WakeToRun
 (owner, 2026-12-13): it wakes the PC from sleep, which needs Windows wake timers enabled
 in the power plan; it cannot start a PC that is shut down.
+  InternshipAgentDashboard  `ia up` at logon: API + dashboard in the background (runner.py)
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ class Task:
     until: str | None = None  # HH:MM local (with every_minutes)
     about: str = ""
     wake: bool = False  # WakeToRun: wake the PC from sleep for this task
+    at_logon: bool = False  # LogonTrigger instead of the daily CalendarTrigger
+    time_limit: str = "PT2H"  # PT0S = no limit (the dashboard runs all day)
 
 
 def tasks(cfg: Config) -> list[Task]:
@@ -45,6 +48,11 @@ def tasks(cfg: Config) -> list[Task]:
         out.append(Task(a.get("task_name", "InternshipAgentApprovals"), "approvals poll", w0,
                         int(a.get("schedule_every_minutes", 10)), w1,
                         about="sends only an email you approved by reply"))  # fmt: skip
+    w = st.get("dashboard", {})
+    if w.get("autostart", True):
+        out.append(Task(w.get("task_name", "InternshipAgentDashboard"), "up", "00:00",
+                        about="starts the API and the dashboard at logon", at_logon=True,
+                        time_limit="PT0S"))  # fmt: skip
     return out
 
 
@@ -67,15 +75,18 @@ def task_xml(t: Task, workdir: Path, exe: Path, user: str) -> str:
         rep = (f"<Repetition><Interval>PT{t.every_minutes}M</Interval>"
                f"<Duration>{_duration(t.start, t.until)}</Duration>"
                "<StopAtDurationEnd>false</StopAtDurationEnd></Repetition>")  # fmt: skip
+    trigger = (f"<LogonTrigger><Enabled>true</Enabled><UserId>{escape(user)}</UserId>"
+               "<Delay>PT30S</Delay></LogonTrigger>" if t.at_logon else
+               f"""<CalendarTrigger>
+      <StartBoundary>2026-01-01T{t.start}:00</StartBoundary>
+      <Enabled>true</Enabled>{rep}
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+    </CalendarTrigger>""")  # fmt: skip
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Internship Agent: ia {escape(t.args)} ({escape(t.about)})</Description></RegistrationInfo>
   <Triggers>
-    <CalendarTrigger>
-      <StartBoundary>2026-01-01T{t.start}:00</StartBoundary>
-      <Enabled>true</Enabled>{rep}
-      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
-    </CalendarTrigger>
+    {trigger}
   </Triggers>
   <Principals>
     <Principal id="Author"><UserId>{escape(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal>
@@ -86,7 +97,7 @@ def task_xml(t: Task, workdir: Path, exe: Path, user: str) -> str:
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <StartWhenAvailable>true</StartWhenAvailable>
     <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
-    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <ExecutionTimeLimit>{t.time_limit}</ExecutionTimeLimit>
     <WakeToRun>{'true' if t.wake else 'false'}</WakeToRun>
     <Enabled>true</Enabled>
   </Settings>
