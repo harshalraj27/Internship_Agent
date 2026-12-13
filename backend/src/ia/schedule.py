@@ -5,7 +5,9 @@ password is stored: tasks run only while the owner is logged on (InteractiveToke
   InternshipAgentApprovals  `ia approvals poll` every approvals.schedule_every_minutes
                             (10) between the send window's start and end (09:00-21:00)
 Both: StartWhenAvailable (a missed run starts at the next logon), no overlapping instances,
-pythonw.exe (no console window); output in data/logs/.
+pythonw.exe (no console window); output in data/logs/. The daily task also has WakeToRun
+(owner, 2026-12-13): it wakes the PC from sleep, which needs Windows wake timers enabled
+in the power plan; it cannot start a PC that is shut down.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ class Task:
     every_minutes: int | None = None
     until: str | None = None  # HH:MM local (with every_minutes)
     about: str = ""
+    wake: bool = False  # WakeToRun: wake the PC from sleep for this task
 
 
 def tasks(cfg: Config) -> list[Task]:
@@ -35,7 +38,8 @@ def tasks(cfg: Config) -> list[Task]:
     d, a = st.get("daily", {}), st.get("approvals", {})
     out = [Task(d.get("task_name", "InternshipAgentDaily"), "daily",
                 d.get("schedule_time", "08:30"),
-                about="discovery, contacts, queue, one batch; never sends")]  # fmt: skip
+                about="discovery, contacts, queue, one batch; never sends",
+                wake=bool(d.get("wake_to_run", True)))]  # fmt: skip
     if a.get("enabled", True):
         w0, w1 = a.get("send_window", ["09:00", "21:00"])
         out.append(Task(a.get("task_name", "InternshipAgentApprovals"), "approvals poll", w0,
@@ -83,6 +87,7 @@ def task_xml(t: Task, workdir: Path, exe: Path, user: str) -> str:
     <StartWhenAvailable>true</StartWhenAvailable>
     <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
     <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <WakeToRun>{'true' if t.wake else 'false'}</WakeToRun>
     <Enabled>true</Enabled>
   </Settings>
   <Actions Context="Author">

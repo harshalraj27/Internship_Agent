@@ -175,6 +175,9 @@ def test_task_definitions(dcfg, tmp_path):
     assert "<StartWhenAvailable>true</StartWhenAvailable>" in x and "PT10M" in x
     assert "<Duration>PT12H0M</Duration>" in x and "T09:00:00" in x
     assert "InteractiveToken" in x and "-m ia approvals poll" in x
+    assert "<WakeToRun>false</WakeToRun>" in x  # only the daily task wakes the PC
+    xd = schedule.task_xml(ts[0], tmp_path, tmp_path / "pythonw.exe", "PC\\Owner")
+    assert "<WakeToRun>true</WakeToRun>" in xd and "-m ia daily" in xd
     assert queue.KINDS  # module import sanity
 
 

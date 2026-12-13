@@ -16,6 +16,8 @@ Every email and DM must sound like a real student wrote it.
   reliable, and scalable"); "passionate", "leverage", "cutting-edge", "seamless", "robust",
   "delve", "excited to", "keen to", "I hope this finds you well", "align with", "resonate",
   "journey"; "space" (as in "the AI space"); rhetorical questions; exclamation marks.
+- Name the college as "IIT Roorkee, India" when you introduce the candidate (owner,
+  2026-12-13), e.g. "I'm a B.Tech student at IIT Roorkee, India."
 - Subject lines: plain and short, like a person would write ("Remote internship at Liitos",
   "Internship question"). "(IIT Roorkee)" is optional.
 - DMs: 2-3 sentences. The app starts them with "Hey <name>,". End with a question plus the

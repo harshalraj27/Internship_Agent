@@ -145,6 +145,7 @@ compose:
 daily:
   schedule_time: "08:30"       # local time (Asia/Kolkata)
   task_name: InternshipAgentDaily
+  wake_to_run: true             # wake the PC from sleep (needs wake timers on in the power plan)
 
 approvals:
   enabled: true
