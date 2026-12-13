@@ -1,6 +1,6 @@
 "use client";
 // The frame around every page: a grouped sidebar (desktop), a sheet menu (mobile), the theme
-// toggle. Nav groups follow the owner's plan: Today Â· Outreach Â· Find Â· Contacts Â· Profile.
+// toggle. Nav groups follow the owner's plan: Today · Outreach · Find · Contacts · Profile.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -70,13 +70,13 @@ function NavLinkView({ it, onNavigate, on }: LinkProps & { on: boolean }) {
       href={it.href}
       onClick={onNavigate}
       className={cn(
-        "flex items-center gap-2.5 rounded-md px-3 py-2 transition-colors",
+        "flex h-8 items-center gap-2.5 rounded-md px-2.5 transition-colors",
         on
-          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-          : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+          ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+          : "text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
       )}
     >
-      <it.icon className={cn("size-4", on ? "text-primary" : "text-muted-foreground")} />
+      <it.icon aria-hidden className={cn("size-4", on ? "text-primary" : "text-muted-foreground")} />
       {it.label}
     </Link>
   );
@@ -90,11 +90,11 @@ function ActiveNavLink(p: LinkProps) {
 
 function Nav({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav className="flex flex-1 flex-col gap-5 text-sm">
+    <nav className="flex flex-1 flex-col gap-6 text-[13px]">
       {GROUPS.map((g, i) => (
         <div key={i} className="space-y-0.5">
           {g.title && (
-            <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+            <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">
               {g.title}
             </div>
           )}
@@ -108,9 +108,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         href="/health"
         onClick={onNavigate}
-        className="mt-auto flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
+        className="mt-auto flex h-8 items-center gap-2.5 rounded-md border-t px-2.5 pt-px text-muted-foreground hover:text-foreground"
       >
-        <Activity className="size-3.5" /> Health
+        <Activity aria-hidden className="size-4" /> Health
       </Link>
     </nav>
   );
@@ -134,11 +134,14 @@ function ThemeToggle() {
 
 function Brand() {
   return (
-    <Link href="/" className="flex items-center gap-2 px-3 font-semibold tracking-tight">
-      <span className="grid size-7 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+    <Link href="/" className="flex min-w-0 items-center gap-2.5 px-1.5 text-sm font-semibold tracking-tight">
+      <span
+        aria-hidden
+        className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-[11px] font-bold text-primary-foreground shadow-sm"
+      >
         IA
       </span>
-      Internship Agent
+      <span className="truncate">Internship Agent</span>
     </Link>
   );
 }
@@ -149,7 +152,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <SearchDialog pages={PAGES} open={searching} setOpen={setSearching} />
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 border-r bg-sidebar px-3 py-5 lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col gap-4 border-r bg-sidebar px-3 pt-4 pb-3 lg:flex">
         <div className="flex items-center justify-between">
           <Brand />
           <ThemeToggle />
@@ -158,7 +161,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <Nav />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/85 px-4 py-2.5 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b bg-background/90 px-2 backdrop-blur lg:hidden">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" aria-label="Open menu">
@@ -174,7 +177,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <Nav onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
-          <span className="font-semibold tracking-tight">Internship Agent</span>
+          <span className="text-sm font-semibold tracking-tight">Internship Agent</span>
           <div className="flex items-center gap-1">
             <SearchTrigger compact onOpen={() => setSearching(true)} />
             <ThemeToggle />

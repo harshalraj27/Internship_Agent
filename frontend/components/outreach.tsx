@@ -23,20 +23,21 @@ import {
   type SentenceOut,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Pill, type Tone } from "@/components/ui";
 
-const STATUS_STYLE: Record<string, string> = {
-  QUEUED: "bg-muted text-muted-foreground",
-  AWAITING_AI: "bg-info/15 text-info",
-  READY: "bg-info/15 text-info",
-  DRAFTED: "bg-warning/15 text-warning",
-  APPROVED: "bg-primary/15 text-primary",
-  NEEDS_HUMAN_EDIT: "bg-destructive/15 text-destructive",
-  SENDING: "bg-warning/25 text-warning",
-  NEEDS_MANUAL_CHECK: "bg-destructive/15 text-destructive",
-  SENT: "bg-success/15 text-success",
-  REPLIED: "bg-success/25 text-success",
-  BOUNCED: "bg-destructive/25 text-destructive",
-  CANCELLED: "bg-muted text-muted-foreground/70",
+const STATUS_TONE: Record<string, Tone> = {
+  QUEUED: "neutral",
+  AWAITING_AI: "info",
+  READY: "info",
+  DRAFTED: "warning",
+  APPROVED: "accent",
+  NEEDS_HUMAN_EDIT: "danger",
+  SENDING: "warning",
+  NEEDS_MANUAL_CHECK: "danger",
+  SENT: "success",
+  REPLIED: "success",
+  BOUNCED: "danger",
+  CANCELLED: "faint",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -47,15 +48,9 @@ const STATUS_LABEL: Record<string, string> = {
 export function StatusBadge({ value }: { value: string }) {
   const label = STATUS_LABEL[value] ?? value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
   return (
-    <span
-      title={value}
-      className={cn(
-        "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-        STATUS_STYLE[value] ?? "bg-muted",
-      )}
-    >
+    <Pill tone={STATUS_TONE[value] ?? "neutral"} title={value}>
       {label}
-    </span>
+    </Pill>
   );
 }
 

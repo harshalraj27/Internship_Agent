@@ -57,15 +57,15 @@ export function SearchTrigger({ onOpen, className, compact }: { onOpen: () => vo
       onClick={onOpen}
       aria-label="Search (Ctrl K)"
       className={cn(
-        "flex items-center gap-2 rounded-md text-sm text-muted-foreground hover:text-foreground",
-        compact ? "p-2" : "w-full border bg-background/60 px-2.5 py-1.5",
+        "flex items-center gap-2 rounded-md text-[13px] text-muted-foreground transition-colors hover:text-foreground",
+        compact ? "size-9 justify-center" : "h-8 w-full border bg-card px-2.5 shadow-panel hover:bg-subtle",
         className,
       )}
     >
       <SearchIcon className={compact ? "size-4" : "size-3.5"} />
       {!compact && (
         <>
-          Search <kbd className="ml-auto rounded border px-1 font-mono text-[10px]">Ctrl K</kbd>
+          Search <kbd className="ml-auto rounded border bg-subtle px-1.5 font-mono text-[10px] leading-4">Ctrl K</kbd>
         </>
       )}
     </button>

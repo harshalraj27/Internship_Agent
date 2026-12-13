@@ -1,73 +1,125 @@
-// Small shared pieces for the Phase 2 pages.
+// Shared building blocks for every page: frame, header, sections, status labels, empty states.
 import Link from "next/link";
 import { API_URL } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-const COLORS: Record<string, string> = {
-  ELIGIBLE: "bg-success/15 text-success",
-  UNCERTAIN: "bg-warning/15 text-warning",
-  INELIGIBLE: "bg-destructive/15 text-destructive",
-  NEW: "bg-info/15 text-info",
-  SHORTLISTED: "bg-success/15 text-success",
-  SKIPPED: "bg-muted text-muted-foreground",
-  CLOSED: "bg-muted text-muted-foreground/70",
-  posting_open: "bg-success/15 text-success",
-  speculative: "bg-primary/15 text-primary",
-  ignored: "bg-muted text-muted-foreground/70",
-  proposed: "bg-info/15 text-info",
-  approved: "bg-success/15 text-success",
-  rejected: "bg-muted text-muted-foreground",
-  research: "bg-warning/15 text-warning",
+// Tone of a status: the colour of its dot. The label itself stays in text colours, so it
+// reads the same for everyone and colour is never the only cue.
+export type Tone = "neutral" | "accent" | "info" | "success" | "warning" | "danger" | "faint";
+
+const DOT: Record<Tone, string> = {
+  neutral: "bg-muted-foreground/60",
+  faint: "bg-muted-foreground/30",
+  accent: "bg-primary",
+  info: "bg-info",
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-destructive",
 };
 
-export function Badge({ value }: { value: string | null | undefined }) {
-  if (!value) return <span className="text-muted-foreground/70">—</span>;
+const TONES: Record<string, Tone> = {
+  ELIGIBLE: "success",
+  UNCERTAIN: "warning",
+  INELIGIBLE: "danger",
+  NEW: "info",
+  SHORTLISTED: "success",
+  SKIPPED: "neutral",
+  CLOSED: "faint",
+  posting_open: "success",
+  speculative: "accent",
+  ignored: "faint",
+  proposed: "info",
+  approved: "success",
+  rejected: "neutral",
+  research: "warning",
+};
+
+export function Dot({ tone, className }: { tone: Tone; className?: string }) {
+  return <span aria-hidden className={cn("inline-block size-1.5 shrink-0 rounded-full", DOT[tone], className)} />;
+}
+
+// A small status label: a coloured dot and the word.
+export function Pill({ tone, children, title }: { tone: Tone; children: React.ReactNode; title?: string }) {
   return (
-    <span className={`rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${COLORS[value] ?? "bg-muted"}`}>
-      {value}
+    <span
+      title={title}
+      className="inline-flex h-5 items-center gap-1.5 rounded-full border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground/85"
+    >
+      <Dot tone={tone} />
+      {children}
     </span>
   );
 }
 
+export function Badge({ value }: { value: string | null | undefined }) {
+  if (!value) return <span className="text-muted-foreground/70">—</span>;
+  return <Pill tone={TONES[value] ?? "neutral"}>{value.replaceAll("_", " ")}</Pill>;
+}
+
+// A titled block: the title sits above a single panel, so panels are never nested in panels.
+// `flush` drops the panel padding for lists and tables that draw their own rows.
 export function Section({
   title,
   children,
   action,
+  flush,
+  className,
 }: {
   title: React.ReactNode;
   children: React.ReactNode;
   action?: React.ReactNode;
+  flush?: boolean;
+  className?: string;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-5 shadow-xs space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-medium tracking-tight">{title}</h2>
+    <section className={cn("min-w-0 space-y-2.5", className)}>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
         {action}
       </div>
-      {children}
+      <div className={cn("rounded-lg border bg-card shadow-panel", flush ? "overflow-hidden" : "space-y-3 p-4")}>
+        {children}
+      </div>
     </section>
   );
 }
 
-// Page title row used by every page.
+// The page frame: one width and one padding rule for every page.
+export function Page({
+  children,
+  width = "default",
+  className,
+}: {
+  children: React.ReactNode;
+  width?: "narrow" | "default" | "wide";
+  className?: string;
+}) {
+  const max = width === "narrow" ? "max-w-4xl" : width === "wide" ? "max-w-7xl" : "max-w-6xl";
+  return <main className={cn("mx-auto w-full space-y-8 px-4 py-6 sm:px-6 lg:px-10 lg:py-8", max, className)}>{children}</main>;
+}
+
+// Page title row used by every page: title and one line of context, actions on the right.
 export function PageHeader({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
         {sub && <p className="mt-1 text-sm text-muted-foreground">{sub}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-    </div>
+    </header>
   );
 }
 
-// Shown in place of an empty list: what it means, and what to do next.
+// Shown in place of an empty list: one compact line saying what it means and what to do next.
 export function Empty({ icon, title, children }: { icon?: React.ReactNode; title: string; children?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed px-6 py-8 text-center">
-      {icon && <div className="mb-1 text-muted-foreground/70">{icon}</div>}
-      <div className="text-sm font-medium">{title}</div>
-      {children && <div className="max-w-md text-sm text-muted-foreground">{children}</div>}
+    <div className="flex items-start gap-3 rounded-md bg-subtle px-4 py-3">
+      {icon && <div className="mt-0.5 text-muted-foreground/70 [&_svg]:size-4">{icon}</div>}
+      <div className="min-w-0 text-sm">
+        <div className="font-medium">{title}</div>
+        {children && <div className="mt-0.5 text-muted-foreground">{children}</div>}
+      </div>
     </div>
   );
 }
@@ -85,7 +137,7 @@ export function LoadError({ error }: { error: unknown }) {
 
 export function Bar({ value }: { value: number }) {
   return (
-    <div className="h-1.5 w-24 rounded-full bg-muted">
+    <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
       <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }} />
     </div>
   );
