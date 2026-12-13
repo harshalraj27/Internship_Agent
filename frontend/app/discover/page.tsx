@@ -7,23 +7,58 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { hideCompany, listDiscover, type DiscoverRow } from "@/lib/api";
 import { LoadError, Section } from "@/components/ui";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const BUCKETS = ["", "INDIA", "REMOTE_FRIENDLY", "ABROAD_ONSITE"];
 
+// Hide (or show again) with a reason, typed inline: `ia daily` never queues a hidden company.
 function HideButton({ r }: { r: DiscoverRow }) {
   const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
   const m = useMutation({
-    mutationFn: () => {
-      const reason = window.prompt(r.hidden ? `Show ${r.name} again: why?` : `Hide ${r.name}: why?`) ?? "";
-      if (!reason.trim()) throw new Error("a reason is needed");
-      return hideCompany(r.id, !r.hidden, reason);
+    mutationFn: () => hideCompany(r.id, !r.hidden, reason.trim()),
+    onSuccess: () => {
+      toast.success(r.hidden ? `${r.name} is shown again` : `${r.name} hidden`, { description: reason.trim() });
+      setOpen(false);
+      setReason("");
     },
+    onError: (e) => toast.error((e as Error).message),
     onSettled: () => qc.invalidateQueries({ queryKey: ["discover"] }),
   });
+  if (!open)
+    return (
+      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setOpen(true)}>
+        {r.hidden ? "Show" : "Hide"}
+      </Button>
+    );
   return (
-    <button className="text-xs text-muted-foreground underline" onClick={() => m.mutate()} title={m.error ? (m.error as Error).message : ""}>
-      {r.hidden ? "show" : "hide"}
-    </button>
+    <form
+      className="flex w-56 flex-col gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (reason.trim()) m.mutate();
+      }}
+    >
+      <Input
+        autoFocus
+        className="h-7 text-xs"
+        placeholder={r.hidden ? "Why show it again?" : "Why hide it?"}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      />
+      <div className="flex gap-1">
+        <Button size="sm" type="submit" className="h-7 px-2 text-xs" disabled={!reason.trim() || m.isPending}>
+          {r.hidden ? "Show" : "Hide"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -34,7 +69,7 @@ export default function DiscoverPage() {
   if (q.error) return <LoadError error={q.error} />;
   const rows = q.data ?? [];
   return (
-    <main className="mx-auto w-full max-w-6xl p-6 space-y-5">
+    <main className="mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
       <h1 className="text-2xl font-semibold">Discover</h1>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <select className="rounded border px-2 py-1" value={bucket} onChange={(e) => setBucket(e.target.value)}>
@@ -46,7 +81,8 @@ export default function DiscoverPage() {
         <span className="text-muted-foreground">Companies with a matched skill come first, then by raw (unclamped) score. `ia daily` queues only with two matched skills (one is enough for a target domain or a careers-page address) and a score at or above the fit threshold.</span>
       </div>
       <Section title={`Companies (${rows.length}${rows.length === 200 ? "+" : ""})`}>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="text-left text-muted-foreground">
               <th>company</th><th>skill overlap</th><th>raw (shown)</th><th>where</th><th>YC</th><th>size</th><th>eligibility</th><th>board</th><th>contacts</th><th></th>
@@ -84,6 +120,7 @@ export default function DiscoverPage() {
             ))}
           </tbody>
         </table>
+        </div>
       </Section>
     </main>
   );

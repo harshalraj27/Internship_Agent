@@ -120,7 +120,7 @@ function Proposed() {
 export default function ContactsPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<"mine" | "proposed">("mine");
-  const q = useQuery({ queryKey: ["contacts"], queryFn: listContacts });
+  const q = useQuery({ queryKey: ["contacts"], queryFn: () => listContacts() });
   const status = useMutation({
     mutationFn: (x: { id: number; s: "active" | "blacklisted" }) => setContactStatus(x.id, x.s),
     onSettled: () => qc.invalidateQueries({ queryKey: ["contacts"] }),

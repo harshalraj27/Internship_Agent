@@ -87,7 +87,8 @@ export type ActionOut = S["ActionOut"];
 export type BatchOut = S["BatchOut"];
 export type SentenceOut = S["SentenceOut"];
 
-export const listContacts = () => request<Contact[]>("/contacts");
+export const listContacts = (companyId?: string) =>
+  request<Contact[]>(companyId ? `/contacts?company_id=${encodeURIComponent(companyId)}` : "/contacts");
 export const addContact = (body: ContactIn) => send<Contact>("POST", "/contacts", body);
 export const importContacts = (csv_text: string) =>
   send<{ added: string[]; skipped: string[]; failed: string[] }>("POST", "/contacts/import", { csv_text });
@@ -191,3 +192,11 @@ export const getXFounders = () => request<XFounders>("/x-founders");
 export const xFounderSent = (company: string, founder: string) =>
   send<DmOut>("POST", `/x-founders/${encodeURIComponent(company)}/sent`, { founder });
 export const getTodayExtra = () => request<TodayExtra>("/today/extra");
+// Results by channel (decision 027): reply rate, time to reply, contacts per week.
+export type Results = S["ResultsOut"];
+export type ChannelResult = S["ChannelResult"];
+export const getResults = (weeks = 12) => request<Results>(`/results?weeks=${weeks}`);
+
+// Ctrl+K search: companies, contacts, outreach #id.
+export type SearchHit = S["SearchHit"];
+export const search = (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`);

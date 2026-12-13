@@ -9,6 +9,7 @@ import {
   Activity,
   Building2,
   CalendarCheck,
+  ChartColumn,
   Compass,
   Menu,
   Moon,
@@ -24,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { SearchDialog, SearchTrigger } from "@/components/search";
 
 type Item = { href: string; label: string; icon: LucideIcon };
 const GROUPS: { title?: string; items: Item[] }[] = [
@@ -31,6 +33,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     items: [
       { href: "/", label: "Today", icon: CalendarCheck },
       { href: "/pipeline", label: "Outreach", icon: Send },
+      { href: "/results", label: "Results", icon: ChartColumn },
     ],
   },
   {
@@ -50,6 +53,8 @@ const GROUPS: { title?: string; items: Item[] }[] = [
     ],
   },
 ];
+
+const PAGES: Item[] = [...GROUPS.flatMap((g) => g.items), { href: "/health", label: "Health", icon: Activity }];
 
 function active(path: string, href: string) {
   if (href === "/") return path === "/";
@@ -140,13 +145,16 @@ function Brand() {
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
   return (
     <div className="flex min-h-screen">
+      <SearchDialog pages={PAGES} open={searching} setOpen={setSearching} />
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 border-r bg-sidebar px-3 py-5 lg:flex">
         <div className="flex items-center justify-between">
           <Brand />
           <ThemeToggle />
         </div>
+        <SearchTrigger onOpen={() => setSearching(true)} />
         <Nav />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -167,7 +175,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </SheetContent>
           </Sheet>
           <span className="font-semibold tracking-tight">Internship Agent</span>
-          <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <SearchTrigger compact onOpen={() => setSearching(true)} />
+            <ThemeToggle />
+          </div>
         </header>
         {children}
       </div>

@@ -136,20 +136,27 @@ const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 export function LogManualButton({ company }: { company?: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState<ManualIn>({ company: company ?? "", person: "", channel: "linkedin", happened_on: today(), note: "" });
+  // The date is filled when the dialog opens: reading the clock during render breaks prerendering.
+  const [f, setF] = useState<ManualIn>({ company: company ?? "", person: "", channel: "linkedin", happened_on: "", note: "" });
   const m = useMutation({
     mutationFn: () => logManual({ ...f, note: f.note?.trim() || null }),
     onSuccess: (x) => {
       toast.success(`Logged: ${x.channel} to ${x.person} at ${x.company_name}`);
       if (x.dup_warnings?.length) toast.warning(`Also contacted ${x.company_name} recently: ${x.dup_warnings.join("; ")}`);
       setOpen(false);
-      setF({ company: company ?? "", person: "", channel: f.channel, happened_on: today(), note: "" });
+      setF({ company: company ?? "", person: "", channel: f.channel, happened_on: "", note: "" });
     },
     onError: (e) => toast.error((e as Error).message),
     onSettled: () => qc.invalidateQueries(),
   });
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setF((x) => ({ ...x, happened_on: x.happened_on || today() }));
+        setOpen(o);
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Plus /> Log outreach
@@ -202,7 +209,7 @@ export function LogManualButton({ company }: { company?: string }) {
           </div>
           <div className="space-y-1">
             <Label htmlFor="m-date">Date</Label>
-            <Input id="m-date" type="date" required max={today()} value={f.happened_on} onChange={(e) => setF({ ...f, happened_on: e.target.value })} className="w-44" />
+            <Input id="m-date" type="date" required max={open ? today() : undefined} value={f.happened_on} onChange={(e) => setF({ ...f, happened_on: e.target.value })} className="w-44" />
           </div>
           <div className="space-y-1">
             <Label htmlFor="m-note">Note</Label>

@@ -1018,17 +1018,45 @@
         ],
         "summary": "List Contacts",
         "operationId": "listContacts",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ContactOut"
                   },
-                  "type": "array",
                   "title": "Response Listcontacts"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1042,14 +1070,14 @@
         "summary": "Add Contact",
         "operationId": "addContact",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ContactIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -1712,6 +1740,108 @@
                     "$ref": "#/components/schemas/TimelineItem"
                   },
                   "title": "Response Companytimeline"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/results": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Get Results",
+        "description": "Reply rate and time to reply per channel, and contacts per week (decision 027).",
+        "operationId": "getResults",
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 12,
+              "title": "Weeks"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Search",
+        "description": "Ctrl+K: companies, contacts and outreach whose name, email or #id matches.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 8,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  },
+                  "title": "Response Search"
                 }
               }
             }
@@ -2890,6 +3020,86 @@
           "targets"
         ],
         "title": "CaveatIn"
+      },
+      "ChannelResult": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "linkedin",
+              "x"
+            ],
+            "title": "Channel"
+          },
+          "contacted": {
+            "type": "integer",
+            "title": "Contacted"
+          },
+          "bounced": {
+            "type": "integer",
+            "title": "Bounced"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "median_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days"
+          },
+          "approx": {
+            "type": "integer",
+            "title": "Approx"
+          },
+          "tool": {
+            "type": "integer",
+            "title": "Tool"
+          },
+          "manual": {
+            "type": "integer",
+            "title": "Manual"
+          },
+          "outcomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Outcomes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "contacted",
+          "bounced",
+          "replied",
+          "rate",
+          "median_days",
+          "approx",
+          "tool",
+          "manual",
+          "outcomes"
+        ],
+        "title": "ChannelResult"
       },
       "CitedClaim": {
         "properties": {
@@ -6590,6 +6800,30 @@
         ],
         "title": "ResolveIn"
       },
+      "ResultsOut": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelResult"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/WeekResult"
+            },
+            "type": "array",
+            "title": "Weeks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channels",
+          "weeks"
+        ],
+        "title": "ResultsOut"
+      },
       "ReviewOut": {
         "properties": {
           "sender": {
@@ -6644,6 +6878,46 @@
           "what_happens"
         ],
         "title": "ReviewOut"
+      },
+      "SearchHit": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "outreach"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "sub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub"
+          },
+          "href": {
+            "type": "string",
+            "title": "Href"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "sub",
+          "href"
+        ],
+        "title": "SearchHit"
       },
       "SendIn": {
         "properties": {
@@ -7386,6 +7660,40 @@
           "coverage"
         ],
         "title": "VariantOut"
+      },
+      "WeekResult": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "email": {
+            "type": "integer",
+            "title": "Email"
+          },
+          "linkedin": {
+            "type": "integer",
+            "title": "Linkedin"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "replies": {
+            "type": "integer",
+            "title": "Replies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "email",
+          "linkedin",
+          "x",
+          "replies"
+        ],
+        "title": "WeekResult"
       },
       "XFounder": {
         "properties": {

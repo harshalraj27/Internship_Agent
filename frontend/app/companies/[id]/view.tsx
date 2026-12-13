@@ -3,13 +3,59 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { use, useState } from "react";
+import { toast } from "sonner";
+import { Building2, ExternalLink, Mail, MessageSquareReply, Users } from "lucide-react";
 import {
+  companyTimeline,
   decideCompanyPages,
   decideCompanyProfile,
   getCompany,
+  listContacts,
 } from "@/lib/api";
 import { Badge, Bar, LoadError, Section, fmtDate } from "@/components/ui";
 import { CompanyTimeline, LogManualButton } from "@/components/inbox";
+import { CompanyContacts } from "@/components/contacts";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const SENT = ["SENT", "REPLIED", "BOUNCED", "NEEDS_MANUAL_CHECK"];
+
+// One line of numbers across everything we know about the company: who, what went out, replies.
+function Summary({ id, openInterns }: { id: string; openInterns: number }) {
+  const tl = useQuery({ queryKey: ["timeline", id], queryFn: () => companyTimeline(id) });
+  const ct = useQuery({ queryKey: ["contacts", "company", id], queryFn: () => listContacts(id) });
+  const items = tl.data ?? [];
+  const people = ct.data ?? [];
+  const sent = items.filter((i) => (i.source === "manual" ? true : SENT.includes(i.status ?? ""))).length;
+  const replies = items.filter((i) => i.status === "REPLIED" || (i.outcome && i.outcome !== "no_reply")).length;
+  const last = items[0]?.at;
+  const stats = [
+    { icon: Users, label: "Contacts", value: people.length, sub: `${people.filter((c) => c.sendable).length} with an address` },
+    { icon: Mail, label: "Contacted", value: sent, sub: "emails, DMs and logged" },
+    { icon: MessageSquareReply, label: "Replies", value: replies, sub: last ? `last contact ${fmtDate(String(last))}` : "no contact yet" },
+    { icon: Building2, label: "Open intern roles", value: openInterns, sub: "relevant postings" },
+  ];
+  if (tl.isLoading || ct.isLoading)
+    return (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((s) => (
+          <Skeleton key={s.label} className="h-20 rounded-xl" />
+        ))}
+      </div>
+    );
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {stats.map((s) => (
+        <div key={s.label} className="rounded-xl border bg-card p-3">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <s.icon className="size-3.5" /> {s.label}
+          </p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{s.value}</p>
+          <p className="text-xs text-muted-foreground">{s.sub}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const SIGNALS = [
   "ft_roles_india",
@@ -38,7 +84,8 @@ export default function CompanyDetailPage({
       status: "approved" | "rejected";
       url?: string;
     }) => decideCompanyPages(id, status, url),
-    onSuccess: () => {
+    onSuccess: (r, v) => {
+      toast.success(`${r.length} page(s) ${v.status}`);
       qc.invalidateQueries({ queryKey: ["company", id] });
       qc.invalidateQueries({ queryKey: ["companies"] });
     },
@@ -46,7 +93,8 @@ export default function CompanyDetailPage({
   const decideProfile = useMutation({
     mutationFn: (status: "approved" | "rejected") =>
       decideCompanyProfile(id, status),
-    onSuccess: () => {
+    onSuccess: (_, status) => {
+      toast.success(`Size and stage ${status}`);
       qc.invalidateQueries({ queryKey: ["company", id] });
       qc.invalidateQueries({ queryKey: ["companies"] });
     },
@@ -54,12 +102,21 @@ export default function CompanyDetailPage({
   if (q.error) return <LoadError error={q.error} />;
   const c = q.data;
   if (!c)
-    return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
+    return (
+      <main className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-20 rounded-xl" />
+        <Skeleton className="h-64 rounded-xl" />
+      </main>
+    );
 
   return (
-    <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
+    <main className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{c.name}</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{c.name}</h1>
+          <LogManualButton company={c.name} />
+        </div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Badge value={c.flag} /> <span>mode {c.mode}</span>
           {c.ats && <span>· board {c.ats}</span>}
@@ -68,15 +125,43 @@ export default function CompanyDetailPage({
               href={c.careers_url}
               target="_blank"
               rel="noreferrer"
-              className="underline"
+              className="inline-flex items-center gap-1 underline"
             >
-              careers page
+              careers page <ExternalLink className="size-3" />
             </a>
           )}
           {c.computed_at && <span>· computed {fmtDate(c.computed_at)}</span>}
         </div>
         {c.notes && <p className="text-sm text-muted-foreground">{c.notes}</p>}
       </div>
+
+      <Summary id={id} openInterns={c.open_relevant_interns} />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Contact history">
+          <CompanyTimeline id={id} name={c.name} />
+        </Section>
+        <Section title="Contacts">
+          <CompanyContacts id={id} name={c.name} />
+        </Section>
+      </div>
+
+      <Section title="Opportunities">
+        <ul className="text-sm">
+          {c.opportunities.map((o) => (
+            <li key={o.id} className="flex flex-wrap items-center gap-2 border-t py-1">
+              <Badge value={o.verdict} /> <Badge value={o.status} />
+              <Link href={`/opportunities/${o.id}`} className="underline">
+                {o.title}
+              </Link>
+              <span className="text-muted-foreground">{o.location}</span>
+            </li>
+          ))}
+        </ul>
+        {c.opportunities.length === 0 && (
+          <p className="text-sm text-muted-foreground">None.</p>
+        )}
+      </Section>
 
       <Section
         title={`Hiring signal: ${c.score ?? "—"} · eligibility ${c.eligibility ?? "—"} · ${c.open_relevant_interns} open relevant intern posting(s)`}
@@ -132,13 +217,6 @@ export default function CompanyDetailPage({
             {c.signals.skill_overlap.found.join(", ")}
           </p>
         )}
-      </Section>
-
-      <Section
-        title="Contact history"
-        action={<LogManualButton company={c.name} />}
-      >
-        <CompanyTimeline id={id} name={c.name} />
       </Section>
 
       <Section title="Size and stage">
@@ -279,23 +357,6 @@ export default function CompanyDetailPage({
         </ul>
         {c.pages.length === 0 && (
           <p className="text-sm text-muted-foreground">No pages stored.</p>
-        )}
-      </Section>
-
-      <Section title="Opportunities">
-        <ul className="text-sm">
-          {c.opportunities.map((o) => (
-            <li key={o.id} className="flex gap-2 border-t py-1">
-              <Badge value={o.verdict} /> <Badge value={o.status} />
-              <Link href={`/opportunities/${o.id}`} className="underline">
-                {o.title}
-              </Link>
-              <span className="text-muted-foreground">{o.location}</span>
-            </li>
-          ))}
-        </ul>
-        {c.opportunities.length === 0 && (
-          <p className="text-sm text-muted-foreground">None.</p>
         )}
       </Section>
 

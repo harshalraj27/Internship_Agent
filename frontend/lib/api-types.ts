@@ -626,6 +626,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Results
+         * @description Reply rate and time to reply per channel, and contacts per week (decision 027).
+         */
+        get: operations["getResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description Ctrl+K: companies, contacts and outreach whose name, email or #id matches.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gmail/reconnect": {
         parameters: {
             query?: never;
@@ -1135,6 +1175,34 @@ export interface components {
         CaveatIn: {
             /** Targets */
             targets: string[];
+        };
+        /** ChannelResult */
+        ChannelResult: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "email" | "linkedin" | "x";
+            /** Contacted */
+            contacted: number;
+            /** Bounced */
+            bounced: number;
+            /** Replied */
+            replied: number;
+            /** Rate */
+            rate: number | null;
+            /** Median Days */
+            median_days: number | null;
+            /** Approx */
+            approx: number;
+            /** Tool */
+            tool: number;
+            /** Manual */
+            manual: number;
+            /** Outcomes */
+            outcomes: {
+                [key: string]: number;
+            };
         };
         /** CitedClaim */
         CitedClaim: {
@@ -2204,6 +2272,13 @@ export interface components {
              */
             note: string;
         };
+        /** ResultsOut */
+        ResultsOut: {
+            /** Channels */
+            channels: components["schemas"]["ChannelResult"][];
+            /** Weeks */
+            weeks: components["schemas"]["WeekResult"][];
+        };
         /** ReviewOut */
         ReviewOut: {
             /** Sender */
@@ -2224,6 +2299,20 @@ export interface components {
             matches_validated: boolean;
             /** What Happens */
             what_happens: string;
+        };
+        /** SearchHit */
+        SearchHit: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "company" | "contact" | "outreach";
+            /** Label */
+            label: string;
+            /** Sub */
+            sub: string | null;
+            /** Href */
+            href: string;
         };
         /** SendIn */
         SendIn: {
@@ -2443,6 +2532,22 @@ export interface components {
             reorder_only: boolean | null;
             /** Coverage */
             coverage: components["schemas"]["CoverageLine"][];
+        };
+        /** WeekResult */
+        WeekResult: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Email */
+            email: number;
+            /** Linkedin */
+            linkedin: number;
+            /** X */
+            x: number;
+            /** Replies */
+            replies: number;
         };
         /** XFounder */
         XFounder: {
@@ -3242,7 +3347,9 @@ export interface operations {
     };
     listContacts: {
         parameters: {
-            query?: never;
+            query?: {
+                company_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3256,6 +3363,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContactOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3735,6 +3851,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelineItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getResults: {
+        parameters: {
+            query?: {
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchHit"][];
                 };
             };
             /** @description Validation Error */

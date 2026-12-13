@@ -54,6 +54,9 @@
 
 :root {
   --radius: 0.625rem;
+  --series-email: #257de0;
+  --series-linkedin: #f47230;
+  --series-x: #00b894;
   --background: oklch(0.985 0.002 265);
   --foreground: oklch(0.21 0.015 265);
   --card: oklch(1 0 0);
@@ -91,6 +94,9 @@
 }
 
 .dark {
+  --series-email: #338ced;
+  --series-linkedin: #e76624;
+  --series-x: #00a888;
   --background: oklch(0.155 0.012 265);
   --foreground: oklch(0.95 0.005 265);
   --card: oklch(0.198 0.014 265);

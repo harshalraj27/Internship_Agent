@@ -6,7 +6,10 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type TodayExtra, type XFounders } from "@/lib/api";
 import { toast } from "sonner";
-import { Copy, FilePen, PackageOpen, RefreshCw, type LucideIcon } from "lucide-react";
+import { FilePen, PackageOpen, RefreshCw, type LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AddContactForm, CopyButton } from "@/components/contacts";
+import { Input } from "@/components/ui/input";
 import { LoadError, PageHeader, Section, fmtDate } from "@/components/ui";
 import { StatusBadge } from "@/components/outreach";
 import { ApprovalQueue, ApprovedList, StatusStrip } from "@/components/approvals";
@@ -53,20 +56,6 @@ function Action({ icon: Icon, label, title, fn }: { icon: LucideIcon; label: str
   );
 }
 
-function CopyButton({ text }: { text: string }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-7"
-      aria-label="Copy"
-      onClick={() => navigator.clipboard.writeText(text).then(() => toast.success("Copied"))}
-    >
-      <Copy className="size-3.5" />
-    </Button>
-  );
-}
-
 // An X DM the tool drafted. It never sends it: copy, paste in X yourself, then mark it sent.
 function DmCard({ d }: { d: DmOut }) {
   const qc = useQueryClient();
@@ -79,19 +68,46 @@ function DmCard({ d }: { d: DmOut }) {
     },
     onSettled: done,
   });
-  const sent = useMutation({ mutationFn: () => dmSent(d.id), onSettled: done });
-  const reply = useMutation({ mutationFn: () => dmReply(d.id, window.prompt("What did they say? (short)") ?? ""), onSettled: done });
+  const sent = useMutation({
+    mutationFn: () => dmSent(d.id),
+    onSuccess: () => toast.success(`#${d.id} marked as sent in X`),
+    onSettled: done,
+  });
+  const [replying, setReplying] = useState(false);
+  const [said, setSaid] = useState("");
+  const reply = useMutation({
+    mutationFn: () => dmReply(d.id, said.trim()),
+    onSuccess: () => {
+      toast.success(`Reply logged for #${d.id}`);
+      setReplying(false);
+      setSaid("");
+    },
+    onSettled: done,
+  });
   const err = copy.error ?? sent.error ?? reply.error;
   return (
     <div className="rounded border bg-card p-3 text-sm space-y-2">
       <div className="flex items-center gap-2"><StatusBadge value={d.status} /> <Link className="underline" href={`/outreach/${d.id}`}>#{d.id}</Link> <span className="text-muted-foreground">{d.text?.length ?? 0}/280</span></div>
       <p className="whitespace-pre-wrap">{d.text}</p>
       {(d.warnings ?? []).length > 0 && <p className="text-warning">Style warnings: {(d.warnings ?? []).join("; ")}</p>}
-      <div className="flex gap-2">
-        <button className="rounded border px-2 py-1" onClick={() => copy.mutate()}>{copy.isSuccess ? "Copied ✓" : "Copy"}</button>
-        <button className="rounded border px-2 py-1 disabled:opacity-40" disabled={d.status !== "DRAFTED"} onClick={() => sent.mutate()}>I sent it in X</button>
-        <button className="rounded border px-2 py-1 text-muted-foreground" onClick={() => reply.mutate()}>Log reply</button>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={() => copy.mutate()}>{copy.isSuccess ? "Copied ✓" : "Copy"}</Button>
+        <Button size="sm" variant="outline" disabled={d.status !== "DRAFTED" || sent.isPending} onClick={() => sent.mutate()}>I sent it in X</Button>
+        {!replying && <Button size="sm" variant="ghost" onClick={() => setReplying(true)}>Log reply</Button>}
       </div>
+      {replying && (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (said.trim()) reply.mutate();
+          }}
+        >
+          <Input autoFocus className="h-8 min-w-0 flex-1" placeholder="What did they say? (short)" value={said} onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setReplying(false)} />
+          <Button size="sm" type="submit" disabled={!said.trim() || reply.isPending}>Save</Button>
+          <Button size="sm" type="button" variant="ghost" onClick={() => setReplying(false)}>Cancel</Button>
+        </form>
+      )}
       {err && <p className="text-destructive">{(err as Error).message}</p>}
     </div>
   );
@@ -113,14 +129,16 @@ function Links({ links }: { links: { label: string; url: string }[] }) {
 function NeedsContactCard({ c }: { c: TodayExtra["needs_contact"][number] }) {
   return (
     <div className="rounded border bg-card p-3 text-sm space-y-1">
-      <p className="flex flex-wrap gap-x-3"><b>{c.name}</b> <Links links={c.links} /></p>
+      <p className="flex flex-wrap gap-x-3"><Link href={`/companies/${c.company}`} className="font-semibold hover:underline">{c.name}</Link> <Links links={c.links} /></p>
       <p>{c.one_liner}</p>
       <p className="text-muted-foreground">{c.domain ?? "domain not classified"} · {c.skills.join(", ") || "no skills matched"}{c.location ? ` · ${c.location}` : ""}</p>
       {c.founders.map((f) => (
         <p key={f.name} className="flex flex-wrap gap-x-3">{f.name}{f.title ? ` (${f.title})` : ""} <Links links={f.links} /></p>
       ))}
       {c.elsewhere.map((e) => <p key={e.email} className="text-muted-foreground">Seen, not used (other domain): {e.email}</p>)}
-      <code className="block overflow-x-auto rounded bg-muted px-1 text-xs">{c.command}</code>
+      <div className="pt-1">
+        <AddContactForm companyId={c.company} companyName={c.name} names={c.founders.map((f) => ({ name: f.name, title: f.title }))} />
+      </div>
     </div>
   );
 }
@@ -153,7 +171,7 @@ function Extra() {
       </Section>
       {x.needs_contact.length > 0 && (
         <Section title={`Needs a contact (${x.needs_contact.length})`}>
-          <p className="text-sm text-muted-foreground">Best-fit companies with no usable address. Find one yourself, then run the command.</p>
+          <p className="text-sm text-muted-foreground">Best-fit companies with no usable address. Find one yourself (the links open in a new tab), then add it here.</p>
           <div className="mt-2 space-y-3">{x.needs_contact.map((c) => <NeedsContactCard key={c.company} c={c} />)}</div>
         </Section>
       )}
@@ -169,7 +187,16 @@ function Extra() {
 // Founders' X profiles at companies not contacted yet. You check and send the DM in X yourself.
 function XFounderCard({ c }: { c: XFounders["items"][number] }) {
   const qc = useQueryClient();
-  const sent = useMutation({ mutationFn: (founder: string) => xFounderSent(c.company, founder), onSuccess: () => qc.invalidateQueries() });
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const sent = useMutation({
+    mutationFn: (founder: string) => xFounderSent(c.company, founder),
+    onSuccess: (_, founder) => {
+      toast.success(`Recorded: DM to ${founder} (${c.name})`);
+      setConfirm(null);
+    },
+    onError: (e) => toast.error((e as Error).message),
+    onSettled: () => qc.invalidateQueries(),
+  });
   return (
     <div className="rounded border bg-card p-3 text-sm space-y-1">
       <p><b>{c.name}</b> <span className="text-muted-foreground">{c.one_liner}</span></p>
@@ -183,13 +210,15 @@ function XFounderCard({ c }: { c: XFounders["items"][number] }) {
             <>
               <a href={f.x} target="_blank" rel="noopener noreferrer" className="underline decoration-border">{f.x.replace("https://x.com/", "@")}</a>
               {f.company_account && <span className="text-muted-foreground">company account</span>}
-              <button
-                className="rounded border px-2 text-xs disabled:opacity-40"
-                disabled={sent.isPending}
-                onClick={() => window.confirm(`Record that you sent ${f.name} (${c.name}) a DM in X? This can't be undone here.`) && sent.mutate(f.name)}
-              >
-                Mark sent
-              </button>
+              {confirm === f.name ? (
+                <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs">
+                  Record a DM you sent {f.name}? It can&apos;t be undone here.
+                  <Button size="sm" className="h-6 px-2 text-xs" disabled={sent.isPending} onClick={() => sent.mutate(f.name)}>Yes, record</Button>
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setConfirm(null)}>No</Button>
+                </span>
+              ) : (
+                <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setConfirm(f.name)}>Mark sent</Button>
+              )}
             </>
           ) : <span className="text-muted-foreground/70">no X link stored</span>}
         </p>
@@ -217,6 +246,13 @@ function XFoundersSection() {
 export default function TodayPage() {
   const q = useQuery({ queryKey: ["today"], queryFn: getToday, refetchInterval: 30_000 });
   const extra = useQuery({ queryKey: ["today", "extra"], queryFn: getTodayExtra });
+  const waiting = q.data?.awaiting_approval.length ?? 0;
+  useEffect(() => {
+    document.title = waiting > 0 ? `(${waiting}) Today · Internship Agent` : "Today · Internship Agent";
+    return () => {
+      document.title = "Internship Agent";
+    };
+  }, [waiting]);
   if (q.error) return <LoadError error={q.error} />;
   if (!q.data) return <TodaySkeleton />;
   const t = q.data;
