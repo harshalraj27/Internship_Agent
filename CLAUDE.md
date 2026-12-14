@@ -79,6 +79,8 @@ uv run ia x-founders [--limit N] [--fetch] | --sent COMPANY --founder NAME   # f
 uv run ia daily [--force --limit N]     # sync, scout, discover, enrich, contacts, queue, one batch; never sends
 uv run ia daily --dry-run [--top 10]    # candidates with reasons (skill + contact-context gates); stores nothing
 uv run ia domains [--limit N]           # classify companies' product domain (free API, public text, cached)
+uv run ia favicons [--limit N] [--company C]   # icons from each company's own site only -> data/favicons/
+uv run ia company snooze <id> --until YYYY-MM-DD --reason R [--pause-followups] | --wake   # skip a company until then
 uv run ia schedule show|install|remove|status   # Task Scheduler (owner installs)
 uv run ia approvals poll|list           # approve by replying APPROVE <hash8> | SKIP | REVISE: notes
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000

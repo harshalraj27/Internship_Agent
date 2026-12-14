@@ -490,6 +490,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/outreach/{outreach_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Outreach Diff
+         * @description What you changed from Claude's last version (null unless the latest is yours).
+         */
+        get: operations["getOutreachDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/outreach/{outreach_id}/style-example": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Style Example
+         * @description Copy your edited email into config/style_examples/ (gitignored). Future composition
+         *     batches read it for voice only; facts still come from confirmed claims.
+         */
+        post: operations["saveStyleExample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/outreach/{outreach_id}/reset": {
         parameters: {
             query?: never;
@@ -1152,6 +1193,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company_id}/favicon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Favicon
+         * @description The cached icon (`ia favicons` fetches them). Never fetches anything itself.
+         */
+        get: operations["getCompanyFavicon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company_id}/fit": {
         parameters: {
             query?: never;
@@ -1187,6 +1248,44 @@ export interface paths {
          * @description Owner tick: you know an alumnus there. Shown beside the ladder; never changes it.
          */
         post: operations["setCompanyAlumni"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company_id}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snooze Company
+         * @description Owner: `ia daily` skips the company until `until`; it leaves the map and "Needs a
+         *     contact". With pause_followups, due follow-ups to it wait until then.
+         */
+        post: operations["snoozeCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company_id}/unsnooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unsnooze Company */
+        post: operations["unsnoozeCompany"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1628,6 +1727,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** DiffOp */
+        DiffOp: {
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "equal" | "insert" | "delete";
+            /** Text */
+            text: string;
+        };
         /** Dimension */
         Dimension: {
             /** Score */
@@ -1745,6 +1854,23 @@ export interface components {
              */
             created_at: string;
         };
+        /** EditDiffOut */
+        EditDiffOut: {
+            /** Before Version */
+            before_version: number | null;
+            /** After Version */
+            after_version: number;
+            /** After Origin */
+            after_origin: string;
+            /** Subject */
+            subject: components["schemas"]["DiffOp"][];
+            /** Body */
+            body: components["schemas"]["DiffOp"][];
+            /** Changed */
+            changed: number;
+            /** Example Saved */
+            example_saved: boolean;
+        };
         /** ElsewhereOut */
         ElsewhereOut: {
             /** Email */
@@ -1791,6 +1917,11 @@ export interface components {
             /** Caveats */
             caveats: string[];
         };
+        /** ExampleOut */
+        ExampleOut: {
+            /** File */
+            file: string;
+        };
         /** ExtractionOut */
         ExtractionOut: {
             /** Backend */
@@ -1834,6 +1965,12 @@ export interface components {
             alumni_note: string | null;
             /** Snoozed Until */
             snoozed_until: string | null;
+            /** Snooze Followups */
+            snooze_followups: boolean;
+            /** Snooze Reason */
+            snooze_reason: string | null;
+            /** Icon */
+            icon: boolean;
         };
         /** FitSignal */
         FitSignal: {
@@ -2023,6 +2160,11 @@ export interface components {
             one_liner: string | null;
             /** Alumni */
             alumni: boolean;
+            /**
+             * Icon
+             * @default false
+             */
+            icon: boolean;
         };
         /** MapFacet */
         MapFacet: {
@@ -2609,6 +2751,19 @@ export interface components {
             sub: string | null;
             /** Href */
             href: string;
+            /** Contact Id */
+            contact_id?: number | null;
+            /** Company Id */
+            company_id?: string | null;
+            /** Company Name */
+            company_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /**
+             * Sendable
+             * @default false
+             */
+            sendable: boolean;
         };
         /** SendIn */
         SendIn: {
@@ -2692,6 +2847,21 @@ export interface components {
             reason: string;
             /** Skip Reason */
             skip_reason?: ("wrong_domain" | "weak_contact" | "too_big" | "contacted_elsewhere" | "other") | null;
+        };
+        /** SnoozeIn */
+        SnoozeIn: {
+            /**
+             * Until
+             * Format: date
+             */
+            until: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Pause Followups
+             * @default false
+             */
+            pause_followups: boolean;
         };
         /** SourceOut */
         SourceOut: {
@@ -3977,6 +4147,68 @@ export interface operations {
             };
         };
     };
+    getOutreachDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditDiffOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saveStyleExample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outreach_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExampleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resetOutreachDraft: {
         parameters: {
             query?: never;
@@ -5063,6 +5295,35 @@ export interface operations {
             };
         };
     };
+    getCompanyFavicon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getCompanyFit: {
         parameters: {
             query?: never;
@@ -5108,6 +5369,72 @@ export interface operations {
                 "application/json": components["schemas"]["AlumniIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snoozeCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnoozeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsnoozeCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

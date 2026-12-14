@@ -66,9 +66,11 @@ def without_contact(session: Session, cfg: Config, settings: dict[str, Any], *,
                     threshold: float, min_skills: int,
                     ) -> Iterator[tuple[CompanyTarget, Company]]:  # fmt: skip
     """Companies that would be queued if we had an address, best fit first."""
-    from ia.discovery import daily
+    from ia.discovery import daily, snooze
+    from ia.outreach import queue
 
-    done = daily.contacted_companies(session)
+    done = daily.contacted_companies(session) | snooze.ids(
+        session, queue.local_day_start(cfg).date())
     rows = session.execute(select(CompanyTarget, Company).join(
         Company, Company.id == CompanyTarget.company_id).where(
         CompanyTarget.flag == "speculative", Company.removed_at.is_(None),

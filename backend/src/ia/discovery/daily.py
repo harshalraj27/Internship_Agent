@@ -154,7 +154,10 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
     if dry_run:
         out["candidates"] = []
     n = out["room"] = room(session, cfg)
-    done = contacted_companies(session)
+    from ia.discovery import snooze
+
+    # snoozed by the owner: skipped until the date (decision 028)
+    done = contacted_companies(session) | snooze.ids(session, queue.local_day_start(cfg).date())
     rows = session.execute(select(CompanyTarget, Company).join(
         Company, Company.id == CompanyTarget.company_id).where(
         CompanyTarget.flag == "speculative", Company.removed_at.is_(None),

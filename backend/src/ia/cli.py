@@ -59,6 +59,7 @@ def _add_discovery_commands() -> None:
         add_x,
         approvals_app,
         company_hide,
+        company_snooze,
         daily,
         discover,
         discovered,
@@ -66,6 +67,7 @@ def _add_discovery_commands() -> None:
         dm_reply,
         dm_sent,
         domains_cmd,
+        favicons_cmd,
         import_yc,
         propose_contacts,
         schedule_app,
@@ -78,11 +80,13 @@ def _add_discovery_commands() -> None:
     app.command()(discovered)
     company_app.command("import-yc")(import_yc)
     company_app.command("hide")(company_hide)
+    company_app.command("snooze")(company_snooze)
     contact_app.command("propose")(propose_contacts)
     app.command("add-x")(add_x)
     app.command("x-founders")(x_founders)
     app.command()(daily)
     app.command("domains")(domains_cmd)
+    app.command("favicons")(favicons_cmd)
     app.add_typer(schedule_app, name="schedule")
     app.add_typer(approvals_app, name="approvals")
     outreach_app.command("dm-copy")(dm_copy)

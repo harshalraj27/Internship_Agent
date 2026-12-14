@@ -10,6 +10,7 @@ import { GraduationCap, MapPin } from "lucide-react";
 import { getOpportunityMap, listMapCompanies, type MapFilter } from "@/lib/api";
 import { Count, Empty, LoadError, Page, PageHeader, Pill, Section, Select, Toolbar } from "@/components/ui";
 import { ZONE } from "@/components/fit";
+import { CompanyIcon } from "@/components/company-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -164,6 +165,7 @@ function CompanyList({ f, pick }: { f: MapFilter; pick: Pick }) {
         <ul className="divide-y text-sm">
           {q.data.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+              <CompanyIcon id={c.id} name={c.name} icon={c.icon} size="sm" />
               <Link href={`/companies/${encodeURIComponent(c.id)}`} className="font-medium hover:underline">
                 {c.name}
               </Link>

@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 from ia.core import audit
 from ia.core.config import Config
 from ia.core.models import Contact, ManualOutreach, Outreach, utcnow
+from ia.discovery import snooze
 from ia.outreach import contacts
-from ia.outreach.queue import as_utc
+from ia.outreach.queue import as_utc, local_day_start
 
 CHANNELS = ("linkedin", "x", "email")
 SKIP_REASONS = ("wrong_domain", "weak_contact", "too_big", "contacted_elsewhere", "other")
@@ -134,7 +135,11 @@ def followups_due(session: Session, cfg: Config, now: datetime | None = None,
             continue
         days = (now - as_utc(o.sent_at)).days
         k = kids.get(o.id)
-        rows.append(Due(o.id, days, days >= after, k.id if k else None, k.status if k else None,
-                        max(0, after - days)))
+        due_in = max(0, after - days)
+        today = local_day_start(cfg, now).date()
+        if (until := snooze.pauses_followups(session, o.company_id, today)) and k is None:
+            due_in = max(due_in, (until - today).days + 1)  # paused: due the day after it ends
+        rows.append(Due(o.id, days, due_in == 0, k.id if k else None, k.status if k else None,
+                        due_in))
     rows.sort(key=lambda r: -r.days)
     return rows[:limit]

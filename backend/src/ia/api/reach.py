@@ -4,9 +4,11 @@ alumni tick. Read-only except the tick; nothing here queues or sends anything.""
 
 from collections import Counter
 from collections.abc import Iterator
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,7 +17,7 @@ from ia.core import audit
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import Company, CompanyState, CompanyTarget, Project, utcnow
-from ia.discovery import fit, reach
+from ia.discovery import favicons, fit, reach, snooze
 from ia.discovery import settings as dsettings
 from ia.outreach import queue
 
@@ -55,6 +57,7 @@ class MapCompany(BaseModel):
     skills: list[str]
     one_liner: str | None
     alumni: bool
+    icon: bool = False  # a cached favicon exists (GET /companies/{id}/favicon)
 
 
 class SkillChip(BaseModel):
@@ -93,6 +96,15 @@ class FitOut(BaseModel):
     alumni: bool
     alumni_note: str | None
     snoozed_until: str | None
+    snooze_followups: bool
+    snooze_reason: str | None
+    icon: bool  # a cached favicon exists
+
+
+class SnoozeIn(BaseModel):
+    until: date
+    reason: str
+    pause_followups: bool = False
 
 
 class AlumniIn(BaseModel):
@@ -156,7 +168,20 @@ def make_router(cfg: Config) -> APIRouter:
         rows = [i for i in all_items if fit_min <= i.fit <= fit_max
                 and reach_min <= i.reach <= reach_max and keep(i, domain, location)]  # fmt: skip
         rows.sort(key=lambda i: (-i.fit, -i.reach, -len(i.skills), i.name.lower()))
-        return [MapCompany(**vars(i)) for i in rows[: max(1, min(limit, 500))]]
+        idx = favicons.read_index(cfg)
+        return [MapCompany(**vars(i), icon=bool(idx.get(i.id, {}).get("file")))
+                for i in rows[: max(1, min(limit, 500))]]  # fmt: skip
+
+    @router.get("/companies/{company_id}/favicon", operation_id="getCompanyFavicon",
+                response_class=FileResponse)  # fmt: skip
+    def company_favicon(company_id: str) -> FileResponse:
+        """The cached icon (`ia favicons` fetches them). Never fetches anything itself."""
+        got = favicons.cached(cfg, company_id)
+        if got is None:
+            raise HTTPException(404, "no cached icon")
+        path, mime = got
+        return FileResponse(path, media_type=mime, headers={
+            "Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     @router.get("/companies/{company_id}/fit", response_model=FitOut, operation_id="getCompanyFit")
     def company_fit(company_id: str, s: DB) -> FitOut:
@@ -190,6 +215,9 @@ def make_router(cfg: Config) -> APIRouter:
             rungs=[RungOut(**vars(x)) for x in r.rungs], zone=reach.zone(f, r.level),
             alumni=bool(st and st.alumni), alumni_note=st.alumni_note if st else None,
             snoozed_until=st.snoozed_until.isoformat() if st and st.snoozed_until else None,
+            snooze_followups=bool(st and st.snoozed_until and st.snooze_followups),
+            snooze_reason=st.snooze_reason if st and st.snoozed_until else None,
+            icon=favicons.cached(cfg, company_id) is not None,
         )  # fmt: skip
 
     @router.post("/companies/{company_id}/alumni", response_model=FitOut,
@@ -207,6 +235,31 @@ def make_router(cfg: Config) -> APIRouter:
         s.add(st)
         audit.record(s, actor="owner", action="company_alumni", entity_type="company",
                      entity_id=company_id, before=str(before), after=str(body.alumni))  # fmt: skip
+        s.flush()
+        return company_fit(company_id, s)
+
+    @router.post("/companies/{company_id}/snooze", response_model=FitOut,
+                 operation_id="snoozeCompany",
+                 dependencies=[Depends(owner_request)])  # fmt: skip
+    def snooze_company(company_id: str, body: SnoozeIn, s: DB) -> FitOut:
+        """Owner: `ia daily` skips the company until `until`; it leaves the map and "Needs a
+        contact". With pause_followups, due follow-ups to it wait until then."""
+        try:
+            snooze.snooze(s, company_id, until=body.until, reason=body.reason,
+                          today=queue.local_day_start(cfg).date(),
+                          pause_followups=body.pause_followups)  # fmt: skip
+        except snooze.SnoozeError as e:
+            raise HTTPException(404 if "no company" in str(e) else 422, str(e)) from None
+        s.flush()
+        return company_fit(company_id, s)
+
+    @router.post("/companies/{company_id}/unsnooze", response_model=FitOut,
+                 operation_id="unsnoozeCompany",
+                 dependencies=[Depends(owner_request)])  # fmt: skip
+    def unsnooze_company(company_id: str, s: DB) -> FitOut:
+        if s.get(Company, company_id) is None:
+            raise HTTPException(404, f"no company {company_id}")
+        snooze.wake(s, company_id)
         s.flush()
         return company_fit(company_id, s)
 

@@ -10,6 +10,7 @@ Taken from a sandbox copy of the database (`sandbox-api` on :8100), never the li
 | `step7/` | Today before/after the briefing, review mode (`today-review-*`), reply card, status dots and activity heatmap. SYNTHETIC demo data (test candidate, fake Gmail), not the real database. |
 | `step8/` | Opportunity map (fit × reach, zones outlined) and two company pages with "Why it fits", the reachability ladder, the alumni badge (`browser-use`, a test mark on the sandbox copy) and the contact thread (`bolna-ai`). Sandbox copy. Before: `final/companies-*` (the map page is new). |
 | `step9/` | Weekly Wrapped (new page, no before). `demo/`: SYNTHETIC demo data with enough replies, so rates show (Email still below the 10-contact guard). `real/`: sandbox copy of the real database, 0 replies, so it shows "Not enough data yet". |
+| `step10/demo/` | SYNTHETIC demo data. `companies-acme`: the company's own favicon (a generated test icon, not fetched) and a snooze with follow-ups paused. `outreach-2`: an edited draft with the word diff and "Save as style example". `map`: unchanged layout, icons appear in the company list. Before: `step8/` (letter instead of icon, no snooze) and `final/outreach-*` (no diff). The snooze dialog and the Ctrl K queue confirmation were checked in the browser pane; they are not in the image set. |
 
 ## The 390 px images in step1–step5 are wrong
 

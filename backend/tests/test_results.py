@@ -82,3 +82,7 @@ def test_search_finds_companies_contacts_and_ids(env):  # noqa: F811
     hit = c.get("/search", params={"q": f"#{o1}"}).json()[0]
     assert hit["kind"] == "outreach" and hit["href"] == f"/outreach/{o1}"
     assert any(h["kind"] == "contact" for h in c.get("/search", params={"q": "dee"}).json())
+    hits = c.get("/search", params={"q": "pat@acme"}).json()
+    pat = next(h for h in hits if h["kind"] == "contact")
+    assert pat["contact_id"] and pat["email"] == "pat@acme.test" and pat["sendable"] is True
+    assert pat["company_name"] == "Acme"  # for the confirm-before-queue dialog

@@ -226,3 +226,17 @@ export const setCompanyAlumni = (id: string, alumni: boolean, note?: string) =>
 // Step 9: one week of outreach, same rules as Results, rates behind a sample-size guard.
 export type Wrapped = S["WrappedOut"];
 export const getWrapped = (week?: string) => request<Wrapped>(`/wrapped${week ? `?week=${week}` : ""}`);
+
+// Step 10: snooze (decision 028). `ia daily` skips the company until the date.
+export const snoozeCompany = (id: string, until: string, reason: string, pause_followups: boolean) =>
+  send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/snooze`, { until, reason, pause_followups });
+export const unsnoozeCompany = (id: string) =>
+  send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/unsnooze`, {});
+
+// Cached favicon from the company's own site (`ia favicons`); the API never fetches on view.
+export const faviconUrl = (id: string) => `${API_URL}/companies/${encodeURIComponent(id)}/favicon`;
+
+// Step 10: what you changed from Claude's version, and "save as style example" (owner click only).
+export type EditDiff = S["EditDiffOut"];
+export const getOutreachDiff = (id: number) => request<EditDiff | null>(`/outreach/${id}/diff`);
+export const saveStyleExample = (id: number) => send<S["ExampleOut"]>("POST", `/outreach/${id}/style-example`, {});

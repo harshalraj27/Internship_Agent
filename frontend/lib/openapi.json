@@ -1392,6 +1392,100 @@
         }
       }
     },
+    "/outreach/{outreach_id}/diff": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Outreach Diff",
+        "description": "What you changed from Claude's last version (null unless the latest is yours).",
+        "operationId": "getOutreachDiff",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EditDiffOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getoutreachdiff"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outreach/{outreach_id}/style-example": {
+      "post": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Save Style Example",
+        "description": "Copy your edited email into config/style_examples/ (gitignored). Future composition\nbatches read it for voice only; facts still come from confirmed claims.",
+        "operationId": "saveStyleExample",
+        "parameters": [
+          {
+            "name": "outreach_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Outreach Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExampleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/outreach/{outreach_id}/reset": {
       "post": {
         "tags": [
@@ -3024,6 +3118,42 @@
         }
       }
     },
+    "/companies/{company_id}/favicon": {
+      "get": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Company Favicon",
+        "description": "The cached icon (`ia favicons` fetches them). Never fetches anything itself.",
+        "operationId": "getCompanyFavicon",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/companies/{company_id}/fit": {
       "get": {
         "tags": [
@@ -3096,6 +3226,101 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/companies/{company_id}/snooze": {
+      "post": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Snooze Company",
+        "description": "Owner: `ia daily` skips the company until `until`; it leaves the map and \"Needs a\ncontact\". With pause_followups, due follow-ups to it wait until then.",
+        "operationId": "snoozeCompany",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/companies/{company_id}/unsnooze": {
+      "post": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Unsnooze Company",
+        "operationId": "unsnoozeCompany",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4553,6 +4778,29 @@
         ],
         "title": "DailyOut"
       },
+      "DiffOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "equal",
+              "insert",
+              "delete"
+            ],
+            "title": "Op"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "op",
+          "text"
+        ],
+        "title": "DiffOp"
+      },
       "Dimension": {
         "properties": {
           "score": {
@@ -4977,6 +5225,62 @@
         ],
         "title": "DraftOut"
       },
+      "EditDiffOut": {
+        "properties": {
+          "before_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Version"
+          },
+          "after_version": {
+            "type": "integer",
+            "title": "After Version"
+          },
+          "after_origin": {
+            "type": "string",
+            "title": "After Origin"
+          },
+          "subject": {
+            "items": {
+              "$ref": "#/components/schemas/DiffOp"
+            },
+            "type": "array",
+            "title": "Subject"
+          },
+          "body": {
+            "items": {
+              "$ref": "#/components/schemas/DiffOp"
+            },
+            "type": "array",
+            "title": "Body"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "example_saved": {
+            "type": "boolean",
+            "title": "Example Saved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before_version",
+          "after_version",
+          "after_origin",
+          "subject",
+          "body",
+          "changed",
+          "example_saved"
+        ],
+        "title": "EditDiffOut"
+      },
       "ElsewhereOut": {
         "properties": {
           "email": {
@@ -5107,6 +5411,19 @@
         ],
         "title": "EvidenceOut"
       },
+      "ExampleOut": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "ExampleOut"
+      },
       "ExtractionOut": {
         "properties": {
           "backend": {
@@ -5230,6 +5547,25 @@
               }
             ],
             "title": "Snoozed Until"
+          },
+          "snooze_followups": {
+            "type": "boolean",
+            "title": "Snooze Followups"
+          },
+          "snooze_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snooze Reason"
+          },
+          "icon": {
+            "type": "boolean",
+            "title": "Icon"
           }
         },
         "type": "object",
@@ -5247,7 +5583,10 @@
           "zone",
           "alumni",
           "alumni_note",
-          "snoozed_until"
+          "snoozed_until",
+          "snooze_followups",
+          "snooze_reason",
+          "icon"
         ],
         "title": "FitOut"
       },
@@ -5806,6 +6145,11 @@
           "alumni": {
             "type": "boolean",
             "title": "Alumni"
+          },
+          "icon": {
+            "type": "boolean",
+            "title": "Icon",
+            "default": false
           }
         },
         "type": "object",
@@ -7826,6 +8170,55 @@
           "href": {
             "type": "string",
             "title": "Href"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "sendable": {
+            "type": "boolean",
+            "title": "Sendable",
+            "default": false
           }
         },
         "type": "object",
@@ -8087,6 +8480,30 @@
         },
         "type": "object",
         "title": "SkipIn"
+      },
+      "SnoozeIn": {
+        "properties": {
+          "until": {
+            "type": "string",
+            "format": "date",
+            "title": "Until"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "pause_followups": {
+            "type": "boolean",
+            "title": "Pause Followups",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "until",
+          "reason"
+        ],
+        "title": "SnoozeIn"
       },
       "SourceOut": {
         "properties": {

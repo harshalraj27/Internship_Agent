@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApprovalCard, Sentences, StatusBadge } from "@/components/outreach";
+import { EditDiffSection } from "@/components/edit-diff";
 
 const EDITABLE = new Set(["READY", "DRAFTED", "NEEDS_HUMAN_EDIT"]);
 
@@ -148,6 +149,7 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
           </Section>
         )
       )}
+      {d.draft && <EditDiffSection id={id} version={d.draft.version} />}
       {d.last_errors.length > 0 && !d.draft && (
         <Section title="Last validator errors">
           <ul className="list-disc pl-5 text-sm text-destructive">

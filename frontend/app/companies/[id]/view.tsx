@@ -14,11 +14,14 @@ import {
   decideCompanyPages,
   decideCompanyProfile,
   getCompany,
+  getCompanyFit,
   listContacts,
 } from "@/lib/api";
 import { Badge, Bar, Count, Empty, LoadError, Page, Pill, Section, fmtDate, fmtTime } from "@/components/ui";
 import { CompanyTimeline, LogManualButton } from "@/components/inbox";
 import { FitAndReach } from "@/components/fit";
+import { SnoozeButton } from "@/components/snooze";
+import { CompanyIcon } from "@/components/company-icon";
 import { CompanyContacts } from "@/components/contacts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -61,15 +64,9 @@ function Summary({ id, openInterns }: { id: string; openInterns: number }) {
 
 const SIGNALS = ["ft_roles_india", "india_presence", "intern_history", "skill_overlap"];
 
-function Initial({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className="grid size-11 shrink-0 place-items-center rounded-lg border bg-subtle text-lg font-semibold text-muted-foreground"
-    >
-      {name.trim().charAt(0).toUpperCase() || "?"}
-    </span>
-  );
+function Initial({ id, name }: { id: string; name: string }) {
+  const f = useQuery({ queryKey: ["fit", id], queryFn: () => getCompanyFit(id) });
+  return <CompanyIcon id={id} name={name} icon={f.data?.icon} />;
 }
 
 export default function CompanyDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -119,7 +116,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
     <Page>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 items-start gap-3.5">
-          <Initial name={c.name} />
+          <Initial id={id} name={c.name} />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{c.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
@@ -141,7 +138,10 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             {c.notes && <p className="mt-1.5 max-w-[70ch] text-sm text-muted-foreground">{c.notes}</p>}
           </div>
         </div>
-        <LogManualButton company={c.name} />
+        <div className="flex flex-wrap items-center gap-2">
+          <SnoozeButton id={id} name={c.name} />
+          <LogManualButton company={c.name} />
+        </div>
       </header>
 
       <Summary id={id} openInterns={c.open_relevant_interns} />

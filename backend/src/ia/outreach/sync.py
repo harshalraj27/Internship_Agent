@@ -28,6 +28,8 @@ from ia.core import audit, states
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import Contact, EmailEvent, Opportunity, Outreach, utcnow
+from ia.discovery import snooze
+from ia.outreach import queue
 from ia.outreach.queue import as_utc
 from ia.outreach.send import GmailLike, event, owner_address
 
@@ -222,6 +224,8 @@ def _followups(s: Session, cfg: Config, now: datetime, rep: SyncReport) -> None:
     )):  # fmt: skip
         if o.sent_at is None or as_utc(o.sent_at) > due or suppression(s, cfg, o):
             continue
+        if snooze.pauses_followups(s, o.company_id, queue.local_day_start(cfg, now).date()):
+            continue  # the owner snoozed this company with follow-ups paused: wait, don't cancel
         f = Outreach(kind="followup", opportunity_id=None, company_id=o.company_id,
                      company_name=o.company_name, contact_id=o.contact_id, parent_id=o.id,
                      status="QUEUED", variant_id=None, compose_attempts=0)  # fmt: skip

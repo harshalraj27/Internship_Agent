@@ -354,6 +354,66 @@ def company_hide(
     console.print(f"{company_id}: {'shown' if undo else 'hidden (not queued by ia daily)'}")
 
 
+def company_snooze(
+    company_id: str,
+    until: Annotated[str | None, typer.Option(help="YYYY-MM-DD: ia daily skips it until then")
+                     ] = None,
+    reason: Annotated[str, typer.Option(help="Why (kept in the audit log)")] = "",
+    pause_followups: Annotated[bool, typer.Option(
+        "--pause-followups", help="Also hold due follow-ups until then")] = False,
+    wake: Annotated[bool, typer.Option("--wake", help="End the snooze now")] = False,
+) -> None:
+    """Owner: snooze a company (decision 028). `ia daily` skips it until the date."""
+    from datetime import date as _date
+
+    from ia.discovery import snooze
+    from ia.outreach import queue
+
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        if wake:
+            snooze.wake(s, company_id)
+            console.print(f"{company_id}: snooze ended")
+            return
+        if not until:
+            console.print("[red]give --until YYYY-MM-DD (or --wake)[/]")
+            raise typer.Exit(1)
+        try:
+            st = snooze.snooze(s, company_id, until=_date.fromisoformat(until), reason=reason,
+                               today=queue.local_day_start(cfg).date(),
+                               pause_followups=pause_followups)  # fmt: skip
+        except (snooze.SnoozeError, ValueError) as e:
+            console.print(f"[red]{e}[/]")
+            raise typer.Exit(1) from None
+        extra = ", follow-ups paused" if st.snooze_followups else ""
+        console.print(f"{company_id}: snoozed until {st.snoozed_until}{extra}")
+
+
+def favicons_cmd(
+    limit: Annotated[int, typer.Option(help="At most this many companies")] = 40,
+    company: Annotated[str | None, typer.Option(help="Only this company id")] = None,
+    force: Annotated[bool, typer.Option("--force", help="Fetch again even if cached")] = False,
+) -> None:
+    """Fetch company favicons from each company's own website into data/favicons/ (never a
+    third-party favicon service). Contacted companies first, then best fit."""
+    import time
+
+    from ia.discovery import favicons
+
+    cfg = get_config()
+    with session_scope(cfg) as s, favicons.client() as http:
+        ids = [company] if company else favicons.candidates(s, cfg, limit)
+        got = 0
+        for i, cid in enumerate(ids):
+            r = favicons.fetch_one(s, cfg, http, cid, force=force or bool(company))
+            got += r.status == "ok"
+            console.print(f"{cid}: {r.status}" + (f" ({r.url})" if r.url else "")
+                          + (f" - {r.note}" if r.note else ""))  # fmt: skip
+            if i + 1 < len(ids):
+                time.sleep(0.5)  # be gentle with small sites
+    console.print(f"{got} of {len(ids)} icons cached in {favicons.folder(cfg)}")
+
+
 approvals_app = typer.Typer(
     no_args_is_help=True, help="Approve sends by replying to an email (decision 018)"
 )

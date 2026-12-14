@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ia import runner
-from ia.core import states
+from ia.core import audit, states
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import (
@@ -227,11 +227,36 @@ class ResultsOut(BaseModel):
     weeks: list[WeekResult]
 
 
+class DiffOp(BaseModel):
+    op: Literal["equal", "insert", "delete"]
+    text: str
+
+
+class EditDiffOut(BaseModel):
+    before_version: int | None  # None: you wrote it (dictated), nothing to compare
+    after_version: int
+    after_origin: str
+    subject: list[DiffOp]
+    body: list[DiffOp]
+    changed: int  # words added or removed
+    example_saved: bool
+
+
+class ExampleOut(BaseModel):
+    file: str
+
+
 class SearchHit(BaseModel):
     kind: Literal["company", "contact", "outreach"]
     label: str
     sub: str | None
     href: str
+    # contacts only: lets Ctrl+K offer "Queue an email" (it asks for confirmation first)
+    contact_id: int | None = None
+    company_id: str | None = None
+    company_name: str | None = None
+    email: str | None = None
+    sendable: bool = False  # active and has an address
 
 
 class BulkItem(BaseModel):
@@ -650,6 +675,40 @@ def make_router(
         s.flush()
         return _detail(s, _get(s, outreach_id), False)
 
+    @router.get("/outreach/{outreach_id}/diff", response_model=EditDiffOut | None,
+                operation_id="getOutreachDiff")  # fmt: skip
+    def outreach_diff(outreach_id: int, s: DB) -> EditDiffOut | None:
+        """What you changed from Claude's last version (null unless the latest is yours)."""
+        from ia.outreach import edits
+
+        _get(s, outreach_id)
+        d = edits.diff(s, outreach_id)
+        if d is None:
+            return None
+        return EditDiffOut(
+            before_version=d.before.version if d.before else None,
+            after_version=d.after.version, after_origin=d.after.origin,
+            subject=[DiffOp(op=o.op, text=o.text) for o in d.subject],  # type: ignore[arg-type]
+            body=[DiffOp(op=o.op, text=o.text) for o in d.body],  # type: ignore[arg-type]
+            changed=d.changed, example_saved=edits.example_path(cfg, outreach_id).exists(),
+        )  # fmt: skip
+
+    @router.post("/outreach/{outreach_id}/style-example", response_model=ExampleOut,
+                 operation_id="saveStyleExample", dependencies=[Owner])  # fmt: skip
+    def save_style_example(outreach_id: int, s: DB) -> ExampleOut:
+        """Copy your edited email into config/style_examples/ (gitignored). Future composition
+        batches read it for voice only; facts still come from confirmed claims."""
+        from ia.outreach import edits
+
+        _get(s, outreach_id)
+        try:
+            p = edits.save_example(s, cfg, outreach_id)
+        except edits.EditsError as e:
+            raise HTTPException(409, str(e)) from None
+        audit.record(s, actor="owner", action="style_example_saved", entity_type="outreach",
+                     entity_id=str(outreach_id), details={"file": p.name})  # fmt: skip
+        return ExampleOut(file=f"config/style_examples/{p.name}")
+
     @router.post("/outreach/{outreach_id}/reset", response_model=OutreachRow,
                  operation_id="resetOutreachDraft", dependencies=[Owner])  # fmt: skip
     def reset_draft(outreach_id: int, s: DB) -> OutreachRow:
@@ -776,7 +835,9 @@ def make_router(
                         .order_by(Contact.id.desc()).limit(n))  # fmt: skip
         hits += [SearchHit(kind="contact", label=c.name,
                            sub=" · ".join(x for x in (c.company_name, c.email) if x),
-                           href=f"/companies/{c.company_id}" if c.company_id else "/contacts")
+                           href=f"/companies/{c.company_id}" if c.company_id else "/contacts",
+                           contact_id=c.id, company_id=c.company_id, company_name=c.company_name,
+                           email=c.email, sendable=bool(c.email) and c.status == "active")
                  for c in cts]  # fmt: skip
         return hits
 
