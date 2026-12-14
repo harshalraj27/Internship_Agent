@@ -58,6 +58,11 @@
 :root {
   --radius: 0.5rem;
   --series-email: #257de0;
+  /* Activity heatmap: one hue (indigo), light to dark = less to more. */
+  --heat-1: oklch(0.89 0.05 274);
+  --heat-2: oklch(0.76 0.11 274);
+  --heat-3: oklch(0.6 0.17 274);
+  --heat-4: oklch(0.45 0.2 274);
   --series-linkedin: #e0621f; /* light steps validated >= 3:1 on white (dataviz validator) */
   --series-x: #00a383;
   --background: oklch(0.99 0.0015 286);
@@ -99,6 +104,11 @@
 
 .dark {
   --series-email: #338ced;
+  /* Dark surface: dark to light = less to more. */
+  --heat-1: oklch(0.36 0.07 274);
+  --heat-2: oklch(0.48 0.12 274);
+  --heat-3: oklch(0.62 0.15 274);
+  --heat-4: oklch(0.79 0.11 274);
   --series-linkedin: #e76624;
   --series-x: #00a888;
   --background: oklch(0.145 0.004 286);
@@ -194,4 +204,26 @@
   .data-table td:last-child {
     @apply pr-4;
   }
+}
+
+/* A real reply arrives: the card settles in once and its ring fades. Reduced motion turns both
+   off (the base layer shortens every animation to 0.01ms). */
+@keyframes reply-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+@keyframes reply-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--success) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px color-mix(in oklch, var(--success) 0%, transparent);
+  }
+}
+.reply-moment {
+  animation:
+    reply-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    reply-ring 1400ms 300ms ease-out 2;
 }

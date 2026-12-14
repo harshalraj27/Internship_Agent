@@ -6,11 +6,14 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type Today, type TodayExtra, type XFounders } from "@/lib/api";
 import { toast } from "sonner";
-import { ChevronDown, FilePen, PackageOpen, RefreshCw, type LucideIcon } from "lucide-react";
+import { ChevronDown, FilePen, PackageOpen, Play, RefreshCw, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AddContactForm, CopyButton } from "@/components/contacts";
 import { Input } from "@/components/ui/input";
 import { Count, LoadError, Page, PageHeader, Section, fmtDate } from "@/components/ui";
+import { ActivitySection } from "@/components/activity";
+import { ReplyMoment } from "@/components/reply-moment";
+import { ReviewMode } from "@/components/review-mode";
 import { StatusBadge } from "@/components/outreach";
 import { ApprovalQueue, ApprovedList, GmailBanner, StatusStrip } from "@/components/approvals";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -68,17 +71,38 @@ function MenuAction({ icon: Icon, label, fn }: { icon: LucideIcon; label: string
   );
 }
 
-// One plain sentence: what needs the owner now. Built from counts only, never generated text.
-function focusLine(t: Today): string {
+// The briefing: one plain sentence from the numbers on this page (a fixed template, never
+// generated text), with a rough time: 1 min per draft, 2 per follow-up due. It is labelled as
+// an estimate. "Need a contact" are best-fit companies with no usable address yet.
+function briefing(t: Today, x?: TodayExtra): { line: string; minutes: number } {
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  const drafts = t.awaiting_approval.length;
+  const fups = t.followups_due.filter((f) => f.due && !f.followup_id).length;
   const parts: string[] = [];
-  if (t.awaiting_approval.length) parts.push(n(t.awaiting_approval.length, "draft is waiting for you", "drafts are waiting for you"));
-  if (t.replies.length) parts.push(n(t.replies.length, "reply to read", "replies to read"));
+  if (drafts) parts.push(n(drafts, "draft to review", "drafts to review"));
+  if (t.replies.length) parts.push(n(t.replies.length, "reply", "replies"));
+  if (fups) parts.push(n(fups, "follow-up due", "follow-ups due"));
   if (t.needs_attention.length) parts.push(n(t.needs_attention.length, "email needs a check", "emails need a check"));
-  if (parts.length) return parts.join(" · ") + ".";
+  if (x?.needs_contact.length) parts.push(n(x.needs_contact.length, "company needs a contact", "companies need a contact"));
+  const minutes = drafts + 2 * fups;
+  if (parts.length) return { line: parts.join(", ") + ".", minutes };
   if (t.approved.length)
-    return `Nothing to review. ${n(t.approved.length, "approved email is", "approved emails are")} waiting to send (${t.next_send}).`;
-  return "Nothing needs you right now.";
+    return { line: `Nothing to review. ${n(t.approved.length, "approved email is", "approved emails are")} waiting to send (${t.next_send}).`, minutes: 0 };
+  return { line: "Nothing needs you right now.", minutes: 0 };
+}
+
+function Briefing({ t, x }: { t: Today; x?: TodayExtra }) {
+  const b = briefing(t, x);
+  return (
+    <>
+      <span className="text-foreground/90">{b.line}</span>
+      {b.minutes > 0 && (
+        <span className="text-muted-foreground/80" title="Estimate: about 1 minute per draft and 2 per follow-up.">
+          {" "}About {b.minutes} min.
+        </span>
+      )}
+    </>
+  );
 }
 
 // An X DM the tool drafted. It never sends it: copy, paste in X yourself, then mark it sent.
@@ -277,6 +301,20 @@ export default function TodayPage() {
   const q = useQuery({ queryKey: ["today"], queryFn: getToday, refetchInterval: 30_000 });
   const extra = useQuery({ queryKey: ["today", "extra"], queryFn: getTodayExtra });
   const waiting = q.data?.awaiting_approval.length ?? 0;
+  const [reviewing, setReviewing] = useState(false);
+  // `/#review` opens review mode once the drafts have loaded (a bookmark for "start review").
+  useEffect(() => {
+    const check = () => {
+      if (waiting > 0 && window.location.hash === "#review") setReviewing(true);
+    };
+    check();
+    window.addEventListener("hashchange", check);
+    return () => window.removeEventListener("hashchange", check);
+  }, [waiting]);
+  const review = (v: boolean) => {
+    setReviewing(v);
+    if (!v && window.location.hash === "#review") history.replaceState(null, "", window.location.pathname);
+  };
   useEffect(() => {
     document.title = waiting > 0 ? `(${waiting}) Today · Internship Agent` : "Today · Internship Agent";
     return () => {
@@ -301,7 +339,12 @@ export default function TodayPage() {
   ].filter(Boolean) as string[];
   return (
     <Page width="wide">
-      <PageHeader title="Today" sub={focusLine(t)}>
+      <PageHeader title="Today" sub={<Briefing t={t} x={extra.data} />}>
+        {t.awaiting_approval.length > 0 && (
+          <Button size="sm" onClick={() => setReviewing(true)}>
+            <Play /> Start review
+          </Button>
+        )}
         {t.queued > 0 && <Action icon={PackageOpen} label={`Export batch (${t.queued})`} fn={exportOutreach} />}
         <Action icon={RefreshCw} label="Sync Gmail" title="Replies, bounces, follow-ups" fn={syncGmail} />
         <LogManualButton />
@@ -322,6 +365,7 @@ export default function TodayPage() {
           Before Gmail drafts can be made: {missing.join("; ")}. (`uv run ia outreach setup` shows the details.)
         </p>
       )}
+      <ReplyMoment replies={t.replies} />
       <GmailBanner days={extra.data?.gmail_days_left} />
       <StatusStrip t={t} gmailDays={extra.data?.gmail_days_left} />
 
@@ -375,8 +419,10 @@ export default function TodayPage() {
         </Section>
       )}
 
+      <ActivitySection />
       <Extra />
       <XFoundersSection />
+      <ReviewMode rows={t.awaiting_approval} open={reviewing} onOpenChange={review} />
     </Page>
   );
 }

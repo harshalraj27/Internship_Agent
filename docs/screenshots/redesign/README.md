@@ -7,6 +7,7 @@ Taken from a sandbox copy of the database (`sandbox-api` on :8100), never the li
 | `step1/` … `step5/` | Before/after pairs for each redesign step (foundations, Today, Outreach, company page, other pages). |
 | `final/` | Every page after step 6, light and dark, at 1440 px and 390 px: `<page>-<theme>-<width>.png`. |
 | `final/before/` | The six core pages before the redesign began (1440 px only). |
+| `step7/` | Today before/after the briefing, review mode (`today-review-*`), reply card, status dots and activity heatmap. SYNTHETIC demo data (test candidate, fake Gmail), not the real database. |
 
 ## The 390 px images in step1–step5 are wrong
 

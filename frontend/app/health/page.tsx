@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API_URL, getDoctor, getHealth, type DoctorCheck, type Health } from "@/lib/api";
-import { Page, PageHeader, Pill, Section, type Tone } from "@/components/ui";
+import { Page, PageHeader, Pill, Section, fmtTime, type Tone } from "@/components/ui";
 
 const TONE: Record<DoctorCheck["status"], Tone> = { OK: "success", WARN: "warning", FAIL: "danger", SKIP: "faint" };
 
@@ -56,7 +56,7 @@ export default function HealthPage() {
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Server time</dt>
-              <dd className="mt-0.5 text-xs">{new Date(health.time).toLocaleString()}</dd>
+              <dd className="mt-0.5 text-xs">{fmtTime(health.time)}</dd>
             </div>
           </dl>
         )}

@@ -886,6 +886,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activity */
+        get: operations["getActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pipeline": {
         parameters: {
             query?: never;
@@ -1090,6 +1107,40 @@ export interface components {
             details: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * Activity
+         * @description Outreach actions per local day (heatmap) and the streak of days with any.
+         */
+        Activity: {
+            /** Timezone */
+            timezone: string;
+            /** Days */
+            days: components["schemas"]["ActivityDay"][];
+            /** Current */
+            current: number;
+            /** Longest */
+            longest: number;
+            /** Active Today */
+            active_today: boolean;
+        };
+        /** ActivityDay */
+        ActivityDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Approved */
+            approved: number;
+            /** Sent */
+            sent: number;
+            /** Dms */
+            dms: number;
+            /** Manual */
+            manual: number;
+            /** Total */
+            total: number;
         };
         /** AddIn */
         AddIn: {
@@ -2119,6 +2170,22 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["OutreachRow"][];
         };
+        /**
+         * PollerOut
+         * @description The approvals poller's last finished cycle (heartbeat file), for the sidebar dot.
+         */
+        PollerOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Every S */
+            every_s: number;
+            /** At */
+            at: string | null;
+            /** Ok */
+            ok: boolean | null;
+            /** Error */
+            error: string | null;
+        };
         /** PreviewIn */
         PreviewIn: {
             /** Subject */
@@ -2471,6 +2538,7 @@ export interface components {
         /** TodayExtra */
         TodayExtra: {
             daily: components["schemas"]["DailyOut"] | null;
+            poller: components["schemas"]["PollerOut"];
             /** Gmail Days Left */
             gmail_days_left: number | null;
             /** Gmail Warning */
@@ -4247,6 +4315,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Today"];
+                };
+            };
+        };
+    };
+    getActivity: {
+        parameters: {
+            query?: {
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

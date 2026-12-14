@@ -192,6 +192,9 @@ export const getXFounders = () => request<XFounders>("/x-founders");
 export const xFounderSent = (company: string, founder: string) =>
   send<DmOut>("POST", `/x-founders/${encodeURIComponent(company)}/sent`, { founder });
 export const getTodayExtra = () => request<TodayExtra>("/today/extra");
+export type PollerOut = S["PollerOut"];
+export type Activity = S["Activity"];
+export const getActivity = (weeks = 26) => request<Activity>(`/activity?weeks=${weeks}`);
 // Results by channel (decision 027): reply rate, time to reply, contacts per week.
 export type Results = S["ResultsOut"];
 export type ChannelResult = S["ChannelResult"];

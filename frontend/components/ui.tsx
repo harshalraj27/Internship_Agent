@@ -164,17 +164,27 @@ export const CompanyLink = ({ id, name }: { id: string | null; name: string }) =
     <span>{name}</span>
   );
 
-export const fmtDate = (s: string) => new Date(s).toLocaleDateString();
+// The API's timestamps are UTC, but SQLite drops the zone, so they arrive as
+// "2026-12-14T06:28:50" with no "Z". `new Date()` reads that as local time (5.5 h off in IST).
+// parseTs reads a zone-less date-time as UTC and a bare date ("2026-12-14") as local midnight.
+export function parseTs(s: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T00:00:00`);
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  return new Date(zoned ? s : `${s.replace(" ", "T")}Z`);
+}
+
+export const fmtDate = (s: string) => parseTs(s).toLocaleDateString();
+export const fmtTime = (s: string) => parseTs(s).toLocaleString();
 
 // "just now", "3 h ago", "4 d ago", then a date after 30 days. Exact time goes in a title.
 export function relDate(iso: string, now = Date.now()): string {
-  const s = Math.round((now - new Date(iso).getTime()) / 1000);
-  if (s < 0) return new Date(iso).toLocaleDateString();
+  const s = Math.round((now - parseTs(iso).getTime()) / 1000);
+  if (s < 0) return parseTs(iso).toLocaleDateString();
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 30 * 86400) return `${Math.floor(s / 86400)} d ago`;
-  return new Date(iso).toLocaleDateString();
+  return parseTs(iso).toLocaleDateString();
 }
 
 // A count after a section title: "Contacts 3".

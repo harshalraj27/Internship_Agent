@@ -5,7 +5,8 @@
 // emulation (Emulation.setDeviceMetricsOverride) gives a true 390 px layout.
 //
 // usage: node scripts/shots.mjs <out-dir> [base-url] [pages...]
-// writes <page>-<theme>-<width>.png; "/" is named "today", "/a/b" becomes "a-b".
+// writes <page>-<theme>-<width>.png; "/" is named "today", "/a/b" becomes "a-b", and a hash is
+// kept in the URL ("/#review" opens review mode) and named "today-review".
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,13 +82,15 @@ try {
   const cdp = await connect(await wsUrl());
   await cdp.send("Page.enable");
   for (const p of pages) {
-    const name = p === "/" ? "today" : p.replace(/^\//, "").replaceAll("/", "-");
+    const [path, hash = ""] = p.split("#");
+    const base_ = path === "/" ? "today" : path.replace(/^\//, "").replaceAll("/", "-");
+    const name = hash ? `${base_}-${hash}` : base_;
     for (const theme of ["light", "dark"]) {
       await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       for (const s of SIZES) {
         await cdp.send("Emulation.setDeviceMetricsOverride", { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: s.mobile });
         const loaded = cdp.once("Page.loadEventFired");
-        await cdp.send("Page.navigate", { url: `${base}${p}?theme=${theme}` });
+        await cdp.send("Page.navigate", { url: `${base}${path}?theme=${theme}&w=${s.w}${hash ? `#${hash}` : ""}` });
         await loaded;
         await sleep(3500); // let client data queries settle
         const { result } = await cdp.send("Runtime.evaluate", {

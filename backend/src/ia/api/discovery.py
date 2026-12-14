@@ -175,8 +175,19 @@ class XFounderSentIn(BaseModel):
     founder: str
 
 
+class PollerOut(BaseModel):
+    """The approvals poller's last finished cycle (heartbeat file), for the sidebar dot."""
+
+    enabled: bool
+    every_s: int
+    at: datetime | None
+    ok: bool | None
+    error: str | None  # exception type name only
+
+
 class TodayExtra(BaseModel):
     daily: DailyOut | None
+    poller: PollerOut
     gmail_days_left: int | None  # Testing mode only
     gmail_warning: str | None
     dms_to_send: list[DmOut]
@@ -344,7 +355,7 @@ def make_router(cfg: Config) -> APIRouter:
     def today_extra(s: DB) -> TodayExtra:
         from ia.discovery import needs_contact
         from ia.discovery import settings as dsettings
-        from ia.outreach import compose, gmail
+        from ia.outreach import approvals, compose, gmail
 
         run = s.scalar(select(DailyRun).order_by(DailyRun.run_date.desc()).limit(1))
         left = gmail.token_days_left(cfg)
@@ -366,6 +377,10 @@ def make_router(cfg: Config) -> APIRouter:
             daily=DailyOut(run_date=run.run_date, status=run.status, finished_at=run.finished_at,
                            batch_id=run.batch_id, summary=json.loads(run.summary_json))
             if run else None,
+            poller=PollerOut(enabled=(a := approvals.settings(cfg))["enabled"],
+                             every_s=a["poll_seconds"], **(approvals.read_heartbeat(cfg)
+                                                           or {"at": None, "ok": None,
+                                                               "error": None})),
             gmail_days_left=days, gmail_warning=warn, dms_to_send=dms, discovered=counts,
             proposed_names=names,
             needs_contact=[NeedsContact(**x) for x in

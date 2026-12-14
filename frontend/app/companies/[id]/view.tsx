@@ -16,7 +16,7 @@ import {
   getCompany,
   listContacts,
 } from "@/lib/api";
-import { Badge, Bar, Count, Empty, LoadError, Page, Pill, Section, fmtDate } from "@/components/ui";
+import { Badge, Bar, Count, Empty, LoadError, Page, Pill, Section, fmtDate, fmtTime } from "@/components/ui";
 import { CompanyTimeline, LogManualButton } from "@/components/inbox";
 import { CompanyContacts } from "@/components/contacts";
 import { Button } from "@/components/ui/button";
@@ -370,7 +370,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                   <tbody className="divide-y">
                     {c.board_fetches.map((f, i) => (
                       <tr key={i} className="align-top">
-                        <td className="py-2.5 pr-3 pl-4 whitespace-nowrap">{new Date(f.fetched_at).toLocaleString()}</td>
+                        <td className="py-2.5 pr-3 pl-4 whitespace-nowrap">{fmtTime(f.fetched_at)}</td>
                         <td className="px-3 py-2.5">
                           {f.status}
                           {f.error && <span className="text-destructive"> ({f.error})</span>}

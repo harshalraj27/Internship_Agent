@@ -8,7 +8,7 @@ import { useState } from "react";
 import { ExternalLink, Inbox, Search } from "lucide-react";
 
 import { getPipeline, type OutreachRow } from "@/lib/api";
-import { Count, Empty, LoadError, Page, PageHeader, Section, relDate } from "@/components/ui";
+import { Count, Empty, LoadError, Page, PageHeader, Section, fmtTime, relDate } from "@/components/ui";
 import { ApprovalCard, StatusBadge } from "@/components/outreach";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -36,7 +36,7 @@ const hay = (r: OutreachRow) =>
 function When({ iso }: { iso: string | null | undefined }) {
   if (!iso) return <span className="text-muted-foreground/50">—</span>;
   return (
-    <time dateTime={iso} title={new Date(iso).toLocaleString()}>
+    <time dateTime={iso} title={fmtTime(iso)}>
       {relDate(iso)}
     </time>
   );

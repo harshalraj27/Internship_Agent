@@ -369,6 +369,25 @@ class Today(BaseModel):
     counts: dict[str, int]
 
 
+class ActivityDay(BaseModel):
+    day: date
+    approved: int
+    sent: int
+    dms: int
+    manual: int
+    total: int
+
+
+class Activity(BaseModel):
+    """Outreach actions per local day (heatmap) and the streak of days with any."""
+
+    timezone: str
+    days: list[ActivityDay]  # oldest first; the last one is today
+    current: int
+    longest: int
+    active_today: bool
+
+
 class Pipeline(BaseModel):
     counts: dict[str, int]
     by_kind: dict[str, dict[str, int]]
@@ -886,6 +905,22 @@ def make_router(
             queued=len(rows("QUEUED")), pending_batches=_pending_batches(s), replies=replies,
             followups_open=fups, counts=compose.counts(s),
         )  # fmt: skip
+
+    @router.get("/activity", response_model=Activity, operation_id="getActivity")
+    def get_activity(s: DB, weeks: int = 26) -> Activity:
+        from ia.outreach import activity
+
+        weeks = max(1, min(weeks, 53))
+        today = datetime.now(activity.tz(cfg)).date()
+        rows = activity.days(s, cfg, today=today, n=weeks * 7)
+        cur, longest, active = activity.streak(rows)
+        days = [
+            ActivityDay(day=r.day, approved=r.approved, sent=r.sent, dms=r.dms,
+                        manual=r.manual, total=r.total)
+            for r in rows
+        ]  # fmt: skip
+        return Activity(timezone=cfg.outreach.timezone, days=days, current=cur, longest=longest,
+                        active_today=active)  # fmt: skip
 
     @router.get("/pipeline", response_model=Pipeline, operation_id="getPipeline")
     def pipeline(s: DB) -> Pipeline:

@@ -431,6 +431,34 @@ def _send_held(cfg: Config, gm: ApprovalGmail, now: datetime, c: Cycle) -> None:
     c.sent += [x for x in due.sent if x not in c.sent]
 
 
+# ---------------------------------------------------------------- heartbeat (dashboard dot)
+
+
+def heartbeat_path(cfg: Config):  # noqa: ANN201 (pathlib.Path)
+    return cfg.data_dir / "approvals.heartbeat.json"
+
+
+def write_heartbeat(cfg: Config, *, ok: bool, error: str | None = None,
+                    now: datetime | None = None) -> None:  # fmt: skip
+    """Record when the approvals poller last finished a cycle. Only the time, ok, and the error
+    type name are kept (no message text: it could hold an address). Never raises."""
+    try:
+        p = heartbeat_path(cfg)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        at = queue.as_utc(now or utcnow()).isoformat()
+        p.write_text(json.dumps({"at": at, "ok": ok, "error": error}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def read_heartbeat(cfg: Config) -> dict[str, Any] | None:
+    try:
+        d = json.loads(heartbeat_path(cfg).read_text(encoding="utf-8"))
+        return {"at": datetime.fromisoformat(d["at"]), "ok": bool(d["ok"]), "error": d.get("error")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def poll(cfg: Config, gm: ApprovalGmail, *, now: datetime | None = None) -> Cycle:
     """One approvals cycle. Raises Busy if another poller holds the lock."""
     now = queue.as_utc(now or utcnow())
@@ -485,11 +513,13 @@ def run_loop(cfg: Config, stop: Any) -> None:  # stop: threading.Event
             if gmail.token_path(cfg).exists() and cfg.secrets().ia_owner_address:
                 with httpx.Client(timeout=30) as http:
                     c = poll(cfg, gmail.Gmail(cfg, http))
+                write_heartbeat(cfg, ok=True)
                 if c.as_dict():
                     log.info("approvals: %s", c.as_dict())
         except Busy:
             pass
         except Exception as e:  # noqa: BLE001 (keep the server up; report and retry)
+            write_heartbeat(cfg, ok=False, error=type(e).__name__)
             log.warning("approvals poll failed: %s", type(e).__name__ + ": " + str(e)[:200])
         if stop.wait(every):
             break

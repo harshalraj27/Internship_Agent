@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useState } from "react";
 import { editOutreach, getOutreach, resolveOutreach, type OutreachDetail } from "@/lib/api";
 import Link from "next/link";
-import { CompanyLink, LoadError, Page, Section } from "@/components/ui";
+import { CompanyLink, LoadError, Page, Section, fmtTime } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -167,7 +167,7 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
             {d.events.map((e, i) => (
               <li key={i} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
                 <time dateTime={e.at} className="text-xs text-muted-foreground tabular-nums sm:pt-0.5">
-                  {new Date(e.at).toLocaleString()}
+                  {fmtTime(e.at)}
                 </time>
                 <div className="min-w-0">
                   <span className="font-medium">{e.kind}</span>

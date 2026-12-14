@@ -119,16 +119,22 @@ export function useApprove() {
 export type CardMode = "view" | "edit" | "skip";
 
 // `mode`/`onMode` may be controlled by the queue (keyboard e / s); otherwise the card keeps it.
+// `side` puts "Why this email" in a column beside the email on wide screens (review mode).
+// `onActed` is told when this email was approved or skipped from the card.
 export function ApprovalCard({
   id,
   bare = false,
+  side = false,
   mode: modeProp,
   onMode,
+  onActed,
 }: {
   id: number;
   bare?: boolean;
+  side?: boolean;
   mode?: CardMode;
   onMode?: (m: CardMode) => void;
+  onActed?: (what: "approved" | "skipped") => void;
 }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["outreach", id], queryFn: () => getOutreach(id) });
@@ -163,8 +169,8 @@ export function ApprovalCard({
     );
   if (q.error || !q.data) return <div className={cn(shell, "text-sm text-destructive")}>{(q.error as Error)?.message}</div>;
   const d = q.data;
-  return (
-    <article className={shell}>
+  const main = (
+    <>
       {!bare && (
         <header className="flex flex-wrap items-center gap-2">
           <StatusBadge value={d.status} />
@@ -218,7 +224,9 @@ export function ApprovalCard({
             {d.status === "DRAFTED" && (
               <Button
                 disabled={!r.matches_validated || approve.isPending}
-                onClick={() => approve.mutate({ id, hash: r.live_hash, who: d.company_name })}
+                onClick={() =>
+                  approve.mutate({ id, hash: r.live_hash, who: d.company_name }, { onSuccess: () => onActed?.("approved") })
+                }
               >
                 <Check /> Approve
               </Button>
@@ -257,17 +265,29 @@ export function ApprovalCard({
               The Gmail draft differs from the validated version (edited in Gmail?). Reset it, or edit here.
             </p>
           )}
-          {mode === "skip" && <SkipChips id={id} who={d.company_name} onDone={() => setMode("view")} />}
+          {mode === "skip" && (
+            <SkipChips
+              id={id}
+              who={d.company_name}
+              onDone={() => {
+                setMode("view");
+                onActed?.("skipped");
+              }}
+            />
+          )}
         </div>
       )}
       {mode === "edit" && d.draft && (d.status === "DRAFTED" || d.status === "NEEDS_HUMAN_EDIT" || d.status === "READY") && (
         <InlineEditor key={d.draft.version} d={d} onClose={() => setMode("view")} />
       )}
-
+    </>
+  );
+  const why = (
+    <>
       {/* Why this email: who the person is, where the address came from, what backs each sentence. */}
-      <section className="space-y-3 border-t pt-4">
+      <section className={cn("space-y-3", side ? "border-t pt-4 lg:border-t-0 lg:pt-0" : "border-t pt-4")}>
         <h3 className="text-xs font-medium text-muted-foreground">Why this email</h3>
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
+        <dl className={cn("grid grid-cols-1 gap-x-4 gap-y-1 text-sm", !side && "sm:grid-cols-[9rem_1fr]", side && "[&_dd]:mb-2")}>
           {!r && (
             <>
               <dt className="text-muted-foreground">Recipient</dt>
@@ -328,6 +348,19 @@ export function ApprovalCard({
         )}
       </section>
       {d.review_error && <p className="text-sm text-destructive">Gmail: {d.review_error}</p>}
+    </>
+  );
+  if (side)
+    return (
+      <article className={cn(shell, "space-y-0 grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]")}>
+        <div className="min-w-0 space-y-5">{main}</div>
+        <aside className="min-w-0 space-y-3 lg:border-l lg:pl-8">{why}</aside>
+      </article>
+    );
+  return (
+    <article className={shell}>
+      {main}
+      {why}
     </article>
   );
 }

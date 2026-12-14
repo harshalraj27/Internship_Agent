@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { SearchDialog, SearchTrigger } from "@/components/search";
+import { StatusDots } from "@/components/status-dots";
 
 type Item = { href: string; label: string; icon: LucideIcon };
 const GROUPS: { title?: string; items: Item[] }[] = [
@@ -105,13 +106,16 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       ))}
-      <Link
-        href="/health"
-        onClick={onNavigate}
-        className="mt-auto flex h-8 items-center gap-2.5 rounded-md border-t px-2.5 pt-px text-muted-foreground hover:text-foreground"
-      >
-        <Activity aria-hidden className="size-4" /> Health
-      </Link>
+      <div className="mt-auto space-y-2 border-t pt-3">
+        <StatusDots />
+        <Link
+          href="/health"
+          onClick={onNavigate}
+          className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:text-foreground"
+        >
+          <Activity aria-hidden className="size-4" /> Health
+        </Link>
+      </div>
     </nav>
   );
 }

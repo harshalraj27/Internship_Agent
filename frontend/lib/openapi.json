@@ -2289,6 +2289,49 @@
         }
       }
     },
+    "/activity": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Get Activity",
+        "operationId": "getActivity",
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 26,
+              "title": "Weeks"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pipeline": {
       "get": {
         "tags": [
@@ -2770,6 +2813,82 @@
           "message"
         ],
         "title": "ActionOut"
+      },
+      "Activity": {
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "current": {
+            "type": "integer",
+            "title": "Current"
+          },
+          "longest": {
+            "type": "integer",
+            "title": "Longest"
+          },
+          "active_today": {
+            "type": "boolean",
+            "title": "Active Today"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timezone",
+          "days",
+          "current",
+          "longest",
+          "active_today"
+        ],
+        "title": "Activity",
+        "description": "Outreach actions per local day (heatmap) and the streak of days with any."
+      },
+      "ActivityDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "dms": {
+            "type": "integer",
+            "title": "Dms"
+          },
+          "manual": {
+            "type": "integer",
+            "title": "Manual"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "approved",
+          "sent",
+          "dms",
+          "manual",
+          "total"
+        ],
+        "title": "ActivityDay"
       },
       "AddIn": {
         "properties": {
@@ -6293,6 +6412,62 @@
         ],
         "title": "Pipeline"
       },
+      "PollerOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "every_s": {
+            "type": "integer",
+            "title": "Every S"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "every_s",
+          "at",
+          "ok",
+          "error"
+        ],
+        "title": "PollerOut",
+        "description": "The approvals poller's last finished cycle (heartbeat file), for the sidebar dot."
+      },
       "PreviewIn": {
         "properties": {
           "subject": {
@@ -7417,6 +7592,9 @@
               }
             ]
           },
+          "poller": {
+            "$ref": "#/components/schemas/PollerOut"
+          },
           "gmail_days_left": {
             "anyOf": [
               {
@@ -7468,6 +7646,7 @@
         "type": "object",
         "required": [
           "daily",
+          "poller",
           "gmail_days_left",
           "gmail_warning",
           "dms_to_send",

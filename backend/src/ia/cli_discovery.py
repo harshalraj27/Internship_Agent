@@ -374,8 +374,10 @@ def approvals_poll() -> None:
         console.print(f"[yellow]{e}[/yellow]")
         return
     except (gmail.GmailError, approvals.send.SendError) as e:
+        approvals.write_heartbeat(cfg, ok=False, error=type(e).__name__)
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
+    approvals.write_heartbeat(cfg, ok=True)
     d = c.as_dict()
     if not d:
         console.print("nothing to do")
