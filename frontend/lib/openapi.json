@@ -2332,6 +2332,57 @@
         }
       }
     },
+    "/wrapped": {
+      "get": {
+        "tags": [
+          "outreach"
+        ],
+        "summary": "Get Wrapped",
+        "description": "One week (Monday to Sunday) that contains `week`; default this week. Same counting\nrules as /results; reply rates only above the sample-size guard.",
+        "operationId": "getWrapped",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Week"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrappedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pipeline": {
       "get": {
         "tags": [
@@ -8594,6 +8645,161 @@
           "replies"
         ],
         "title": "WeekResult"
+      },
+      "WrappedOut": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          },
+          "contacted": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Contacted"
+          },
+          "prev_contacted": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Prev Contacted"
+          },
+          "replies": {
+            "type": "integer",
+            "title": "Replies"
+          },
+          "prev_replies": {
+            "type": "integer",
+            "title": "Prev Replies"
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved"
+          },
+          "followups": {
+            "type": "integer",
+            "title": "Followups"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "companies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Companies"
+          },
+          "companies_total": {
+            "type": "integer",
+            "title": "Companies Total"
+          },
+          "streak": {
+            "type": "integer",
+            "title": "Streak"
+          },
+          "longest": {
+            "type": "integer",
+            "title": "Longest"
+          },
+          "total_replies": {
+            "type": "integer",
+            "title": "Total Replies"
+          },
+          "enough": {
+            "type": "boolean",
+            "title": "Enough"
+          },
+          "min_replies": {
+            "type": "integer",
+            "title": "Min Replies"
+          },
+          "min_base": {
+            "type": "integer",
+            "title": "Min Base"
+          },
+          "rates": {
+            "items": {
+              "$ref": "#/components/schemas/WrappedRate"
+            },
+            "type": "array",
+            "title": "Rates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "is_current",
+          "contacted",
+          "prev_contacted",
+          "replies",
+          "prev_replies",
+          "approved",
+          "followups",
+          "days",
+          "companies",
+          "companies_total",
+          "streak",
+          "longest",
+          "total_replies",
+          "enough",
+          "min_replies",
+          "min_base",
+          "rates"
+        ],
+        "title": "WrappedOut"
+      },
+      "WrappedRate": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "base": {
+            "type": "integer",
+            "title": "Base"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "base",
+          "replied",
+          "rate"
+        ],
+        "title": "WrappedRate"
       },
       "XFounder": {
         "properties": {

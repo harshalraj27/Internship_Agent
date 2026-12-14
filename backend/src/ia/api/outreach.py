@@ -378,6 +378,35 @@ class ActivityDay(BaseModel):
     total: int
 
 
+class WrappedRate(BaseModel):
+    channel: str
+    base: int  # contacted minus bounced, all time
+    replied: int
+    rate: float | None  # None = not enough data (sample-size guard)
+
+
+class WrappedOut(BaseModel):
+    start: date
+    end: date
+    is_current: bool
+    contacted: dict[str, int]
+    prev_contacted: dict[str, int]
+    replies: int
+    prev_replies: int
+    approved: int
+    followups: int
+    days: list[ActivityDay]
+    companies: list[str]
+    companies_total: int
+    streak: int
+    longest: int
+    total_replies: int
+    enough: bool
+    min_replies: int
+    min_base: int
+    rates: list[WrappedRate]
+
+
 class Activity(BaseModel):
     """Outreach actions per local day (heatmap) and the streak of days with any."""
 
@@ -921,6 +950,26 @@ def make_router(
         ]  # fmt: skip
         return Activity(timezone=cfg.outreach.timezone, days=days, current=cur, longest=longest,
                         active_today=active)  # fmt: skip
+
+    @router.get("/wrapped", response_model=WrappedOut, operation_id="getWrapped")
+    def get_wrapped(s: DB, week: date | None = None) -> WrappedOut:
+        """One week (Monday to Sunday) that contains `week`; default this week. Same counting
+        rules as /results; reply rates only above the sample-size guard."""
+        from ia.outreach import wrapped
+
+        w = wrapped.compute(s, cfg, day=week)
+        return WrappedOut(
+            start=w.start, end=w.end, is_current=w.is_current, contacted=w.contacted,
+            prev_contacted=w.prev_contacted, replies=w.replies, prev_replies=w.prev_replies,
+            approved=w.approved, followups=w.followups,
+            days=[ActivityDay(day=d.day, approved=d.approved, sent=d.sent, dms=d.dms,
+                              manual=d.manual, total=d.total) for d in w.days],
+            companies=w.companies, companies_total=w.companies_total, streak=w.streak,
+            longest=w.longest, total_replies=w.total_replies, enough=w.enough,
+            min_replies=wrapped.MIN_REPLIES, min_base=wrapped.MIN_BASE,
+            rates=[WrappedRate(channel=r.channel, base=r.base, replied=r.replied, rate=r.rate)
+                   for r in w.rates],
+        )  # fmt: skip
 
     @router.get("/pipeline", response_model=Pipeline, operation_id="getPipeline")
     def pipeline(s: DB) -> Pipeline:

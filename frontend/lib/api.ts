@@ -222,3 +222,7 @@ export const listMapCompanies = (
 export const getCompanyFit = (id: string) => request<CompanyFit>(`/companies/${encodeURIComponent(id)}/fit`);
 export const setCompanyAlumni = (id: string, alumni: boolean, note?: string) =>
   send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/alumni`, { alumni, note });
+
+// Step 9: one week of outreach, same rules as Results, rates behind a sample-size guard.
+export type Wrapped = S["WrappedOut"];
+export const getWrapped = (week?: string) => request<Wrapped>(`/wrapped${week ? `?week=${week}` : ""}`);

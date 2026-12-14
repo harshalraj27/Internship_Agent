@@ -903,6 +903,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wrapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Wrapped
+         * @description One week (Monday to Sunday) that contains `week`; default this week. Same counting
+         *     rules as /results; reply rates only above the sample-size guard.
+         */
+        get: operations["getWrapped"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pipeline": {
         parameters: {
             query?: never;
@@ -2834,6 +2855,68 @@ export interface components {
             /** Replies */
             replies: number;
         };
+        /** WrappedOut */
+        WrappedOut: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Contacted */
+            contacted: {
+                [key: string]: number;
+            };
+            /** Prev Contacted */
+            prev_contacted: {
+                [key: string]: number;
+            };
+            /** Replies */
+            replies: number;
+            /** Prev Replies */
+            prev_replies: number;
+            /** Approved */
+            approved: number;
+            /** Followups */
+            followups: number;
+            /** Days */
+            days: components["schemas"]["ActivityDay"][];
+            /** Companies */
+            companies: string[];
+            /** Companies Total */
+            companies_total: number;
+            /** Streak */
+            streak: number;
+            /** Longest */
+            longest: number;
+            /** Total Replies */
+            total_replies: number;
+            /** Enough */
+            enough: boolean;
+            /** Min Replies */
+            min_replies: number;
+            /** Min Base */
+            min_base: number;
+            /** Rates */
+            rates: components["schemas"]["WrappedRate"][];
+        };
+        /** WrappedRate */
+        WrappedRate: {
+            /** Channel */
+            channel: string;
+            /** Base */
+            base: number;
+            /** Replied */
+            replied: number;
+            /** Rate */
+            rate: number | null;
+        };
         /** XFounder */
         XFounder: {
             /** Name */
@@ -4554,6 +4637,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getWrapped: {
+        parameters: {
+            query?: {
+                week?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrappedOut"];
                 };
             };
             /** @description Validation Error */

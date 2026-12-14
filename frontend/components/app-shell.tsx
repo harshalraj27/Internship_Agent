@@ -9,6 +9,7 @@ import {
   Activity,
   Building2,
   CalendarCheck,
+  CalendarRange,
   ChartColumn,
   Compass,
   Map as MapIcon,
@@ -36,6 +37,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
       { href: "/", label: "Today", icon: CalendarCheck },
       { href: "/pipeline", label: "Outreach", icon: Send },
       { href: "/results", label: "Results", icon: ChartColumn },
+      { href: "/wrapped", label: "Wrapped", icon: CalendarRange },
     ],
   },
   {
