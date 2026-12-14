@@ -154,6 +154,17 @@ export const CompanyLink = ({ id, name }: { id: string | null; name: string }) =
 
 export const fmtDate = (s: string) => new Date(s).toLocaleDateString();
 
+// "just now", "3 h ago", "4 d ago", then a date after 30 days. Exact time goes in a title.
+export function relDate(iso: string, now = Date.now()): string {
+  const s = Math.round((now - new Date(iso).getTime()) / 1000);
+  if (s < 0) return new Date(iso).toLocaleDateString();
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 30 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
 // A count after a section title: "Contacts 3".
 export const Count = ({ n }: { n: number }) => (
   <span className="ml-1 font-normal text-muted-foreground tabular-nums">{n}</span>
