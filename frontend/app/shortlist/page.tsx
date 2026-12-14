@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { listCompanies, listOpportunities, setOpportunityStatus, type CompanyRow } from "@/lib/api";
-import { Badge, Bar, CompanyLink, LoadError, Section } from "@/components/ui";
+import { Badge, Bar, CheckField, CompanyLink, Count, LoadError, Page, PageHeader, Section } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const SIGNALS = ["ft_roles_india", "india_presence", "intern_history", "skill_overlap"] as const;
 const LABEL: Record<string, string> = {
@@ -27,59 +29,70 @@ function OpenRoles() {
     (o) => o.status !== "CLOSED" && o.status !== "SKIPPED" && (showAll || (o.verdict !== "INELIGIBLE" && !o.is_research)),
   );
   return (
-    <Section title={`Open roles (${rows.length})`}>
-      <label className="flex items-center gap-1 text-sm">
-        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> include INELIGIBLE
-        and research roles
-      </label>
-      {move.error && <p className="text-sm text-destructive">{(move.error as Error).message}</p>}
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-muted-foreground">
-            <th className="py-1 pr-3">Score</th>
-            <th className="py-1 pr-3">Eligibility</th>
-            <th className="py-1 pr-3">Role</th>
-            <th className="py-1 pr-3">Company</th>
-            <th className="py-1 pr-3">Resume</th>
-            <th className="py-1 pr-3">Status</th>
-            <th className="py-1"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((o) => (
-            <tr key={o.id} className="border-t align-top">
-              <td className="py-1 pr-3 tabular-nums">{o.score ?? "—"}</td>
-              <td className="py-1 pr-3">
-                <Badge value={o.verdict} />
-              </td>
-              <td className="py-1 pr-3">
-                <Link href={`/opportunities/${o.id}`} className="underline decoration-border hover:decoration-foreground">
-                  {o.title}
-                </Link>
-                <div className="text-xs text-muted-foreground">{o.location}</div>
-              </td>
-              <td className="py-1 pr-3">
-                <CompanyLink id={o.company_id} name={o.company_name} />
-              </td>
-              <td className="py-1 pr-3">{o.variant_id ?? "—"}</td>
-              <td className="py-1 pr-3">
-                <Badge value={o.status} />
-              </td>
-              <td className="py-1 space-x-2 whitespace-nowrap">
-                {o.status !== "SHORTLISTED" && (
-                  <button className="rounded border px-2 text-xs" onClick={() => move.mutate({ id: o.id, status: "SHORTLISTED" })}>
-                    shortlist
-                  </button>
-                )}
-                <button className="rounded border px-2 text-xs" onClick={() => move.mutate({ id: o.id, status: "SKIPPED" })}>
-                  skip
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length === 0 && <p className="text-sm text-muted-foreground">No open roles right now.</p>}
+    <Section
+      flush
+      title={<>Open roles <Count n={rows.length} /></>}
+      action={
+        <CheckField checked={showAll} onChange={setShowAll}>
+          Include ineligible and research
+        </CheckField>
+      }
+    >
+      {move.error && <p className="border-b px-4 py-2.5 text-sm text-destructive">{(move.error as Error).message}</p>}
+      {rows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">No open roles right now.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="data-table min-w-[760px]">
+            <thead>
+              <tr>
+                <th className="text-right">Score</th>
+                <th>Role</th>
+                <th>Company</th>
+                <th>Eligibility</th>
+                <th>Resume</th>
+                <th>Status</th>
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((o) => (
+                <tr key={o.id}>
+                  <td className="text-right font-medium">{o.score ?? "—"}</td>
+                  <td className="max-w-96">
+                    <Link href={`/opportunities/${o.id}`} className="font-medium hover:underline">
+                      {o.title}
+                    </Link>
+                    <div className="mt-0.5 text-xs text-muted-foreground">{o.location}</div>
+                  </td>
+                  <td>
+                    <CompanyLink id={o.company_id} name={o.company_name} />
+                  </td>
+                  <td>
+                    <Badge value={o.verdict} />
+                  </td>
+                  <td className="text-xs">{o.variant_id ?? "—"}</td>
+                  <td>
+                    <Badge value={o.status} />
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    {o.status !== "SHORTLISTED" && (
+                      <Button size="xs" variant="outline" onClick={() => move.mutate({ id: o.id, status: "SHORTLISTED" })}>
+                        Shortlist
+                      </Button>
+                    )}{" "}
+                    <Button size="xs" variant="ghost" onClick={() => move.mutate({ id: o.id, status: "SKIPPED" })}>
+                      Skip
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Section>
   );
 }
@@ -105,67 +118,73 @@ function Speculative() {
     .filter((c) => c.flag === "speculative" && !c.removed)
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   return (
-    <Section title={`Speculative targets (${rows.length})`}>
-      <p className="text-sm text-muted-foreground">
-        Companies with no open relevant intern posting (or set to speculative only), ranked by hiring signal. Eligibility
-        is UNCERTAIN: there is no posting to check. n/a = no data for that signal; the weights are renormalized over the
-        rest (the % is each signal&apos;s share). Size / stage points are then added: a bonus for startups, a mild
-        penalty for very large companies (approved values only). Hover for the source. No email is drafted in Phase 2.
+    <div className="space-y-3">
+      <p className="max-w-[90ch] text-xs text-muted-foreground">
+        Companies with no open relevant intern posting (or set to speculative only), ranked by hiring signal. Eligibility is UNCERTAIN:
+        there is no posting to check. n/a = no data for that signal; the weights are renormalized over the rest (the % is each
+        signal&apos;s share). Size / stage points are then added: a bonus for startups, a mild penalty for very large companies (approved
+        values only). Hover a cell for its source.
       </p>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-muted-foreground">
-            <th className="py-1 pr-3">Score</th>
-            <th className="py-1 pr-3">Company</th>
-            {SIGNALS.map((k) => (
-              <th key={k} className="py-1 pr-3">
-                {LABEL[k]}
-              </th>
-            ))}
-            <th className="py-1 pr-3">Size / stage</th>
-            <th className="py-1">Mode</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((c) => (
-            <tr key={c.id} className="border-t align-top">
-              <td className="py-1 pr-3 tabular-nums">{c.score ?? "—"}</td>
-              <td className="py-1 pr-3">
-                <CompanyLink id={c.id} name={c.name} />
-              </td>
-              {SIGNALS.map((k) => (
-                <td key={k} className="py-1 pr-3">
-                  <SignalCell c={c} k={k} />
-                </td>
+      <Section flush title={<>Speculative targets <Count n={rows.length} /></>}>
+        <div className="overflow-x-auto">
+          <table className="data-table min-w-[860px]">
+            <thead>
+              <tr>
+                <th className="text-right">Score</th>
+                <th>Company</th>
+                {SIGNALS.map((k) => (
+                  <th key={k}>{LABEL[k]}</th>
+                ))}
+                <th className="text-right">Size / stage</th>
+                <th>Mode</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <td className="text-right font-medium">{c.score ?? "—"}</td>
+                  <td className="font-medium">
+                    <CompanyLink id={c.id} name={c.name} />
+                  </td>
+                  {SIGNALS.map((k) => (
+                    <td key={k}>
+                      <SignalCell c={c} k={k} />
+                    </td>
+                  ))}
+                  <td className="text-right text-xs" title={c.size_stage?.note}>
+                    {c.size_stage ? `${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}` : <span className="text-muted-foreground/70">n/a</span>}
+                  </td>
+                  <td className="text-xs text-muted-foreground">{c.mode}</td>
+                </tr>
               ))}
-              <td className="py-1 pr-3 text-xs tabular-nums" title={c.size_stage?.note}>
-                {c.size_stage ? `${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}` : <span className="text-muted-foreground/70">n/a</span>}
-              </td>
-              <td className="py-1 text-xs">{c.mode}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Section>
+            </tbody>
+          </table>
+        </div>
+      </Section>
+    </div>
   );
 }
 
 export default function ShortlistPage() {
-  const [tab, setTab] = useState<"open" | "spec">("open");
-  const tabCls = (t: string) =>
-    `rounded-t border-b-2 px-3 py-1 text-sm ${tab === t ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`;
   return (
-    <main className="mx-auto w-full max-w-6xl p-6 space-y-4">
-      <h1 className="text-2xl font-semibold">Shortlist</h1>
-      <div className="flex gap-2 border-b">
-        <button className={tabCls("open")} onClick={() => setTab("open")}>
-          Open roles
-        </button>
-        <button className={tabCls("spec")} onClick={() => setTab("spec")}>
-          Speculative targets
-        </button>
-      </div>
-      {tab === "open" ? <OpenRoles /> : <Speculative />}
-    </main>
+    <Page width="wide">
+      <PageHeader title="Shortlist" sub="Open roles to act on, and companies worth a speculative email." />
+      <Tabs defaultValue="open" className="gap-6">
+        <TabsList variant="line" className="w-full justify-start gap-4 border-b px-0 pb-px">
+          <TabsTrigger value="open" className="flex-none px-0.5 after:bg-primary">
+            Open roles
+          </TabsTrigger>
+          <TabsTrigger value="spec" className="flex-none px-0.5 after:bg-primary">
+            Speculative targets
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="open" className="min-w-0">
+          <OpenRoles />
+        </TabsContent>
+        <TabsContent value="spec" className="min-w-0">
+          <Speculative />
+        </TabsContent>
+      </Tabs>
+    </Page>
   );
 }

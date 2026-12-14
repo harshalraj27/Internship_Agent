@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { API_URL } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Tone of a status: the colour of its dot. The label itself stays in text colours, so it
 // reads the same for everyone and colour is never the only cue.
@@ -32,6 +33,17 @@ const TONES: Record<string, Tone> = {
   approved: "success",
   rejected: "neutral",
   research: "warning",
+  // claim ledger, resume coverage and conflicts (Profile)
+  PROPOSED: "info",
+  CONFIRMED: "success",
+  REJECTED: "neutral",
+  STALE: "warning",
+  OK: "success",
+  UNMAPPED: "danger",
+  NUMBERS_UNBACKED: "warning",
+  open: "danger",
+  resolved: "success",
+  withdrawn: "faint",
 };
 
 export function Dot({ tone, className }: { tone: Tone; className?: string }) {
@@ -166,6 +178,34 @@ export function relDate(iso: string, now = Date.now()): string {
 }
 
 // A count after a section title: "Contacts 3".
-export const Count = ({ n }: { n: number }) => (
+export const Count = ({ n }: { n: number | string }) => (
   <span className="ml-1 font-normal text-muted-foreground tabular-nums">{n}</span>
 );
+
+// Native <select> dressed like the inputs: keyboard and screen-reader behaviour come for free.
+export function Select({ className, ...p }: React.ComponentProps<"select">) {
+  return (
+    <select
+      className={cn(
+        "h-8 rounded-md border border-input bg-card px-2.5 text-sm shadow-panel outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        className,
+      )}
+      {...p}
+    />
+  );
+}
+
+// A checkbox with its label, for filter rows.
+export function CheckField({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label className="inline-flex h-8 cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      {children}
+    </label>
+  );
+}
+
+// The row of filters above a list: controls left, a short note may follow.
+export function Toolbar({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", className)}>{children}</div>;
+}

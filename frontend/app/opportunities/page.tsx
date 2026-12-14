@@ -4,7 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { addOpportunity, listOpportunities, type AddJob } from "@/lib/api";
-import { Badge, CompanyLink, LoadError, Section, fmtDate } from "@/components/ui";
+import { Badge, CheckField, CompanyLink, Count, LoadError, Page, PageHeader, Section, Select, Toolbar, fmtDate } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const EMPTY: AddJob = { company: "", title: "", location: "", url: null, text: null };
 
@@ -38,126 +42,144 @@ export default function OpportunitiesPage() {
       (source === "all" || o.sources.includes(source)) &&
       (research || !o.is_research),
   );
-  const field = (k: keyof AddJob, placeholder: string) => (
-    <input
-      className="rounded border px-2 py-1 text-sm"
-      placeholder={placeholder}
-      value={(form[k] as string | null) ?? ""}
-      onChange={(e) => setForm({ ...form, [k]: e.target.value || (k === "url" || k === "text" ? null : "") })}
-    />
+  const field = (k: keyof AddJob, label: string, placeholder?: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`job-${k}`}>{label}</Label>
+      <Input
+        id={`job-${k}`}
+        placeholder={placeholder}
+        value={(form[k] as string | null) ?? ""}
+        onChange={(e) => setForm({ ...form, [k]: e.target.value || (k === "url" || k === "text" ? null : "") })}
+      />
+    </div>
   );
 
   return (
-    <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Opportunities</h1>
-        <span className="text-sm text-muted-foreground">
-          {rows.length} shown of {all.length} · intern postings in target role families, from boards and manual adds
-        </span>
-      </div>
+    <Page width="wide">
+      <PageHeader title="Opportunities" sub={`${rows.length} shown of ${all.length} · intern postings in your role families, from job boards and jobs you added`} />
 
-      <div className="flex flex-wrap gap-3 text-sm">
-        <select className="rounded border px-2 py-1" value={status} onChange={(e) => setStatus(e.target.value)}>
+      <Toolbar>
+        <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="open">Not closed</option>
           <option value="all">All statuses</option>
           {["NEW", "SHORTLISTED", "SKIPPED", "CLOSED"].map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>
+              {s.charAt(0) + s.slice(1).toLowerCase()}
+            </option>
           ))}
-        </select>
-        <select className="rounded border px-2 py-1" value={verdict} onChange={(e) => setVerdict(e.target.value)}>
+        </Select>
+        <Select aria-label="Eligibility" value={verdict} onChange={(e) => setVerdict(e.target.value)}>
           <option value="all">Any eligibility</option>
           {["ELIGIBLE", "UNCERTAIN", "INELIGIBLE"].map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>
+              {s.charAt(0) + s.slice(1).toLowerCase()}
+            </option>
           ))}
-        </select>
-        <select className="rounded border px-2 py-1" value={source} onChange={(e) => setSource(e.target.value)}>
+        </Select>
+        <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="all">Any source</option>
           {sources.map((s) => (
             <option key={s}>{s}</option>
           ))}
-        </select>
-        <label className="flex items-center gap-1">
-          <input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} /> show research
-          roles
-        </label>
-      </div>
+        </Select>
+        <CheckField checked={research} onChange={setResearch}>
+          Show research roles
+        </CheckField>
+      </Toolbar>
 
-      <Section title="Jobs">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-muted-foreground">
-              <th className="py-1 pr-3">Score</th>
-              <th className="py-1 pr-3">Eligibility</th>
-              <th className="py-1 pr-3">Title</th>
-              <th className="py-1 pr-3">Company</th>
-              <th className="py-1 pr-3">Location</th>
-              <th className="py-1 pr-3">Source</th>
-              <th className="py-1 pr-3">Status</th>
-              <th className="py-1">Seen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((o) => (
-              <tr key={o.id} className="border-t align-top">
-                <td className="py-1 pr-3 tabular-nums">{o.score ?? "—"}</td>
-                <td className="py-1 pr-3 space-x-1">
-                  <Badge value={o.verdict} />
-                  {o.is_research && <Badge value="research" />}
-                </td>
-                <td className="py-1 pr-3">
-                  <Link href={`/opportunities/${o.id}`} className="underline decoration-border hover:decoration-foreground">
-                    {o.title}
-                  </Link>
-                </td>
-                <td className="py-1 pr-3">
-                  <CompanyLink id={o.company_id} name={o.company_name} />
-                </td>
-                <td className="py-1 pr-3 max-w-56 truncate" title={o.location}>
-                  {o.location}
-                </td>
-                <td className="py-1 pr-3">{o.sources.join(", ")}</td>
-                <td className="py-1 pr-3">
-                  <Badge value={o.status} />
-                </td>
-                <td className="py-1 text-muted-foreground">{fmtDate(o.last_seen_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows.length === 0 && <p className="text-sm text-muted-foreground">No opportunities match. Run `uv run ia scout`.</p>}
+      <Section flush title={<>Jobs <Count n={rows.length} /></>}>
+        {opps.isLoading ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>
+        ) : rows.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">
+            No jobs match these filters. Run <code>uv run ia scout</code> to check the boards.
+          </p>
+        ) : (
+          <div className="max-h-[calc(100dvh-16rem)] overflow-auto">
+            <table className="data-table min-w-[860px]">
+              <thead className="sticky top-0 z-10 bg-card">
+                <tr>
+                  <th className="text-right">Score</th>
+                  <th>Role</th>
+                  <th>Company</th>
+                  <th>Eligibility</th>
+                  <th>Source</th>
+                  <th>Status</th>
+                  <th className="text-right">Seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((o) => (
+                  <tr key={o.id}>
+                    <td className="text-right font-medium">{o.score ?? "—"}</td>
+                    <td className="max-w-96">
+                      <Link href={`/opportunities/${o.id}`} className="font-medium hover:underline">
+                        {o.title}
+                      </Link>
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground" title={o.location}>
+                        {o.location}
+                      </div>
+                    </td>
+                    <td>
+                      <CompanyLink id={o.company_id} name={o.company_name} />
+                    </td>
+                    <td>
+                      <span className="flex flex-wrap gap-1.5">
+                        <Badge value={o.verdict} />
+                        {o.is_research && <Badge value="research" />}
+                      </span>
+                    </td>
+                    <td className="text-xs text-muted-foreground">{o.sources.join(", ")}</td>
+                    <td>
+                      <Badge value={o.status} />
+                    </td>
+                    <td className="text-right text-xs whitespace-nowrap text-muted-foreground">{fmtDate(o.last_seen_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Section>
 
-      <Section title="Add job">
+      <Section title="Add a job">
         <p className="text-sm text-muted-foreground">
-          Paste the JD text, or give the URL of a public job page (it is fetched once). LinkedIn, Unstop and Internshala
-          pages are never fetched: paste their text instead.
+          Paste the job description, or give the URL of a public job page (it is fetched once). LinkedIn, Unstop and Internshala pages are
+          never fetched: paste their text instead.
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {field("company", "Company")}
           {field("title", "Title")}
           {field("location", "Location")}
-          {field("url", "URL (optional)")}
+          {field("url", "URL", "Optional")}
         </div>
-        <textarea
-          className="h-32 w-full rounded border p-2 text-sm"
-          placeholder="Pasted JD text (optional if the URL is a public page)"
-          value={form.text ?? ""}
-          onChange={(e) => setForm({ ...form, text: e.target.value || null })}
-        />
-        <div className="flex items-center gap-3">
-          <button
-            className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-50"
+        <div className="space-y-1.5">
+          <Label htmlFor="job-text">Job description</Label>
+          <Textarea
+            id="job-text"
+            className="h-32"
+            placeholder="Pasted text (optional if the URL is a public page)"
+            value={form.text ?? ""}
+            onChange={(e) => setForm({ ...form, text: e.target.value || null })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
             disabled={add.isPending || !form.company || !form.title || !form.location || (!form.url && !form.text)}
             onClick={() => {
               setMsg(null);
               add.mutate(form);
             }}
           >
-            {add.isPending ? "Adding…" : "Add"}
-          </button>
-          {msg && <span className="text-sm">{msg}</span>}
+            {add.isPending ? "Adding…" : "Add job"}
+          </Button>
+          {msg && (
+            <span role="status" className="text-sm">
+              {msg}
+            </span>
+          )}
         </div>
       </Section>
-    </main>
+    </Page>
   );
 }

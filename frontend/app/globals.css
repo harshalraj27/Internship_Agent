@@ -58,8 +58,8 @@
 :root {
   --radius: 0.5rem;
   --series-email: #257de0;
-  --series-linkedin: #f47230;
-  --series-x: #00b894;
+  --series-linkedin: #e0621f; /* light steps validated >= 3:1 on white (dataviz validator) */
+  --series-x: #00a383;
   --background: oklch(0.99 0.0015 286);
   --foreground: oklch(0.2 0.008 286);
   --card: oklch(1 0 0);
@@ -167,5 +167,31 @@
   kbd,
   pre {
     @apply font-mono;
+  }
+}
+
+/* One look for every data table: quiet header, roomy rows, dividers between rows, edge padding
+   that lines up with the panel. Utilities on a cell still win (components layer < utilities). */
+@layer components {
+  .data-table {
+    /* relative: keeps sr-only labels inside the table's scroll box on narrow screens */
+    @apply relative w-full text-sm;
+  }
+  .data-table thead th {
+    @apply border-b px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted-foreground;
+  }
+  .data-table tbody td {
+    @apply px-3 py-2.5 align-top;
+  }
+  .data-table tbody tr + tr {
+    @apply border-t;
+  }
+  .data-table th:first-child,
+  .data-table td:first-child {
+    @apply pl-4;
+  }
+  .data-table th:last-child,
+  .data-table td:last-child {
+    @apply pr-4;
   }
 }

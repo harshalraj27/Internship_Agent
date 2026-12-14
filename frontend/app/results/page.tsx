@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AtSign, Briefcase, Mail, type LucideIcon } from "lucide-react";
 import { Bar, BarChart, BarStack, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps, type TooltipValueType } from "recharts";
 import { getResults, OUTCOMES, type ChannelResult, type Results } from "@/lib/api";
-import { LoadError, PageHeader, Section } from "@/components/ui";
+import { LoadError, Page, PageHeader, Section } from "@/components/ui";
 import { LogManualButton } from "@/components/inbox";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -32,7 +32,7 @@ function ChannelCard({ c }: { c: ChannelResult }) {
   const delivered = c.contacted - c.bounced;
   const outcomes = Object.entries(c.outcomes).sort((a, b) => b[1] - a[1]);
   return (
-    <div className="space-y-3 rounded-xl border bg-card p-4">
+    <div className="space-y-3 rounded-lg border bg-card p-4 shadow-panel">
       <p className="flex items-center gap-2 text-sm font-medium">
         <Swatch ch={c.channel} />
         <m.icon className="size-4 text-muted-foreground" /> {m.label}
@@ -58,8 +58,8 @@ function ChannelCard({ c }: { c: ChannelResult }) {
       {outcomes.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {outcomes.map(([k, n]) => (
-            <span key={k} className="rounded-full border px-2 py-0.5 text-xs">
-              {outcomeLabel[k] ?? k} · {n}
+            <span key={k} className="rounded-full border bg-subtle px-2 py-0.5 text-xs">
+              {outcomeLabel[k] ?? k} <span className="tabular-nums text-muted-foreground">{n}</span>
             </span>
           ))}
         </div>
@@ -126,29 +126,29 @@ function WeeklyChart({ weeks }: { weeks: Row[] }) {
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Table view</summary>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[420px] text-sm tabular-nums">
+        <div className="mt-2 overflow-x-auto rounded-md border">
+          <table className="data-table min-w-[420px] tabular-nums">
             <thead>
-              <tr className="text-left text-muted-foreground">
-                <th className="py-1 pr-3 font-normal">Week of</th>
+              <tr>
+                <th>Week of</th>
                 {ORDER.map((ch) => (
-                  <th key={ch} className="py-1 pr-3 text-right font-normal">
+                  <th key={ch} className="text-right">
                     {META[ch].label}
                   </th>
                 ))}
-                <th className="py-1 text-right font-normal">Replies</th>
+                <th className="text-right">Replies</th>
               </tr>
             </thead>
             <tbody>
               {weeks.map((w) => (
-                <tr key={w.start} className="border-t">
-                  <td className="py-1 pr-3">{week(w.start)}</td>
+                <tr key={w.start}>
+                  <td>{week(w.start)}</td>
                   {ORDER.map((ch) => (
-                    <td key={ch} className="py-1 pr-3 text-right">
+                    <td key={ch} className="text-right">
                       {w[ch]}
                     </td>
                   ))}
-                  <td className="py-1 text-right">{w.replies}</td>
+                  <td className="text-right">{w.replies}</td>
                 </tr>
               ))}
             </tbody>
@@ -164,7 +164,7 @@ export default function ResultsPage() {
   if (q.error) return <LoadError error={q.error} />;
   const r = q.data;
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <Page>
       <PageHeader title="Results" sub="Which channel gets replies. First contacts only: a follow-up belongs to the same conversation.">
         <LogManualButton />
       </PageHeader>
@@ -172,10 +172,10 @@ export default function ResultsPage() {
         <>
           <div className="grid gap-3 md:grid-cols-3">
             {ORDER.map((ch) => (
-              <Skeleton key={ch} className="h-48 rounded-xl" />
+              <Skeleton key={ch} className="h-48 rounded-lg" />
             ))}
           </div>
-          <Skeleton className="h-72 rounded-xl" />
+          <Skeleton className="h-72 rounded-lg" />
         </>
       ) : (
         <>
@@ -194,6 +194,6 @@ export default function ResultsPage() {
           </p>
         </>
       )}
-    </main>
+    </Page>
   );
 }
