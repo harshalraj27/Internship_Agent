@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, Copy, ExternalLink, ListPlus, UserPlus } from "lucide-react";
 import { addContact, listContacts, queueOutreach, type Contact, type ContactIn } from "@/lib/api";
-import { fmtDate } from "@/components/ui";
+import { Pill, fmtDate } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -203,9 +203,9 @@ export function CompanyContacts({ id, name }: { id: string; name: string }) {
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.data && rows.length === 0 && <p className="text-sm text-muted-foreground">No contacts yet.</p>}
       {rows.length > 0 && (
-        <ul className="divide-y rounded-md border text-sm">
+        <ul className="-mt-1.5 divide-y text-sm">
           {rows.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span className="font-medium">{c.name}</span>
               {c.role && <span className="text-muted-foreground">{c.role}</span>}
               {c.email ? (
@@ -216,7 +216,7 @@ export function CompanyContacts({ id, name }: { id: string; name: string }) {
               ) : (
                 <span className="text-xs text-muted-foreground/70">no address</span>
               )}
-              {c.status !== "active" && <span className="rounded border px-1.5 text-xs text-muted-foreground">{c.status}</span>}
+              {c.status !== "active" && <Pill tone={c.status === "blacklisted" ? "danger" : "info"}>{c.status}</Pill>}
               <span className="ml-auto inline-flex items-center gap-3 text-xs text-muted-foreground">
                 {c.last_sent_at && <span>last sent {fmtDate(c.last_sent_at)}</span>}
                 {c.source_url?.startsWith("https://") ? (
