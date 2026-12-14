@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   ChartColumn,
   Compass,
+  Map as MapIcon,
   Menu,
   Moon,
   Search,
@@ -40,6 +41,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   {
     title: "Find",
     items: [
+      { href: "/map", label: "Map", icon: MapIcon },
       { href: "/discover", label: "Discover", icon: Compass },
       { href: "/opportunities", label: "Opportunities", icon: Search },
       { href: "/shortlist", label: "Shortlist", icon: Star },

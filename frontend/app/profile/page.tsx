@@ -133,7 +133,13 @@ export default function ProfilePage() {
       {(variants.data ?? []).map((v) => <VariantCoverage key={v.id} v={v} />)}
 
       {[...byProject.entries()].map(([project, list]) => (
-        <Section key={project} flush title={<>Claims · {project} <Count n={list.length} /></>}>
+        <Section
+          key={project}
+          flush
+          className="scroll-mt-6 target:[&>div:last-child]:ring-2 target:[&>div:last-child]:ring-primary/40"
+          id={`project-${project}`}
+          title={<>Claims · {project} <Count n={list.length} /></>}
+        >
           <div className="divide-y">
             {list.map((c) => (
               <ClaimCard key={c.id} c={c} onDone={refresh} onError={setError} />

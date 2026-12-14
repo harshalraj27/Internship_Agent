@@ -8,6 +8,7 @@ Taken from a sandbox copy of the database (`sandbox-api` on :8100), never the li
 | `final/` | Every page after step 6, light and dark, at 1440 px and 390 px: `<page>-<theme>-<width>.png`. |
 | `final/before/` | The six core pages before the redesign began (1440 px only). |
 | `step7/` | Today before/after the briefing, review mode (`today-review-*`), reply card, status dots and activity heatmap. SYNTHETIC demo data (test candidate, fake Gmail), not the real database. |
+| `step8/` | Opportunity map (fit × reach, zones outlined) and two company pages with "Why it fits", the reachability ladder, the alumni badge (`browser-use`, a test mark on the sandbox copy) and the contact thread (`bolna-ai`). Sandbox copy. Before: `final/companies-*` (the map page is new). |
 
 ## The 390 px images in step1–step5 are wrong
 

@@ -63,6 +63,11 @@
   --heat-2: oklch(0.76 0.11 274);
   --heat-3: oklch(0.6 0.17 274);
   --heat-4: oklch(0.45 0.2 274);
+  /* Text on a heat cell (opportunity map counts). */
+  --heat-ink-1: var(--foreground);
+  --heat-ink-2: var(--foreground);
+  --heat-ink-3: oklch(1 0 0);
+  --heat-ink-4: oklch(1 0 0);
   --series-linkedin: #e0621f; /* light steps validated >= 3:1 on white (dataviz validator) */
   --series-x: #00a383;
   --background: oklch(0.99 0.0015 286);
@@ -109,6 +114,10 @@
   --heat-2: oklch(0.48 0.12 274);
   --heat-3: oklch(0.62 0.15 274);
   --heat-4: oklch(0.79 0.11 274);
+  --heat-ink-1: var(--foreground);
+  --heat-ink-2: var(--foreground);
+  --heat-ink-3: oklch(0.145 0.004 286);
+  --heat-ink-4: oklch(0.145 0.004 286);
   --series-linkedin: #e76624;
   --series-x: #00a888;
   --background: oklch(0.145 0.004 286);

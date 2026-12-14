@@ -1090,6 +1090,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Map
+         * @description Counts per (fit, reachability) for speculative companies not yet contacted, hidden or
+         *     snoozed. Each facet's counts ignore its own filter, so you can switch between values.
+         */
+        get: operations["getOpportunityMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/map/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Companies
+         * @description The companies in a cell (or a zone: give a range), most skills first.
+         */
+        get: operations["listMapCompanies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company_id}/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Fit
+         * @description Why a company fits (domain, matched skills tied to confirmed work, the scout signals)
+         *     and how you could reach it.
+         */
+        get: operations["getCompanyFit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company_id}/alumni": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Alumni
+         * @description Owner tick: you know an alumnus there. Shown beside the ladder; never changes it.
+         */
+        post: operations["setCompanyAlumni"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1154,6 +1236,13 @@ export interface components {
             url?: string | null;
             /** Text */
             text?: string | null;
+        };
+        /** AlumniIn */
+        AlumniIn: {
+            /** Alumni */
+            alumni: boolean;
+            /** Note */
+            note?: string | null;
         };
         /** BatchOut */
         BatchOut: {
@@ -1694,6 +1783,48 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** FitOut */
+        FitOut: {
+            /** Fit */
+            fit: number;
+            /** Domain */
+            domain: string | null;
+            /** Domain Target */
+            domain_target: boolean;
+            /** Domain Quote */
+            domain_quote: string | null;
+            /** Skills */
+            skills: components["schemas"]["SkillChip"][];
+            /** Skills Found */
+            skills_found: number;
+            /** Signals */
+            signals: components["schemas"]["FitSignal"][];
+            /** Reach */
+            reach: number;
+            /** Reach Label */
+            reach_label: string;
+            /** Rungs */
+            rungs: components["schemas"]["RungOut"][];
+            /** Zone */
+            zone: string;
+            /** Alumni */
+            alumni: boolean;
+            /** Alumni Note */
+            alumni_note: string | null;
+            /** Snoozed Until */
+            snoozed_until: string | null;
+        };
+        /** FitSignal */
+        FitSignal: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: number;
+            /** Weight */
+            weight: number;
+            /** Note */
+            note: string | null;
+        };
         /** FollowupDue */
         FollowupDue: {
             row: components["schemas"]["OutreachRow"];
@@ -1841,6 +1972,70 @@ export interface components {
              * @default []
              */
             dup_warnings: string[];
+        };
+        /** MapCell */
+        MapCell: {
+            /** Fit */
+            fit: number;
+            /** Reach */
+            reach: number;
+            /** Count */
+            count: number;
+        };
+        /** MapCompany */
+        MapCompany: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Fit */
+            fit: number;
+            /** Reach */
+            reach: number;
+            /** Domain */
+            domain: string | null;
+            /** Location */
+            location: string | null;
+            /** Skills */
+            skills: string[];
+            /** One Liner */
+            one_liner: string | null;
+            /** Alumni */
+            alumni: boolean;
+        };
+        /** MapFacet */
+        MapFacet: {
+            /** Value */
+            value: string;
+            /** Count */
+            count: number;
+        };
+        /** MapOut */
+        MapOut: {
+            /** Cells */
+            cells: components["schemas"]["MapCell"][];
+            /** Total */
+            total: number;
+            /** Zones */
+            zones: {
+                [key: string]: number;
+            };
+            /** Domains */
+            domains: components["schemas"]["MapFacet"][];
+            /** Locations */
+            locations: components["schemas"]["MapFacet"][];
+            /** Excluded */
+            excluded: {
+                [key: string]: number;
+            };
+            /** Fit Zone */
+            fit_zone: number;
+            /** Reach Zone */
+            reach_zone: number;
+            /** Levels */
+            levels: {
+                [key: string]: string;
+            };
         };
         /**
          * NeedsContact
@@ -2367,6 +2562,19 @@ export interface components {
             /** What Happens */
             what_happens: string;
         };
+        /** RungOut */
+        RungOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Ok */
+            ok: boolean;
+            /** Detail */
+            detail: string | null;
+            /** Url */
+            url: string | null;
+        };
         /** SearchHit */
         SearchHit: {
             /**
@@ -2444,6 +2652,15 @@ export interface components {
             found?: string[] | null;
             /** Matched */
             matched?: string[] | null;
+        };
+        /** SkillChip */
+        SkillChip: {
+            /** Skill */
+            skill: string;
+            /** Projects */
+            projects: string[];
+            /** Project Names */
+            project_names: string[];
         };
         /** SkipIn */
         SkipIn: {
@@ -4659,6 +4876,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodayExtra"];
+                };
+            };
+        };
+    };
+    getOpportunityMap: {
+        parameters: {
+            query?: {
+                domain?: string | null;
+                location?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listMapCompanies: {
+        parameters: {
+            query?: {
+                fit_min?: number;
+                fit_max?: number;
+                reach_min?: number;
+                reach_max?: number;
+                domain?: string | null;
+                location?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapCompany"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getCompanyFit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setCompanyAlumni: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlumniIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -20,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Empty, fmtDate } from "@/components/ui";
+import { Empty, fmtDate, relDate } from "@/components/ui";
 import { StatusBadge } from "@/components/outreach";
 import { OutcomeChips } from "@/components/review";
 import {
@@ -264,48 +264,73 @@ export function ManualList({ items }: { items: ManualOut[] }) {
   );
 }
 
-// Every contact with one company, newest first: tool emails and DMs, plus what you logged by hand.
+// Every contact with one company as a thread, oldest first: tool emails and DMs, plus what you
+// logged by hand. The icon colour is the channel (the same colours as Results), and the channel
+// is also written out, so colour is never the only cue.
+const CHANNEL: Record<string, { label: string; color: string }> = {
+  email: { label: "Email", color: "var(--series-email)" },
+  linkedin: { label: "LinkedIn", color: "var(--series-linkedin)" },
+  x: { label: "X", color: "var(--series-x)" },
+};
+
 export function CompanyTimeline({ id, name }: { id: string; name: string }) {
   const q = useQuery({ queryKey: ["timeline", id], queryFn: () => companyTimeline(id) });
   if (q.error) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
-  const items = q.data ?? [];
+  if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  const items = [...(q.data ?? [])].reverse();
+  if (items.length === 0) return <p className="text-sm text-muted-foreground">No contact with {name} yet.</p>;
   return (
-    <div className="space-y-3">
-      {q.isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No contact with {name} yet.</p>
-      ) : (
-        <ol className="relative space-y-3 border-l pl-5">
-          {items.map((i) => {
-            const Icon = ICON[i.channel] ?? Mail;
-            return (
-              <li key={`${i.source}-${i.outreach_id ?? i.manual_id}`} className="relative text-sm">
-                <span className="absolute top-0.5 -left-[29px] grid size-5 place-items-center rounded-full border bg-background">
-                  <Icon className="size-3 text-muted-foreground" />
-                </span>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-xs text-muted-foreground tabular-nums">{String(i.at).slice(0, 10)}</span>
-                  {i.outreach_id ? (
-                    <Link href={`/outreach/${i.outreach_id}`} className="hover:underline">
-                      {i.what}
-                    </Link>
-                  ) : (
-                    <span>{i.what}</span>
-                  )}
-                  {i.status && <StatusBadge value={i.status} />}
-                  {i.source === "manual" && <span className="text-[11px] text-muted-foreground">logged by hand</span>}
+    <ol className="space-y-0" aria-label={`Contact with ${name}, oldest first`}>
+      {items.map((i, n) => {
+        const Icon = ICON[i.channel] ?? Mail;
+        const ch = CHANNEL[i.channel] ?? { label: i.channel, color: "var(--muted-foreground)" };
+        const at = String(i.at);
+        const replied = i.status === "REPLIED" || (i.outcome && i.outcome !== "no_reply");
+        const last = n === items.length - 1;
+        return (
+          <li key={`${i.source}-${i.outreach_id ?? i.manual_id}`} className="relative grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 pb-4 last:pb-0">
+            {!last && <span aria-hidden className="absolute top-8 bottom-0 left-[13px] w-px bg-border" />}
+            <span
+              aria-hidden
+              className="grid size-7 place-items-center rounded-full border-2 bg-card"
+              style={{ borderColor: ch.color, color: ch.color }}
+            >
+              <Icon className="size-3.5" />
+            </span>
+            <div className="min-w-0 text-sm">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground/85">{ch.label}</span>
+                <span aria-hidden>·</span>
+                <time dateTime={at} title={fmtDate(at)}>
+                  {relDate(at)}
+                </time>
+                {i.source === "manual" && <span>· logged by hand</span>}
+                {i.status && <StatusBadge value={i.status} />}
+              </div>
+              <div className="mt-1 rounded-lg rounded-tl-sm border bg-subtle/60 px-3 py-2">
+                {i.outreach_id ? (
+                  <Link href={`/outreach/${i.outreach_id}`} className="hover:underline">
+                    {i.what}
+                  </Link>
+                ) : (
+                  <span className="[overflow-wrap:anywhere]">{i.what}</span>
+                )}
+              </div>
+              {replied && (
+                <div className="mt-1.5 flex items-center gap-1.5 pl-3 text-xs">
+                  <MessageSquareReply aria-hidden className="size-3.5 text-success" />
+                  <span className="font-medium">They replied</span>
                   {i.outcome && (
                     <span className="rounded-full border border-success/40 px-2 text-[11px] text-success">
                       {OUTCOMES.find((o) => o[0] === i.outcome)?.[1] ?? i.outcome}
                     </span>
                   )}
                 </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

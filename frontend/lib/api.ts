@@ -203,3 +203,22 @@ export const getResults = (weeks = 12) => request<Results>(`/results?weeks=${wee
 // Ctrl+K search: companies, contacts, outreach #id.
 export type SearchHit = S["SearchHit"];
 export const search = (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`);
+
+// Step 8 (decision 028): opportunity map, why a company fits, reachability, alumni tick.
+export type OpportunityMap = S["MapOut"];
+export type MapCompany = S["MapCompany"];
+export type CompanyFit = S["FitOut"];
+export type MapFilter = { domain?: string; location?: string };
+const qs = (o: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+export const getOpportunityMap = (f: MapFilter) => request<OpportunityMap>(`/map${qs(f)}`);
+export const listMapCompanies = (
+  f: MapFilter & { fit_min: number; fit_max: number; reach_min: number; reach_max: number },
+) => request<MapCompany[]>(`/map/companies${qs(f)}`);
+export const getCompanyFit = (id: string) => request<CompanyFit>(`/companies/${encodeURIComponent(id)}/fit`);
+export const setCompanyAlumni = (id: string, alumni: boolean, note?: string) =>
+  send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/alumni`, { alumni, note });

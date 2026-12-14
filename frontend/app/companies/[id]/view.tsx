@@ -18,6 +18,7 @@ import {
 } from "@/lib/api";
 import { Badge, Bar, Count, Empty, LoadError, Page, Pill, Section, fmtDate, fmtTime } from "@/components/ui";
 import { CompanyTimeline, LogManualButton } from "@/components/inbox";
+import { FitAndReach } from "@/components/fit";
 import { CompanyContacts } from "@/components/contacts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -161,6 +162,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
         </TabsList>
 
         <TabsContent value="overview" className="space-y-8">
+          <FitAndReach id={id} />
           <div className="grid gap-8 lg:grid-cols-2">
             <Section title="Contact history">
               <CompanyTimeline id={id} name={c.name} />

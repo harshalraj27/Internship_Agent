@@ -307,6 +307,22 @@ class Company(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CompanyState(Base):
+    """Owner state per company that is not in companies.yaml (decision 028). `alumni` is a tick
+    the owner sets by hand; the tool never looks for alumni (that would mean reading LinkedIn).
+    `snoozed_until`: `ia daily` skips the company until that date (dashboard step 10)."""
+
+    __tablename__ = "company_state"
+
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    alumni: Mapped[bool] = mapped_column(Boolean, default=False)
+    alumni_note: Mapped[str | None] = mapped_column(Text)
+    snoozed_until: Mapped[date | None] = mapped_column(Date)
+    snooze_followups: Mapped[bool] = mapped_column(Boolean, default=False)
+    snooze_reason: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class BoardFetch(Base):
     """One fetch of a company's public job board. The raw JSON is kept (gzip) as a snapshot;
     `summary_json` holds the counts the hiring signals use (so history needs no re-parse)."""

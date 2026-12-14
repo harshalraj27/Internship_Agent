@@ -2786,6 +2786,288 @@
           }
         }
       }
+    },
+    "/map": {
+      "get": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Get Map",
+        "description": "Counts per (fit, reachability) for speculative companies not yet contacted, hidden or\nsnoozed. Each facet's counts ignore its own filter, so you can switch between values.",
+        "operationId": "getOpportunityMap",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/map/companies": {
+      "get": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Map Companies",
+        "description": "The companies in a cell (or a zone: give a range), most skills first.",
+        "operationId": "listMapCompanies",
+        "parameters": [
+          {
+            "name": "fit_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Fit Min"
+            }
+          },
+          {
+            "name": "fit_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 4,
+              "title": "Fit Max"
+            }
+          },
+          {
+            "name": "reach_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Reach Min"
+            }
+          },
+          {
+            "name": "reach_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 4,
+              "title": "Reach Max"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MapCompany"
+                  },
+                  "title": "Response Listmapcompanies"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/companies/{company_id}/fit": {
+      "get": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Company Fit",
+        "description": "Why a company fits (domain, matched skills tied to confirmed work, the scout signals)\nand how you could reach it.",
+        "operationId": "getCompanyFit",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/companies/{company_id}/alumni": {
+      "post": {
+        "tags": [
+          "reach"
+        ],
+        "summary": "Set Alumni",
+        "description": "Owner tick: you know an alumnus there. Shown beside the ladder; never changes it.",
+        "operationId": "setCompanyAlumni",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlumniIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2934,6 +3216,30 @@
           "location"
         ],
         "title": "AddIn"
+      },
+      "AlumniIn": {
+        "properties": {
+          "alumni": {
+            "type": "boolean",
+            "title": "Alumni"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alumni"
+        ],
+        "title": "AlumniIn"
       },
       "BatchOut": {
         "properties": {
@@ -4779,6 +5085,156 @@
         ],
         "title": "ExtractionOut"
       },
+      "FitOut": {
+        "properties": {
+          "fit": {
+            "type": "integer",
+            "title": "Fit"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "domain_target": {
+            "type": "boolean",
+            "title": "Domain Target"
+          },
+          "domain_quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Quote"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillChip"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "skills_found": {
+            "type": "integer",
+            "title": "Skills Found"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/FitSignal"
+            },
+            "type": "array",
+            "title": "Signals"
+          },
+          "reach": {
+            "type": "integer",
+            "title": "Reach"
+          },
+          "reach_label": {
+            "type": "string",
+            "title": "Reach Label"
+          },
+          "rungs": {
+            "items": {
+              "$ref": "#/components/schemas/RungOut"
+            },
+            "type": "array",
+            "title": "Rungs"
+          },
+          "zone": {
+            "type": "string",
+            "title": "Zone"
+          },
+          "alumni": {
+            "type": "boolean",
+            "title": "Alumni"
+          },
+          "alumni_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alumni Note"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fit",
+          "domain",
+          "domain_target",
+          "domain_quote",
+          "skills",
+          "skills_found",
+          "signals",
+          "reach",
+          "reach_label",
+          "rungs",
+          "zone",
+          "alumni",
+          "alumni_note",
+          "snoozed_until"
+        ],
+        "title": "FitOut"
+      },
+      "FitSignal": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value",
+          "weight",
+          "note"
+        ],
+        "title": "FitSignal"
+      },
       "FollowupDue": {
         "properties": {
           "row": {
@@ -5214,6 +5670,195 @@
           "outcome"
         ],
         "title": "ManualOut"
+      },
+      "MapCell": {
+        "properties": {
+          "fit": {
+            "type": "integer",
+            "title": "Fit"
+          },
+          "reach": {
+            "type": "integer",
+            "title": "Reach"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fit",
+          "reach",
+          "count"
+        ],
+        "title": "MapCell"
+      },
+      "MapCompany": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "fit": {
+            "type": "integer",
+            "title": "Fit"
+          },
+          "reach": {
+            "type": "integer",
+            "title": "Reach"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "one_liner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Liner"
+          },
+          "alumni": {
+            "type": "boolean",
+            "title": "Alumni"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "fit",
+          "reach",
+          "domain",
+          "location",
+          "skills",
+          "one_liner",
+          "alumni"
+        ],
+        "title": "MapCompany"
+      },
+      "MapFacet": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "MapFacet"
+      },
+      "MapOut": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/MapCell"
+            },
+            "type": "array",
+            "title": "Cells"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "zones": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Zones"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/MapFacet"
+            },
+            "type": "array",
+            "title": "Domains"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/MapFacet"
+            },
+            "type": "array",
+            "title": "Locations"
+          },
+          "excluded": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Excluded"
+          },
+          "fit_zone": {
+            "type": "integer",
+            "title": "Fit Zone"
+          },
+          "reach_zone": {
+            "type": "integer",
+            "title": "Reach Zone"
+          },
+          "levels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Levels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cells",
+          "total",
+          "zones",
+          "domains",
+          "locations",
+          "excluded",
+          "fit_zone",
+          "reach_zone",
+          "levels"
+        ],
+        "title": "MapOut"
       },
       "NeedsContact": {
         "properties": {
@@ -7054,6 +7699,53 @@
         ],
         "title": "ReviewOut"
       },
+      "RungOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "ok",
+          "detail",
+          "url"
+        ],
+        "title": "RungOut"
+      },
       "SearchHit": {
         "properties": {
           "kind": {
@@ -7286,6 +7978,35 @@
           "value"
         ],
         "title": "Signal"
+      },
+      "SkillChip": {
+        "properties": {
+          "skill": {
+            "type": "string",
+            "title": "Skill"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "project_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Project Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill",
+          "projects",
+          "project_names"
+        ],
+        "title": "SkillChip"
       },
       "SkipIn": {
         "properties": {
