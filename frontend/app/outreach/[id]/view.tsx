@@ -4,7 +4,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useState } from "react";
 import { editOutreach, getOutreach, resolveOutreach, type OutreachDetail } from "@/lib/api";
-import { LoadError, Section } from "@/components/ui";
+import Link from "next/link";
+import { CompanyLink, LoadError, Page, Section } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { ApprovalCard, Sentences, StatusBadge } from "@/components/outreach";
 
 const EDITABLE = new Set(["READY", "DRAFTED", "NEEDS_HUMAN_EDIT"]);
@@ -33,34 +39,37 @@ function Editor({ d }: { d: OutreachDetail }) {
     },
   });
   return (
-    <Section title="Edit wording (validated again on save)">
-      <label className="block text-sm">
-        Subject
-        <input className="mt-1 w-full rounded border px-2 py-1" value={subject} onChange={(e) => setSubject(e.target.value)} />
-      </label>
+    <Section title="Edit wording" action={<span className="text-xs text-muted-foreground">checked again on save</span>}>
+      <div className="space-y-1.5">
+        <Label htmlFor="ed-subject">Subject</Label>
+        <Input id="ed-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+      </div>
       {draft.sentences.map((s, i) => (
-        <label key={i} className="block text-sm">
-          <span className="text-xs text-muted-foreground">
+        <div key={i} className="space-y-1.5">
+          <Label htmlFor={`ed-s${i}`} className="font-normal text-muted-foreground">
             {i + 1}. {s.kind}
-            {s.claim_ids?.length ? ` · ${s.claim_ids.join(", ")}` : ""}
-          </span>
-          <textarea
-            className="mt-1 w-full rounded border px-2 py-1"
+            {s.claim_ids?.length ? <span className="font-mono text-xs"> · {s.claim_ids.join(", ")}</span> : null}
+          </Label>
+          <Textarea
+            id={`ed-s${i}`}
             rows={2}
             value={texts[i]}
             onChange={(e) => setTexts(texts.map((t, j) => (j === i ? e.target.value : t)))}
           />
-        </label>
+        </div>
       ))}
-      <label className="block text-sm">
-        Override reason (only if you want to keep a version the validator rejects)
-        <input className="mt-1 w-full rounded border px-2 py-1" value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <button className="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-40" disabled={m.isPending} onClick={() => m.mutate()}>
-        Save and re-validate
-      </button>
+      <div className="space-y-1.5">
+        <Label htmlFor="ed-override">Override reason</Label>
+        <Input id="ed-override" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <p className="text-xs text-muted-foreground">Only if you want to keep a version the validator rejects.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={m.isPending} onClick={() => m.mutate()}>
+          {m.isPending ? "Saving…" : "Save and re-validate"}
+        </Button>
+        {m.data && <span role="status" className="text-sm text-success">Saved: {m.data.status}</span>}
+      </div>
       {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
-      {m.data && <p className="text-sm text-success">Saved: {m.data.status}</p>}
     </Section>
   );
 }
@@ -77,10 +86,10 @@ function Resolve({ id }: { id: number }) {
       <p className="text-sm">
         The send may or may not have gone out. Look in Gmail → Sent, then record what you saw. This never resends.
       </p>
-      <input className="w-full rounded border px-2 py-1 text-sm" placeholder="note" value={note} onChange={(e) => setNote(e.target.value)} />
-      <div className="flex gap-2">
-        <button className="rounded border px-3 py-1 text-sm" onClick={() => m.mutate(true)}>It is in Sent</button>
-        <button className="rounded border px-3 py-1 text-sm" onClick={() => m.mutate(false)}>It is not in Sent</button>
+      <Input aria-label="Note" placeholder="Note (what you saw)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={m.isPending} onClick={() => m.mutate(true)}>It is in Sent</Button>
+        <Button variant="outline" disabled={m.isPending} onClick={() => m.mutate(false)}>It is not in Sent</Button>
       </div>
       {m.data && <p className="text-sm">{m.data.message}</p>}
       {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
@@ -92,20 +101,42 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
   const q = useQuery({ queryKey: ["outreach", id], queryFn: () => getOutreach(id) });
   if (q.error) return <LoadError error={q.error} />;
-  if (!q.data) return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
+  if (!q.data)
+    return (
+      <Page width="narrow">
+        <Skeleton className="h-11 w-72" />
+        <Skeleton className="h-64 rounded-lg" />
+      </Page>
+    );
   const d = q.data;
   return (
-    <main className="mx-auto w-full max-w-5xl p-6 space-y-5">
-      <h1 className="flex flex-wrap items-baseline gap-2 text-xl font-semibold">
-        <StatusBadge value={d.status} /> {d.kind} · {d.contact_name} · {d.company_name}
-        {d.role_title ? ` · ${d.role_title}` : ""}
-      </h1>
+    <Page width="narrow">
+      <header className="space-y-1.5">
+        <p className="text-xs text-muted-foreground">
+          <Link href="/pipeline" className="hover:text-foreground hover:underline">
+            Outreach
+          </Link>{" "}
+          / #{d.id}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+            {d.company_id ? <CompanyLink id={d.company_id} name={d.company_name} /> : d.company_name}
+          </h1>
+          <StatusBadge value={d.status} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {d.kind} to {d.contact_name}
+          {d.role_title ? ` · ${d.role_title}` : ""}
+        </p>
+      </header>
       {d.status === "DRAFTED" ? (
         <ApprovalCard id={id} />
       ) : (
         d.draft && (
-          <Section title={`Draft v${d.draft.version} (${d.draft.origin})`}>
-            <p className="text-sm">Subject: {d.draft.subject}</p>
+          <Section title={<>Draft v{d.draft.version} <span className="font-normal text-muted-foreground">· {d.draft.origin}</span></>}>
+            <p className="text-sm">
+              <span className="text-muted-foreground">Subject</span> {d.draft.subject}
+            </p>
             <Sentences sentences={d.draft.sentences} />
             {d.draft.errors.length > 0 && (
               <ul className="list-disc pl-5 text-sm text-destructive">
@@ -128,20 +159,25 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
       )}
       {d.draft && EDITABLE.has(d.status) && <Editor key={`${d.draft.version}`} d={d} />}
       {d.status === "NEEDS_MANUAL_CHECK" && <Resolve id={id} />}
-      <Section title="Events">
+      <Section flush title="Events">
         {d.events.length === 0 ? (
-          <p className="text-sm text-muted-foreground">None yet.</p>
+          <p className="px-4 py-3 text-sm text-muted-foreground">None yet.</p>
         ) : (
-          <ul className="space-y-1 text-sm">
+          <ol className="divide-y text-sm">
             {d.events.map((e, i) => (
-              <li key={i}>
-                <span className="text-muted-foreground">{new Date(e.at).toLocaleString()}</span> {e.kind}{" "}
-                <span className="text-xs text-muted-foreground/70">{JSON.stringify(e.details)}</span>
+              <li key={i} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
+                <time dateTime={e.at} className="text-xs text-muted-foreground tabular-nums sm:pt-0.5">
+                  {new Date(e.at).toLocaleString()}
+                </time>
+                <div className="min-w-0">
+                  <span className="font-medium">{e.kind}</span>
+                  <div className="mt-0.5 font-mono text-xs break-all text-muted-foreground/80">{JSON.stringify(e.details)}</div>
+                </div>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
       </Section>
-    </main>
+    </Page>
   );
 }

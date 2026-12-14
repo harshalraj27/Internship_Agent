@@ -151,6 +151,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [searching, setSearching] = useState(false);
   return (
     <div className="flex min-h-screen">
+      {/* First stop for keyboard users: jump past the sidebar to the page itself. */}
+      <a
+        href="#content"
+        className="sr-only rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-panel focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+      >
+        Skip to content
+      </a>
       <SearchDialog pages={PAGES} open={searching} setOpen={setSearching} />
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col gap-4 border-r bg-sidebar px-3 pt-4 pb-3 lg:flex">
         <div className="flex items-center justify-between">
@@ -183,7 +190,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <ThemeToggle />
           </div>
         </header>
-        {children}
+        <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+          {children}
+        </div>
       </div>
     </div>
   );

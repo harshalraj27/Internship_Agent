@@ -1,0 +1,24 @@
+# Dashboard redesign screenshots
+
+Taken from a sandbox copy of the database (`sandbox-api` on :8100), never the live API.
+
+| Folder | What it shows |
+| --- | --- |
+| `step1/` … `step5/` | Before/after pairs for each redesign step (foundations, Today, Outreach, company page, other pages). |
+| `final/` | Every page after step 6, light and dark, at 1440 px and 390 px: `<page>-<theme>-<width>.png`. |
+| `final/before/` | The six core pages before the redesign began (1440 px only). |
+
+## The 390 px images in step1–step5 are wrong
+
+They were taken with `msedge --headless --window-size=390,…`. Headless Edge on Windows has a
+minimum window width of 518 px, so those pages were laid out at 518 px and cropped to 390: the
+right edge is cut off. The pages themselves were checked at 375 and 390 px in the browser pane
+(no sideways scroll), so the bug was in the screenshots, not the layout.
+
+From step 6 on, `frontend/scripts/shots.mjs` drives Edge over the DevTools protocol and uses
+device emulation, which gives a true 390 px layout (and logs `OVERFLOW` if a page is wider than
+the screen). Use `final/*-390.png` for phone layouts. The pre-redesign phone shots had the same
+problem, so `final/before/` keeps only the 1440 px ones.
+
+Re-shoot: `bash frontend/scripts/shots.sh <out-dir> http://localhost:3100 / /pipeline …`
+(or `node scripts/shots.mjs` from `frontend/` in PowerShell).

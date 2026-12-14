@@ -9,7 +9,10 @@ import {
   type LabelIn,
   type OpportunityDetail,
 } from "@/lib/api";
-import { Badge, Bar, CompanyLink, LoadError, Section, fmtDate } from "@/components/ui";
+import Link from "next/link";
+import { Badge, Bar, CompanyLink, LoadError, Page, Section, fmtDate } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const DIMS = ["skill_overlap", "project_relevance", "role_alignment", "experience", "preference"];
 
@@ -37,35 +40,38 @@ function LabelBar({ id, label, verdict }: { id: number; label: OpportunityDetail
     mutationFn: (body: Partial<LabelIn>) => labelOpportunity(id, body),
     onSuccess: (d) => qc.setQueryData(["opportunity", String(id)], d),
   });
-  const btn = (on: boolean) =>
-    `rounded border px-2 py-0.5 text-sm disabled:opacity-40 ${on ? "border-primary bg-primary text-primary-foreground" : ""}`;
   const stale = label?.eligibility_correct != null && label.verdict_at_label !== verdict;
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
-      <span className="text-muted-foreground">Label · would you apply?</span>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm shadow-panel">
+      <span className="text-muted-foreground">Would you apply?</span>
       {RELEVANCE.map((r) => (
-        <button
+        <Button
           key={r}
-          className={btn(label?.relevance === r)}
+          size="xs"
+          variant={label?.relevance === r ? "default" : "outline"}
+          aria-pressed={label?.relevance === r}
           disabled={set.isPending}
           onClick={() => set.mutate({ relevance: label?.relevance === r ? null : r })}
         >
           {r}
-        </button>
+        </Button>
       ))}
-      <span className="pl-3 text-muted-foreground" title="UNCERTAIN is correct when the JD really leaves it open">
+      <span className="text-muted-foreground sm:pl-4" title="UNCERTAIN is correct when the JD really leaves it open">
         Is “{verdict ?? "—"}” right?
       </span>
       {([true, false] as const).map((v) => (
-        <button
+        <Button
           key={String(v)}
-          className={btn(label?.eligibility_correct === v)}
+          size="xs"
+          variant={label?.eligibility_correct === v ? "default" : "outline"}
+          aria-pressed={label?.eligibility_correct === v}
           disabled={set.isPending || !verdict}
           onClick={() => set.mutate({ eligibility_correct: label?.eligibility_correct === v ? null : v })}
         >
           {v ? "yes" : "no"}
-        </button>
+        </Button>
       ))}
+      <span className="w-full text-xs text-muted-foreground">Your labels feed <code>ia eval jds</code>. Click a choice again to clear it.</span>
       {stale && <span className="text-warning">judged on {label?.verdict_at_label}; verdict changed since</span>}
       {set.error && <span className="text-destructive">{(set.error as Error).message}</span>}
     </div>
@@ -85,66 +91,99 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
   });
   if (q.error) return <LoadError error={q.error} />;
   const o = q.data;
-  if (!o) return <main className="p-6 text-sm text-muted-foreground">Loading…</main>;
+  if (!o)
+    return (
+      <Page>
+        <Skeleton className="h-11 w-96" />
+        <Skeleton className="h-64 rounded-lg" />
+      </Page>
+    );
   const ex = (o.extraction?.output ?? {}) as Record<string, unknown>;
   const groups = Array.isArray(ex.skill_groups_one_of) ? (ex.skill_groups_one_of as { quote: string; options: string[] }[]) : [];
 
   return (
-    <main className="mx-auto w-full max-w-6xl p-6 space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">{o.title}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <CompanyLink id={o.company_id} name={o.company_name} /> · {o.location} · <Badge value={o.status} />
-          <Badge value={o.verdict} />
-          {o.is_research && <Badge value="research" />}
-          <span>score {o.score ?? "—"}</span>
-          {o.variant_id && <span>· resume: {o.variant_id}</span>}
+    <Page>
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-xs text-muted-foreground">
+            <Link href="/opportunities" className="hover:text-foreground hover:underline">
+              Opportunities
+            </Link>{" "}
+            / #{o.id}
+          </p>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{o.title}</h1>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">
+              <CompanyLink id={o.company_id} name={o.company_name} />
+            </span>
+            <span>· {o.location}</span>
+            <Badge value={o.status} />
+            <Badge value={o.verdict} />
+            {o.is_research && <Badge value="research" />}
+            <span>
+              · score <span className="font-medium text-foreground tabular-nums">{o.score ?? "—"}</span>
+            </span>
+            {o.variant_id && <span>· resume {o.variant_id}</span>}
+          </div>
         </div>
-        <div className="flex gap-2 pt-2">
+        <div className="flex items-center gap-2">
           {(["SHORTLISTED", "SKIPPED"] as const).map((s) => (
-            <button
+            <Button
               key={s}
-              className="rounded border px-2 py-0.5 text-sm disabled:opacity-40"
+              variant={s === "SHORTLISTED" ? "default" : "outline"}
               disabled={o.status === s || o.status === "CLOSED" || move.isPending}
               onClick={() => move.mutate(s)}
             >
               {s === "SHORTLISTED" ? "Shortlist" : "Skip"}
-            </button>
+            </Button>
           ))}
-          {move.error && <span className="text-sm text-destructive">{(move.error as Error).message}</span>}
         </div>
-        <LabelBar id={Number(id)} label={o.label} verdict={o.verdict} />
-      </div>
+        {move.error && <p className="w-full text-sm text-destructive">{(move.error as Error).message}</p>}
+      </header>
+      <LabelBar id={Number(id)} label={o.label} verdict={o.verdict} />
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Section title={`Eligibility: ${o.verdict ?? "not checked"} (rules ${o.rules_version ?? "—"})`}>
-          <ul className="space-y-2 text-sm">
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Section
+          flush
+          title={<>Eligibility <span className="font-normal text-muted-foreground">· {o.verdict ?? "not checked"}</span></>}
+          action={<span className="text-xs text-muted-foreground">rules {o.rules_version ?? "—"}</span>}
+        >
+          <ul className="divide-y text-sm">
             {o.reasons.map((r, i) => (
-              <li key={i}>
-                <Badge value={r.verdict} /> <span className="font-medium">{r.rule}</span>: {r.reason}
-                {r.quote && <blockquote className="mt-1 border-l-2 pl-2 text-muted-foreground">“{r.quote}”</blockquote>}
+              <li key={i} className="space-y-1 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge value={r.verdict} />
+                  <span className="font-medium">{r.rule}</span>
+                </div>
+                <p className="text-muted-foreground">{r.reason}</p>
+                {r.quote && <blockquote className="border-l-2 pl-3 text-xs text-muted-foreground">“{r.quote}”</blockquote>}
               </li>
             ))}
           </ul>
         </Section>
 
-        <Section title={`Score ${o.score ?? "—"} (weights ${o.weights_version ?? "—"})`}>
-          <table className="w-full text-sm">
-            <tbody>
-              {DIMS.filter((d) => o.dims[d]).map((d) => (
-                <tr key={d} className="border-t">
-                  <td className="py-1 pr-3">{d.replace("_", " ")}</td>
-                  <td className="py-1 pr-3">
-                    <Bar value={o.dims[d].score} />
-                  </td>
-                  <td className="py-1 pr-3 tabular-nums">
-                    {o.dims[d].score.toFixed(2)} × {o.dims[d].weight}
-                  </td>
-                  <td className="py-1 text-muted-foreground">{o.dims[d].note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <Section
+          title={<>Score <span className="font-normal text-muted-foreground">· {o.score ?? "—"}</span></>}
+          action={<span className="text-xs text-muted-foreground">weights {o.weights_version ?? "—"}</span>}
+        >
+          <div className="-mx-4 -mt-4 overflow-x-auto border-b">
+            <table className="data-table min-w-[420px]">
+              <tbody>
+                {DIMS.filter((d) => o.dims[d]).map((d) => (
+                  <tr key={d}>
+                    <td className="capitalize">{d.replace("_", " ")}</td>
+                    <td>
+                      <Bar value={o.dims[d].score} />
+                    </td>
+                    <td className="text-right whitespace-nowrap">
+                      {o.dims[d].score.toFixed(2)} × {o.dims[d].weight}
+                    </td>
+                    <td className="text-xs text-muted-foreground">{o.dims[d].note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="text-sm">{o.explanation}</p>
           <List label="Matched" items={o.matched} />
           <List label="Missing" items={o.missing} />
@@ -164,11 +203,19 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
       </div>
 
       <Section
-        title={`Extracted requirements${o.extraction ? ` · ${o.extraction.backend}${o.extraction.provisional ? " (provisional)" : ""} · ${o.extraction.prompt_version}` : ""}`}
+        title="Extracted requirements"
+        action={
+          o.extraction && (
+            <span className="text-xs text-muted-foreground">
+              {o.extraction.backend}
+              {o.extraction.provisional ? " (provisional)" : ""} · {o.extraction.prompt_version}
+            </span>
+          )
+        }
       >
         {!o.extraction && <p className="text-sm text-muted-foreground">Not extracted yet.</p>}
         {o.extraction && (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             <List label="Required" items={ex.skills_required} />
             {groups.length > 0 && (
               <div>
@@ -196,33 +243,48 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
         )}
       </Section>
 
-      <Section title="Provenance">
-        <table className="w-full text-sm">
-          <tbody>
-            {o.source_rows.map((s) => (
-              <tr key={`${s.source}-${s.external_id}`} className="border-t">
-                <td className="py-1 pr-3">{s.source}</td>
-                <td className="py-1 pr-3 font-mono text-xs">{s.external_id}</td>
-                <td className="py-1 pr-3 max-w-96 truncate">
-                  {s.url && (
-                    <a href={s.url} target="_blank" rel="noreferrer" className="underline">
-                      {s.url}
-                    </a>
-                  )}
-                </td>
-                <td className="py-1 text-muted-foreground">fetched {fmtDate(s.fetched_at)}</td>
+      <Section
+        flush
+        title="Provenance"
+        action={
+          <span className="text-xs text-muted-foreground">
+            first seen {fmtDate(o.first_seen_at)} · last seen {fmtDate(o.last_seen_at)}
+          </span>
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="data-table min-w-[560px]">
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>ID</th>
+                <th>URL</th>
+                <th className="text-right">Fetched</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="text-xs text-muted-foreground">
-          first seen {fmtDate(o.first_seen_at)} · last seen {fmtDate(o.last_seen_at)}
-        </p>
+            </thead>
+            <tbody>
+              {o.source_rows.map((s) => (
+                <tr key={`${s.source}-${s.external_id}`}>
+                  <td>{s.source}</td>
+                  <td className="font-mono text-xs">{s.external_id}</td>
+                  <td className="max-w-96 truncate">
+                    {s.url && (
+                      <a href={s.url} target="_blank" rel="noreferrer" className="underline decoration-border underline-offset-2 hover:decoration-foreground">
+                        {s.url}
+                      </a>
+                    )}
+                  </td>
+                  <td className="text-right text-xs whitespace-nowrap text-muted-foreground">{fmtDate(s.fetched_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
-      <Section title="Job description (as fetched)">
-        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap text-sm text-foreground/80">{o.jd_text}</pre>
+      <Section title="Job description" action={<span className="text-xs text-muted-foreground">as fetched</span>}>
+        <pre className="max-h-[32rem] max-w-[80ch] overflow-auto font-sans text-sm leading-relaxed whitespace-pre-wrap text-foreground/85">{o.jd_text}</pre>
       </Section>
-    </main>
+    </Page>
   );
 }

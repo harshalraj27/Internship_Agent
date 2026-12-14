@@ -156,9 +156,9 @@ export default function ProfilePage() {
 function ConflictRow({ c }: { c: Conflict }) {
   return (
     <div className="px-4 py-3 text-sm">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge value={c.status} />
-        <span className="font-mono text-xs text-muted-foreground">{c.key}</span>
+        <span className="min-w-0 font-mono text-xs break-all text-muted-foreground">{c.key}</span>
         <span className="text-xs text-muted-foreground/70">{c.kind}</span>
       </div>
       <p className="mt-1">{c.summary}</p>
