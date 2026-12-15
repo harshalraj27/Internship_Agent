@@ -18,7 +18,7 @@ def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
     body = r.json()
-    assert body["status"] == "ok" and body["db_revision"] == body["db_head"] == "0006"
+    assert body["status"] == "ok" and body["db_revision"] == body["db_head"] == "0010"
 
 
 def test_foreign_host_header_rejected(cfg):

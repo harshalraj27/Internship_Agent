@@ -1,0 +1,182 @@
+# Phase 4 discovery, contact proposals, composition defaults, daily run and email approvals
+# (decision 018). Nothing personal belongs here.
+
+yc:
+  # Every active company, hiring or not (owner, 2026-12-10): isHiring is only a score bonus.
+  all_url: https://raw.githubusercontent.com/yc-oss/api/main/companies/all.json
+  all_refresh_days: 7
+  status: [Active]
+  team_size: [3, 500]          # inclusive; unknown size passes
+  # A company is kept if any tag/industry/subindustry contains one of these (case-insensitive).
+  tags_any:
+    - artificial intelligence
+    - machine learning
+    - generative ai
+    - ai
+    - llm
+    - developer tools
+    - infrastructure
+    - devops
+    - data engineering
+    - analytics
+    - b2b
+    - saas
+    - fintech infrastructure
+    - api
+    - search
+    - nlp
+    - automation
+
+hn:
+  enabled: true
+  # HN's official Algolia API: search finds the thread; /items/<id> returns it whole (one
+  # request instead of one Firebase call per comment).
+  search_url: https://hn.algolia.com/api/v1/search_by_date
+  thread_author: whoishiring
+  max_comments: 600            # top-level comments read per thread (safety cap)
+
+locations:
+  # Indian places are matched by the same rule as job boards (roles.is_india).
+  remote_terms: [remote, fully remote, remote-first, work from anywhere, distributed]
+  # Remote posts that exclude India: treated as ABROAD_ONSITE (work authorization).
+  remote_excluding_terms:
+    - us only
+    - u.s. only
+    - usa only
+    - us-only
+    - remote (us)
+    - remote us
+    - remote (usa)
+    - us/canada only
+    - eu only
+    - uk only
+    - must be located in the us
+    - must reside in the us
+    - us time zones only
+    - north america only
+
+probe:
+  enabled: true
+  kinds: [greenhouse, lever, ashby]
+  max_slugs: 4                 # slug guesses per company per ATS
+
+contacts:
+  # Local parts never used as sendable contacts.
+  excluded_locals: [support, billing, privacy, legal, security, noreply, no-reply,
+                    donotreply, abuse, press, media, pr, sales, invoices, accounts,
+                    help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon,
+                    care, customercare, customer, customersupport, developers, dev, api,
+                    feedback, grievance, grievances, orders, returns, refunds, partners,
+                    partnerships, investors, ir, admin, demo, root, notifications, alerts]
+  # press@ may be kept (low priority) only when it's the company's only address AND the page
+  # invites general contact.
+  press_fallback_locals: [press]
+  general_contact_phrases: [contact us, get in touch, reach out, write to us, email us]
+  # Lower = preferred within a company.
+  priority:
+    founder_named: 10
+    founders: 20
+    careers: 30
+    jobs: 30
+    hiring: 30
+    talent: 30
+    hello: 40
+    team: 40
+    humans: 40
+    hi: 40
+    contact: 45
+    info: 50
+    other: 60
+    press_fallback: 90
+  github_org_members: true     # needs GITHUB_TOKEN (free, read-only); skipped without it
+  # Deeper search (contact_sources.py) for this many best-fit companies without an address.
+  deep_per_run: 20
+  # Context check (owner, 2026-12-09): the text around an auto-found address (its evidence
+  # quote, ~80 characters each side) must be neutral or about hiring/founders (careers, jobs,
+  # hiring, join, founders, team). If it names one of these, the contact gets low priority and
+  # `ia daily` never queues it (the owner still can, by hand).
+  off_topic_terms: [customer, customers, client, clients, sales, demo, demos, support,
+                    partner, partners, partnership, partnerships, introduction, introductions,
+                    introduce, intro, insurance claim, insurance claims, claims, billing,
+                    pricing, refund, refunds, complaint, complaints, enquiry, enquiries,
+                    inquiry, inquiries, book a call, use case, use cases,
+                    "fraud*", "scam*", suspicious, phishing, "impersonat*"]   # * = any ending
+  # Shared inboxes that are low priority (never auto-queued) unless the address is on one of the
+  # company's careers/jobs/join pages (owner, 2026-12-10).
+  generic_locals: [contactus, contact, info, hello]
+  # Other inboxes that are certainly shared (the greeting may name the founders).
+  shared_locals: [team, founders, hi, hey, start, join, jobs, careers, engineering]
+  # A generic inbox is also allowed when (owner, 2026-12-10) the company is in a target domain with a known team size up to this:
+  generic_ok_team_size: 50
+  off_topic_priority: 95
+
+compose:
+  # First rule whose tags match picks the lead project (company tags + one-liner + pages).
+  lead_project:
+    # research-internship-ddpm is never a lead project (owner, 2026-12-09): see supporting.
+    - project: fact-verification
+      terms: [retrieval, rag, search, nlp, document, documents, legal, compliance,
+              verification, knowledge, fact]
+    - project: agentic-debugger
+      terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,
+              automation, code, coding, api, backend, b2b]
+  default_project: agentic-debugger
+  # Owner rule (2026-12-09): the research internship is never the lead. At most ONE supporting
+  # sentence, after a lead-project sentence, past tense, no results (no numbers), and only when
+  # the company's tags/description match these terms. Otherwise it is not cited at all.
+  supporting:
+    project: research-internship-ddpm
+    terms: [ev, electric vehicle, energy, battery, batteries, time series, time-series,
+            generative ai, generative, machine learning, ml, modelling, modeling]
+  variant:
+    - variant: backend_sde
+      terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,
+              backend, api, automation, b2b, saas, fintech]
+    - variant: ml_genai
+      terms: [machine learning, ml, research, data, analytics, nlp, computer vision,
+              generative ai, llm, ai]
+  default_variant: ml_genai
+  # A suggestion since 2026-12-12 (decision 024): a plain short subject is better.
+  subject_prefix: "Summer 2027 intern: "
+  subject_suffix: " (IIT Roorkee)"
+  # Cited in every first email when CONFIRMED (owner, 2026-12-09: availability claim).
+  required_claims: [C-PROFILE-017]
+
+daily:
+  schedule_time: "08:30"       # local time (Asia/Kolkata)
+  task_name: InternshipAgentDaily
+  wake_to_run: true             # wake the PC from sleep (needs wake timers on in the power plan)
+
+dashboard:
+  autostart: true                 # `ia up` at logon: API + dashboard (Task Scheduler)
+  task_name: InternshipAgentDashboard
+
+approvals:
+  enabled: true
+  send_window: ["09:00", "21:00"]   # local; an APPROVE outside it is held
+  reply_valid_hours: 48
+  undo_seconds: 60                  # an approved email waits this long (Undo) before it can go
+  poll_seconds: 180                 # inside `ia serve`
+  schedule_every_minutes: 10        # Task Scheduler, inside the send window
+  task_name: InternshipAgentApprovals
+
+# Investor portfolio pages (discovery/portfolios.py; owner, 2026-12-10). `link`: path of a company
+# page on the list; `title_drop`: the part of a company page's title that is the investor's name.
+# Companies are taken as India-based unless their page names another region.
+extra_sources:
+  - {name: peakxv, label: Peak XV, list_url: "https://www.peakxv.com/our-companies",
+     link: "/companies/[a-z0-9-]+", title_drop: [peak xv], refresh_days: 30}
+  - {name: surge, label: Peak XV Surge, list_url: "https://surge.peakxv.com/companies",
+     link: "/companies/[a-z0-9-]+", title_drop: [peak xv], refresh_days: 30}
+  # Accel's list is global; `require`: the company page names an Accel partner based in India.
+  - {name: accel_india, label: Accel India, refresh_days: 30, title_drop: [accel],
+     list_url: "https://www.accel.com/sitemap.xml", link: "/companies/[a-z0-9-]+",
+     require: "based in\\s+(bangalore|bengaluru|india)"}
+  - {name: elevation, label: Elevation, list_url: "https://www.elevationcapital.com/portfolio",
+     link: "/portfolio/[a-z0-9-]+", title_drop: [elevation capital], refresh_days: 30}
+  - {name: blume, label: Blume, list_url: "https://blume.vc/startups", link: "/[a-z0-9-]+",
+     title_drop: [blume], refresh_days: 30, pause_s: 2,
+     skip: [startups, exits, spotlight, funds, library, about, contact, team, jobs, news, events]}
+  - {name: lightspeed_india, label: Lightspeed India, refresh_days: 30,
+     list_url: "https://lsip.com/companies/?investments=lsip",
+     link: "/company/[a-z0-9-]+", title_drop: [lightspeed]}

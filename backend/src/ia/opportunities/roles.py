@@ -174,9 +174,13 @@ VARIANT_TAGS: dict[str, set[str]] = {
 _INTERN = re.compile(r"\b(intern(ship)?s?|co-?op)\b", re.I)
 _INDIA = re.compile(
     r"\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|gurgaon|gurugram|noida|"
-    r"(new )?delhi|chennai|ahmedabad|kolkata|jaipur|kochi|indore|chandigarh)\b",
+    r"(new )?delhi|chennai|ahmedabad|kolkata|jaipur|kochi|indore|chandigarh|"
+    r"bombay|madras|calcutta|cochin|secunderabad|mysore|mysuru|coimbatore|trivandrum|"
+    r"thiruvananthapuram|faridabad|ghaziabad|mohali)\b",
     re.I,
 )
+_NCR = re.compile(r"\bncr\b", re.I)  # also the name of Metro Manila region
+_NOT_DELHI_NCR = re.compile(r"\b(philippines|manila|makati|taguig|quezon)\b", re.I)
 _REMOTE = re.compile(r"\bremote\b", re.I)
 _DEGREE_ONLY = re.compile(r"\b(phd|ph\.d|doctoral|mba|high school)\b", re.I)
 
@@ -208,7 +212,9 @@ def is_intern(title: str, employment_type: str = "") -> bool:
 
 
 def is_india(location: str) -> bool:
-    return bool(_INDIA.search(location or ""))
+    loc = location or ""
+    return bool(_INDIA.search(loc)) or (
+        bool(_NCR.search(loc)) and not _NOT_DELHI_NCR.search(loc))  # fmt: skip
 
 
 _REMOTE_ONLY = re.compile(r"^(fully |100% )?(remote|anywhere|worldwide|global)( work)?$", re.I)

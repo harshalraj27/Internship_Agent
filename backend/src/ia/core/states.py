@@ -52,21 +52,27 @@ OPPORTUNITY: dict[str, set[str]] = {
 #   AWAITING_AI   in an exported Claude Code batch (stays here for the one revise round)
 #   READY         a draft passed the validator; no Gmail draft yet (Gmail not set up)
 #   DRAFTED       the Gmail draft exists and its content hash is stored: Approval queue
+#   APPROVED      the owner approved this exact hash (dashboard, bulk, email or CLI); send.send_due
+#                 sends it after the undo period, inside the send window, under the cap.
+#                 Undo -> DRAFTED until the send starts (decision 025)
 #   NEEDS_HUMAN_EDIT  failed twice in batches, or an owner edit failed the validator
 #   SENDING       persisted BEFORE drafts.send is called; never sent again from here
 #   SENT / NEEDS_MANUAL_CHECK   result of the send or of reconciling an unknown result
 #   REPLIED / BOUNCED          from `ia sync`
+# DRAFTED -> QUEUED: the owner replied REVISE to an approval email (notes go to the next batch).
 # SENDING -> DRAFTED only when Gmail answered with a definite error (the message was not sent).
 OUTREACH: dict[str, set[str]] = {
-    "QUEUED": {"AWAITING_AI", "CANCELLED"},
+    "QUEUED": {"AWAITING_AI", "READY", "CANCELLED"},  # READY: owner-dictated email, no batch
     "AWAITING_AI": {"READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "QUEUED", "CANCELLED"},
     "READY": {"DRAFTED", "NEEDS_HUMAN_EDIT", "CANCELLED"},
-    "DRAFTED": {"READY", "DRAFTED", "SENDING", "NEEDS_HUMAN_EDIT", "CANCELLED"},
+    "DRAFTED": {"READY", "DRAFTED", "APPROVED", "SENDING", "NEEDS_HUMAN_EDIT", "QUEUED",
+                "CANCELLED"},
+    "APPROVED": {"SENDING", "DRAFTED", "CANCELLED"},
     "NEEDS_HUMAN_EDIT": {"READY", "DRAFTED", "CANCELLED"},
     "SENDING": {"SENT", "NEEDS_MANUAL_CHECK", "DRAFTED"},
     "NEEDS_MANUAL_CHECK": {"SENT", "CANCELLED"},
     "SENT": {"REPLIED", "BOUNCED"},
-    "REPLIED": set(),
+    "REPLIED": {"SENT"},  # only `sync.recheck_replies`: the "reply" was an auto-reply
     "BOUNCED": set(),
     "CANCELLED": set(),
 }

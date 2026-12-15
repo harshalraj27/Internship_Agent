@@ -87,7 +87,8 @@ export type ActionOut = S["ActionOut"];
 export type BatchOut = S["BatchOut"];
 export type SentenceOut = S["SentenceOut"];
 
-export const listContacts = () => request<Contact[]>("/contacts");
+export const listContacts = (companyId?: string) =>
+  request<Contact[]>(companyId ? `/contacts?company_id=${encodeURIComponent(companyId)}` : "/contacts");
 export const addContact = (body: ContactIn) => send<Contact>("POST", "/contacts", body);
 export const importContacts = (csv_text: string) =>
   send<{ added: string[]; skipped: string[]; failed: string[] }>("POST", "/contacts/import", { csv_text });
@@ -102,16 +103,140 @@ export const editOutreach = (
   body: { subject: string; sentences: Record<string, unknown>[]; override_reason?: string | null },
 ) => send<OutreachDetail>("POST", `/outreach/${id}/edit`, body);
 export const resetOutreach = (id: number) => send<OutreachRow>("POST", `/outreach/${id}/reset`, {});
-export const cancelOutreach = (id: number, reason: string) =>
-  send<OutreachRow>("POST", `/outreach/${id}/cancel`, { reason });
+export const SKIP_REASONS = [
+  ["wrong_domain", "Wrong domain"],
+  ["weak_contact", "Weak contact"],
+  ["too_big", "Too big"],
+  ["contacted_elsewhere", "Contacted elsewhere"],
+  ["other", "Other"],
+] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number][0];
+export const cancelOutreach = (id: number, reason: string, skip_reason?: SkipReason) =>
+  send<OutreachRow>("POST", `/outreach/${id}/cancel`, { reason, skip_reason: skip_reason ?? null });
+
+export const OUTCOMES = [
+  ["interested", "Interested"],
+  ["call", "Call"],
+  ["referred", "Referred"],
+  ["not_now", "Not now"],
+  ["rejected", "Rejected"],
+  ["no_reply", "No reply"],
+] as const;
+export type Outcome = (typeof OUTCOMES)[number][0];
+export const setReplyOutcome = (id: number, outcome: Outcome | null) =>
+  send<OutreachRow>("POST", `/outreach/${id}/outcome`, { outcome });
+export type PreviewOut = S["PreviewOut"];
+export const previewEdit = (id: number, subject: string, sentences: Record<string, unknown>[]) =>
+  send<PreviewOut>("POST", `/outreach/${id}/preview`, { subject, sentences });
+export type ManualOut = S["ManualOut"];
+export type ManualIn = S["ManualIn"];
+export const listManual = () => request<ManualOut[]>("/manual");
+export const logManual = (body: ManualIn) => send<ManualOut>("POST", "/manual", body);
+export const setManualOutcome = (id: number, outcome: Outcome | null) =>
+  send<ManualOut>("POST", `/manual/${id}/outcome`, { outcome });
+export type TimelineItem = S["TimelineItem"];
+export const companyTimeline = (id: string) =>
+  request<TimelineItem[]>(`/companies/${encodeURIComponent(id)}/timeline`);
+export const reconnectGmail = () => send<ActionOut>("POST", "/gmail/reconnect", {});
+export type FollowupDue = S["FollowupDue"];
 export const exportOutreach = () => send<ActionOut>("POST", "/outreach/export", {});
 export const pushDrafts = () => send<ActionOut>("POST", "/outreach/drafts", {});
-// The per-email approval: sends only if `content_hash` is the hash you were shown.
-export const approveAndSend = (id: number, content_hash: string) =>
-  send<ActionOut>("POST", `/outreach/${id}/send`, { content_hash });
+// Approving never sends by itself (decision 025): the email becomes APPROVED for the exact hash
+// you were shown and goes out after the undo period, inside the send window, under the cap.
+export const approveOutreach = (id: number, content_hash: string) =>
+  send<ActionOut>("POST", `/outreach/${id}/approve`, { content_hash });
+export const undoApproval = (id: number) => send<ActionOut>("POST", `/outreach/${id}/undo`, {});
+// Records that you opened this exact version: only opened emails can be bulk-approved.
+export const markOpened = (id: number, content_hash: string) =>
+  send<ActionOut>("POST", `/outreach/${id}/opened`, { content_hash });
+export type BulkResult = S["BulkResult"];
+export const approveBulk = (items: { id: number; content_hash: string }[]) =>
+  send<BulkResult[]>("POST", "/outreach/approve-bulk", { items });
 export const resolveOutreach = (id: number, sent: boolean, note: string) =>
   send<ActionOut>("POST", `/outreach/${id}/resolve`, { sent, note });
 export const syncGmail = () => send<ActionOut>("POST", "/sync", {});
-export const getToday = () => request<Today>("/today");
+// Defaults keep the page working against an API started before decision 025 (restart `ia serve`).
+export const getToday = () =>
+  request<Today>("/today").then((t) => ({
+    ...t,
+    approved: t.approved ?? [],
+    send_window: t.send_window ?? ["09:00", "21:00"],
+    in_window: t.in_window ?? false,
+    next_send: t.next_send ?? null,
+    followups_due: t.followups_due ?? [],
+    manual_recent: t.manual_recent ?? [],
+  }));
 export const getPipeline = () => request<Pipeline>("/pipeline");
 export const listBatches = () => request<BatchOut[]>("/batches");
+
+// ---- Phase 4: discovery, proposed contacts, X manual assist, Today extras
+export type DiscoverRow = S["DiscoverRow"];
+export type ProposedContact = S["ProposedContact"];
+export type XIn = S["XIn"];
+export type XOut = S["XOut"];
+export type DmOut = S["DmOut"];
+export type TodayExtra = S["TodayExtra"];
+
+export const listDiscover = (bucket?: string, hidden = false) =>
+  request<DiscoverRow[]>(`/discover?hidden=${hidden}${bucket ? `&bucket=${bucket}` : ""}`);
+export const hideCompany = (id: string, hidden: boolean, reason: string) =>
+  send<null>("POST", `/companies/${encodeURIComponent(id)}/hide`, { hidden, reason });
+export const listProposedContacts = () => request<ProposedContact[]>("/contacts/proposed");
+export const addFromX = (body: XIn) => send<XOut>("POST", "/x", body);
+// The tool never sends DMs: copy, then tell it you sent it yourself in X.
+export const dmCopy = (id: number) => send<DmOut>("POST", `/outreach/${id}/dm-copy`, {});
+export const dmSent = (id: number) => send<DmOut>("POST", `/outreach/${id}/dm-sent`, {});
+export const dmReply = (id: number, note: string) => send<DmOut>("POST", `/outreach/${id}/dm-reply`, { note });
+export type XFounders = S["XFounders"];
+export const getXFounders = () => request<XFounders>("/x-founders");
+export const xFounderSent = (company: string, founder: string) =>
+  send<DmOut>("POST", `/x-founders/${encodeURIComponent(company)}/sent`, { founder });
+export const getTodayExtra = () => request<TodayExtra>("/today/extra");
+export type PollerOut = S["PollerOut"];
+export type Activity = S["Activity"];
+export const getActivity = (weeks = 26) => request<Activity>(`/activity?weeks=${weeks}`);
+// Results by channel (decision 027): reply rate, time to reply, contacts per week.
+export type Results = S["ResultsOut"];
+export type ChannelResult = S["ChannelResult"];
+export const getResults = (weeks = 12) => request<Results>(`/results?weeks=${weeks}`);
+
+// Ctrl+K search: companies, contacts, outreach #id.
+export type SearchHit = S["SearchHit"];
+export const search = (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`);
+
+// Step 8 (decision 028): opportunity map, why a company fits, reachability, alumni tick.
+export type OpportunityMap = S["MapOut"];
+export type MapCompany = S["MapCompany"];
+export type CompanyFit = S["FitOut"];
+export type MapFilter = { domain?: string; location?: string };
+const qs = (o: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+export const getOpportunityMap = (f: MapFilter) => request<OpportunityMap>(`/map${qs(f)}`);
+export const listMapCompanies = (
+  f: MapFilter & { fit_min: number; fit_max: number; reach_min: number; reach_max: number },
+) => request<MapCompany[]>(`/map/companies${qs(f)}`);
+export const getCompanyFit = (id: string) => request<CompanyFit>(`/companies/${encodeURIComponent(id)}/fit`);
+export const setCompanyAlumni = (id: string, alumni: boolean, note?: string) =>
+  send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/alumni`, { alumni, note });
+
+// Step 9: one week of outreach, same rules as Results, rates behind a sample-size guard.
+export type Wrapped = S["WrappedOut"];
+export const getWrapped = (week?: string) => request<Wrapped>(`/wrapped${week ? `?week=${week}` : ""}`);
+
+// Step 10: snooze (decision 028). `ia daily` skips the company until the date.
+export const snoozeCompany = (id: string, until: string, reason: string, pause_followups: boolean) =>
+  send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/snooze`, { until, reason, pause_followups });
+export const unsnoozeCompany = (id: string) =>
+  send<CompanyFit>("POST", `/companies/${encodeURIComponent(id)}/unsnooze`, {});
+
+// Cached favicon from the company's own site (`ia favicons`); the API never fetches on view.
+export const faviconUrl = (id: string) => `${API_URL}/companies/${encodeURIComponent(id)}/favicon`;
+
+// Step 10: what you changed from Claude's version, and "save as style example" (owner click only).
+export type EditDiff = S["EditDiffOut"];
+export const getOutreachDiff = (id: number) => request<EditDiff | null>(`/outreach/${id}/diff`);
+export const saveStyleExample = (id: number) => send<S["ExampleOut"]>("POST", `/outreach/${id}/style-example`, {});

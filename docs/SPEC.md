@@ -311,11 +311,26 @@ Dashboard: **Contacts**, **Approval queue**, **Sent** (history with role, varian
 
 **As built (2026-12-08, decision 015):** rows start in `QUEUED` and move to `AWAITING_AI` when exported in a batch. Word limits per kind: cold 150, referral 170, application 120, speculative 150, follow-up 90. Contacts without an email are kept (`sendable = false`). The main screen is **Today** (approval cards, the batch command, replies, follow-ups); **Contacts**, **Pipeline** (status counts by kind + list) and an outreach detail page (edit + re-validate, resolve manual checks, events). Phase 4's sync, bounce detection and one follow-up were built in Phase 3; calendar and the analytics Overview are deferred.
 
-### Phase 4 — Tracking, replies, follow-ups, calendar (3–4 days)
-*Sync, replies, bounces and the single follow-up were built in Phase 3 (see above). Remaining here: calendar (deferred) and the analytics Overview (deferred).*
-`ia sync` / dashboard "Sync" pulls replies by thread ID and updates status. Follow-ups: one, after 7 days, composed via Claude Code batch, same approval flow; suppressed on reply, bounce, closed opportunity, or follow-ups disabled. Interview events created in Google Calendar only after approval. **Overview** page: emails sent, reply rate, referral and interview conversion, follow-ups due, by role/source; pipeline board (Discovered → Shortlisted → Outreach sent → Replied → Interview → Offer / Rejected / Closed).
-- [ ] Reply in a test thread → REPLIED and follow-up cancelled
-- [ ] Bounce detected and recorded
+### Phase 4 — Discovery, daily run, X assist, email approvals (as built, 2026-12-09)
+*Rescoped by the owner on 2026-12-09 (decision 018; details and evidence in `docs/phases/PHASE_4.md`). Sync, replies, bounces and the single follow-up were built in Phase 3. Calendar events and the analytics Overview are still deferred.*
+
+Rules carried over: zero cost; free APIs see only public job/company text; never guess or construct an email address; never touch LinkedIn; never automate X; nothing is sent without the owner's per-email approval; claims stay owner-confirmed.
+
+- **Discovery** (`ia discover`): yc-oss `hiring.json` daily (+ `all.json` weekly, off by default), HN "Who is hiring?" via the Algolia API monthly, the owner's YC CSV (`ia company import-yc`), and X posts the owner pastes. Results go to `companies.discovered.yaml` with a location bucket (INDIA / REMOTE_FRIENDLY / ABROAD_ONSITE; abroad ranks lower and is never dropped). The owner can hide a company with a reason. Board probes (Greenhouse/Lever/Ashby) are accepted only after verification.
+- **Ranking:** the Phase 2 hiring-signal score plus additive points for location, a recent YC batch and an "intern" mention; YC team size stands in for size. The shown score is clamped to 0–100, and the raw total orders the list.
+- **Contacts** (`ia contact propose`): only addresses that appear verbatim on a fetched page, HN post or public GitHub profile, on the company's exact domain, with excluded locals (support@, sales@, …). Each is stored with the URL and the exact quote. Founders without an address are kept as `proposed` (not sendable). **Context check** (owner, 2026-12-09): if the address's own context (its sentence, between neighbouring addresses) mentions customers, sales, demo, support, introductions, claims, etc. (`discovery.yaml contacts.off_topic_terms`), the contact gets low priority and is never auto-queued.
+- **Email defaults:** the lead project is picked by rules from company tags; a required availability claim; subject prefix/suffix (only a suggestion since 2026-12-12, decision 024). The research internship is never the lead: at most one supporting sentence (past tense, no results) when the tags match.
+- **X manual assist:** `ia add-x` stores a pasted post. `x_dm` drafts are ≤280 characters and quote only that post; the owner copies and sends them by hand (`dm-copy / dm-sent / dm-reply`).
+- **`ia daily`** (Task Scheduler, 08:30, installed by the owner): sync → scout → discover → enrich → contacts → queue → one batch; never sends; one run per local date. The queue takes speculative targets with score ≥ `fit_threshold`, **at least 2 skills that have confirmed claims** (`auto_queue_min_skill_matches`; 1 is enough with a target domain or a careers-page address, decision 019; India/size/YC points can't carry a company alone) and a contact that passes the context check, within the daily cap. `ia daily --dry-run` lists the top candidates with reasons and stores nothing.
+- **Auto-replies** (owner, 2026-12-09): no-reply senders, `Auto-Submitted` (not "no"), `X-Autoreply`, `Precedence: auto_reply/bulk/junk`, or another address within 2 minutes of sending are recorded as an `auto_reply` event. They are not replies, so the follow-up still happens. `ia sync --recheck-replies` reclassifies replies already recorded.
+- **Approve by email reply:** one approval email per draft to the owner's own address. The owner replies `APPROVE <hash8>`, `SKIP` or `REVISE: <notes>`. Only the owner's own text above the quote counts, and only from their account (SENT label). The approval is consumed atomically and is valid for 48 h. Sends happen only 09:00–21:00 IST and go through the same checks as the dashboard (daily cap, cool-down, live Gmail draft hash). The poller runs inside `ia serve`, or via `ia approvals poll`.
+- **Dashboard:** Today panels (last daily run, Gmail token days, X DMs to send), Discover (skill overlap first, raw score), Contacts "Proposed" tab with evidence quotes, Add from X.
+
+- [x] Reply in a test thread → REPLIED and follow-up cancelled (fake Gmail; live auto-reply case fixed as above)
+- [x] Bounce detected and recorded (fake Gmail; no real bounce yet)
+- [x] Discovery, contacts, daily run and approvals tested on synthetic data; discovery and the daily run also run live
+- [ ] Email approval round-trip on the real Gmail account (first one goes out with the next draft)
+- [ ] Task Scheduler entries installed by the owner (`ia schedule install`)
 
 ### Phase 5 — ATS assist (3–4 days)
 Playwright, **headed**, for Greenhouse/Lever/Ashby: open the verified URL, fill known fields from confirmed profile data, upload the chosen variant, prepare free-text answers (Claude Code batch, same validator), highlight unknown and sensitive questions (work authorization, demographics, legal declarations: always left for the owner), then **stop**. The owner reviews in the visible browser and clicks Submit; the dashboard asks the owner to confirm submission and records it. No CAPTCHA or login automation.
@@ -331,7 +346,7 @@ Phase 1: `claims`, `claim_skills`, `resume_variants`, `resume_versions`, `varian
 Phase 2: `companies` (mirror of `companies.yaml`, entry hash), `board_fetches` (company, ATS, fetched_at, status, job count, snapshot path), `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id), `company_targets` (signals, score, weights version, computed_at), `company_pages` (url, fetched_at, content_hash, text; quotable in Phase 3), `jd_labels` (owner relevance + eligibility-correct, verdict/score at labelling), `company_profiles` (employees, stage, each with URL + quote; proposed/approved/rejected).
 Phase 3: `contacts` (name, email, role, company_id, source, source_note), `opportunity_contacts`, `outreach` (UNIQUE opportunity/contact/kind), `email_drafts` (versions, validator report, gmail_draft_id), `approvals` (content_hash, approved_at, consumed_at), `email_events`.
 Phase 3 as built: `contacts` (name, email UNIQUE nullable, role, company_id, company_name, greet_as, source, source_url, found_on, relevance_note, status), `outreach` (kind, opportunity_id or company_id, contact_id, parent_id for follow-ups, status, batch/task, Gmail message/thread IDs, send_attempted_at, sent_at, replied_at), `email_drafts`, `approvals`, `email_events`. No `opportunity_contacts` table: the outreach row links them.
-Phase 4: follow-ups are `outreach` rows with `parent_id` (decision 015); `calendar_events` deferred. Phase 5: `applications`, `application_fields`.
+Phase 4: follow-ups are `outreach` rows with `parent_id` (decision 015); as built (decision 018): `discovered_companies`, `discovery_fetches`, `hn_posts`, `contact_evidence`, `x_posts`, `daily_runs`, `approval_requests`; contacts gain `origin`, `priority` and status `proposed`; `email_events` gain `auto_reply`. `calendar_events` deferred. Phase 5: `applications`, `application_fields`.
 
 State transitions go through one function per entity with an allowed-transition table; every transition writes `audit_log`.
 
@@ -347,12 +362,15 @@ claims (Phase 1), which stays owner-only because claims are the truth base.
 |---|---|
 | Read configured local folders, listed repos, public job boards | Allowed |
 | Send job descriptions to free APIs | Allowed |
+| Send a company's public text (contacts removed) to free APIs for domain fit | Allowed (owner, 2026-12-10; decision 019) |
 | Send anything about the owner or contacts to free APIs | Blocked in code |
 | Create PROPOSED claims, scores, drafts, Gmail drafts | Allowed |
 | Accept company pages (fetch check + generic-page rule) and quote-verified size/stage | Automatic; owner can hide, reject or edit (decision 014) |
 | Add contacts (form or CSV, source note required) | Owner; no further approval |
 | Confirm claims | Owner only |
-| Send each email (outreach and follow-up) | **The one blocking owner approval**: per email, in dashboard/CLI, bound to the content hash |
+| Send each email (outreach and follow-up) | **The one blocking owner approval**: per email, in dashboard/CLI or by replying `APPROVE <hash8>` to its approval email, bound to the content hash |
+| Auto-propose contacts (verbatim, own domain, with evidence) and queue speculative emails (`ia daily`) | Automatic; nothing is sent; owner can hide companies, blacklist contacts, cancel or skip |
+| X DMs | Drafted only; the owner sends them by hand |
 | Create calendar events | Owner approval (Phase 5+) |
 | Submit applications | Owner clicks Submit |
 | Delete anything in Gmail/GitHub | Never |

@@ -4,14 +4,48 @@
     {
       "name": "api",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["--directory", "backend", "run", "ia", "serve"],
+      "runtimeArgs": [
+        "--directory",
+        "backend",
+        "run",
+        "ia",
+        "serve"
+      ],
       "port": 8000
     },
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "sandbox-api",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "--directory",
+        "backend",
+        "run",
+        "python",
+        "../frontend/scripts/sandbox_api.py",
+        "C:/Users/Harshal Raj/AppData/Local/Temp/claude/s/939016472480/scratchpad/sandbox-data"
+      ],
+      "port": 8100
+    },
+    {
+      "name": "sandbox-web",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location frontend; $env:IA_NEXT_DIST='.next-sandbox'; $env:NEXT_PUBLIC_API_URL='http://127.0.0.1:8100'; & 'C:\\Program Files\\nodejs\\node.exe' node_modules/next/dist/bin/next dev --hostname localhost --port 3100"
+      ],
+      "port": 3100
     }
   ]
 }

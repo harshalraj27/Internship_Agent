@@ -23,13 +23,14 @@ Whole email:
   - every number in the subject is in a cited claim or quote;
   - the company name appears; no URLs, email addresses, greetings or sign-offs in sentences;
   - word limit per kind; no banned phrase (config/banned_phrases.txt).
+Style warnings (never errors) are in style.py.
 """
 
 from __future__ import annotations
 
 import re
 
-from ia.core.ai.schemas import EmailComposeInput, EmailComposeOutput, EmailSentence
+from ia.core.ai.schemas import X_DM_CHARS, EmailComposeInput, EmailComposeOutput, EmailSentence
 from ia.profile import wording
 from ia.profile.validator import numbers, skill_mentioned, ws
 
@@ -60,6 +61,37 @@ def load_list(path) -> list[str]:  # noqa: ANN001
 
 def term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w-]){re.escape(term)}(?![\w])", re.I)
+
+
+def _check_restricted(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
+    """Owner rule: the restricted project (research internship) is never the lead."""
+    proj = {c.id: c.project for c in inp.claims}
+    name = inp.restricted_project
+    errs: list[str] = []
+    seen_other = False
+    uses = 0
+    for i, s in enumerate(out.sentences):
+        projects = {proj.get(c) for c in s.claim_ids} - {None}
+        if name in projects:
+            uses += 1
+            if not inp.restricted_allowed:
+                errs.append(f"sentences[{i}]: {name} is not cited for this company")
+                continue
+            if s.kind != "candidate_fact" or not seen_other:
+                errs.append(f"sentences[{i}]: {name} only as a supporting candidate_fact after "
+                            "a sentence about another project")  # fmt: skip
+            if numbers(s.text):
+                errs.append(f"sentences[{i}]: no results or numbers about {name}")
+        elif projects:
+            seen_other = True
+    if uses > 1 and inp.restricted_allowed:
+        errs.append(f"at most one sentence about {name}")
+    return errs
+
+
+def dm_chars(greet_as: str | None, out: EmailComposeOutput) -> int:
+    """Length of the DM as sent: "Hey <name>, " + sentences joined by spaces."""
+    return len(f"Hey {greet_as or 'x'}, " + " ".join(s.text.strip() for s in out.sentences))
 
 
 def word_count(out: EmailComposeOutput) -> int:
@@ -123,9 +155,11 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
         "claim_ids": bool(s.claim_ids),
         "jd_quote": s.jd_quote is not None,
         "page": s.page_id is not None or s.page_quote is not None,
+        "post_quote": s.post_quote is not None,
     }
     allowed = {"candidate_fact": "claim_ids", "opportunity_fact": "jd_quote",
-               "company_fact": "page", "connective": None, "link": "claim_ids"}[s.kind]  # fmt: skip
+               "company_fact": "page", "connective": None, "link": "claim_ids",
+               "post_fact": "post_quote"}[s.kind]  # fmt: skip
     for k, v in used.items():
         if v and k != allowed:
             errs.append(f"{s.kind} must not carry {k}")
@@ -174,6 +208,15 @@ def check_sentence(inp: EmailComposeInput, s: EmailSentence) -> list[str]:  # no
             errs.append(f"page_quote not found verbatim on page {s.page_id}: {s.page_quote[:80]!r}")
         else:
             errs += _check_quoted(s, s.page_quote, inp, "page")
+    elif s.kind == "post_fact":
+        if inp.x_post is None:
+            errs.append("post_fact is only for X DMs (this task has no x_post)")
+        elif not s.post_quote or len(ws(s.post_quote)) < 8:
+            errs.append("post_fact needs a post_quote of at least 8 characters")
+        elif ws(s.post_quote) not in ws(inp.x_post.text):
+            errs.append(f"post_quote not found verbatim in the X post: {s.post_quote[:80]!r}")
+        else:
+            errs += _check_quoted(s, s.post_quote, inp, "post")
     else:  # connective
         if numbers(s.text):
             errs.append(f"connective sentences contain no numbers: {sorted(numbers(s.text))}")
@@ -216,8 +259,24 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
         [claims[c].text for c in cited_ids]
         + [s.jd_quote or "" for s in out.sentences]
         + [s.page_quote or "" for s in out.sentences]
+        + [s.post_quote or "" for s in out.sentences]
     )
-    extra = numbers(out.subject) - numbers(support)
+    if inp.kind == "x_dm":
+        n = dm_chars(inp.recipient_greeting, out)
+        if n > X_DM_CHARS:
+            errors.append(f"X DM is {n} characters with the greeting; the limit is {X_DM_CHARS}")
+    subj = out.subject
+    if inp.subject_prefix is not None:
+        pre, suf = inp.subject_prefix, inp.subject_suffix or ""
+        if subj.startswith(pre) and subj.endswith(suf):  # a suggestion only (decision 024)
+            subj = subj[len(pre):len(subj) - len(suf)]  # the fixed parts are the owner's
+    if inp.restricted_project:
+        errors += _check_restricted(inp, out)
+    have = {c.id for c in inp.claims}
+    for rid in inp.required_claim_ids:
+        if rid in have and rid not in cited_ids:
+            errors.append(f"cite {rid} (required in every first email)")
+    extra = numbers(subj) - numbers(support)
     if extra:
         errors.append(f"subject: numbers not in any cited claim or quote: {sorted(extra)}")
     if _URL.search(out.subject) or _EMAIL.search(out.subject):
@@ -229,7 +288,7 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     n = word_count(out)
     if n > inp.word_limit:
         errors.append(f"{n} words; the limit for {inp.kind} is {inp.word_limit}")
-    low = full.lower()
+    low = full.lower().replace(inp.company.lower(), "")  # the name may contain a banned word
     banned = [b for b in inp.banned_phrases if b.lower() in low]
     if banned:
         errors.append(f"banned phrases: {banned}")

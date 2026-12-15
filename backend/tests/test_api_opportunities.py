@@ -118,3 +118,21 @@ def test_manual_add_via_api_refuses_blocked_site(tcfg):  # noqa: F811
                json={"company": "X", "title": "Intern", "location": "Pune",
                      "url": "https://in.linkedin.com/jobs/view/1"})  # fmt: skip
     assert r.status_code == 422 and "never fetched" in r.json()["detail"]
+
+
+def test_company_with_domain_meta_still_loads(tcfg):  # noqa: F811
+    """`_domain` (ia domains) holds a string value; the page must not 500 on it."""
+    import json
+
+    from ia.core.models import CompanyTarget
+
+    with session_scope(tcfg) as s:
+        run(s, tcfg)
+        t = s.get(CompanyTarget, "acme")
+        sig = json.loads(t.signals_json)
+        sig["_domain"] = {"value": "data_platforms", "target": True}
+        t.signals_json = json.dumps(sig)
+    c = TestClient(create_app(tcfg), base_url="http://127.0.0.1:8000")
+    r = c.get("/companies/acme")
+    assert r.status_code == 200 and "_domain" not in r.json()["signals"]
+    assert c.get("/companies").status_code == 200

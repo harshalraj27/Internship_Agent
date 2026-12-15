@@ -28,8 +28,8 @@ from ia.core.models import (
 from ia.outreach import contacts
 
 JOB_KINDS = ("cold", "referral", "application")
-KINDS = (*JOB_KINDS, "speculative")
-LIVE = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "NEEDS_HUMAN_EDIT", "SENDING")
+KINDS = (*JOB_KINDS, "speculative", "x_dm")  # x_dm: drafted here, sent by the owner in X
+LIVE = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "APPROVED", "NEEDS_HUMAN_EDIT", "SENDING")
 SENT_LIKE = ("SENT", "REPLIED", "BOUNCED", "NEEDS_MANUAL_CHECK")
 
 
@@ -71,12 +71,18 @@ def local_day_start(cfg: Config, now: datetime | None = None) -> datetime:
 
 
 def sent_today(session: Session, cfg: Config, now: datetime | None = None) -> int:
-    """Send attempts since local midnight (SENDING counts: it may have gone out)."""
+    """Send attempts since local midnight (SENDING counts: it may have gone out), plus emails the
+    owner logged as sent by hand today (manual outreach, channel email; decision 026)."""
+    from ia.core.models import ManualOutreach
+
     start = local_day_start(cfg, now)
     rows = session.scalars(
         select(Outreach.send_attempted_at).where(Outreach.send_attempted_at.is_not(None))
     )
-    return sum(1 for d in rows if as_utc(d) >= start)
+    tool = sum(1 for d in rows if as_utc(d) >= start)
+    by_hand = session.scalars(select(ManualOutreach.id).where(
+        ManualOutreach.channel == "email", ManualOutreach.happened_on == start.date()))  # fmt: skip
+    return tool + len(list(by_hand))
 
 
 def queue(
@@ -89,6 +95,7 @@ def queue(
     company_id: str | None = None,
     override_reason: str | None = None,
     variant_id: str | None = None,
+    actor: str = "owner",  # "system" when `ia daily` queues a target above the fit threshold
 ) -> Outreach:
     if kind not in KINDS:
         raise QueueError(f"kind must be one of {KINDS}")
@@ -97,7 +104,12 @@ def queue(
         raise QueueError(f"no contact {contact_id}")
     if c.status != "active":
         raise QueueError(f"contact {contact_id} is {c.status}")
-    if not c.email:
+    if kind == "x_dm":
+        from ia.core.models import XPost
+
+        if session.scalar(select(XPost.id).where(XPost.contact_id == c.id)) is None:
+            raise QueueError(f"contact {contact_id} has no pasted X post (ia add-x); no DM")
+    elif not c.email:
         raise QueueError(f"contact {contact_id} has no email address; it cannot be emailed")
 
     opp = None
@@ -152,27 +164,35 @@ def queue(
     elif opp is not None:
         m = session.get(MatchAssessment, opp.id)
         variant = m.variant_id if m else None
+    elif kind == "speculative":  # Phase 4: by company tags (outreach/defaults.py)
+        from ia.outreach import defaults
+
+        variant = defaults.variant(session, cfg, company_id)
     row = Outreach(kind=kind, opportunity_id=opp.id if opp else None, company_id=company_id,
                    company_name=company_name, contact_id=c.id, status="QUEUED",
                    variant_id=variant, compose_attempts=0,
                    cooldown_override=(override_reason or "").strip() or None)  # fmt: skip
     session.add(row)
     session.flush()
-    audit.record(session, actor="owner", action="outreach_queue", entity_type="outreach",
+    audit.record(session, actor=actor, action="outreach_queue", entity_type="outreach",
                  entity_id=str(row.id), after="QUEUED",
                  details={"kind": kind, "contact": c.id, "opportunity": row.opportunity_id,
                           "override": row.cooldown_override})  # fmt: skip
     return row
 
 
-def cancel(session: Session, outreach_id: int, reason: str) -> Outreach:
+def cancel(session: Session, outreach_id: int, reason: str,
+           skip_reason: str | None = None) -> Outreach:  # fmt: skip
+    """Cancel an unsent email. `skip_reason` (a manual.SKIP_REASONS code) is kept on the row so
+    ranking can learn from it later."""
     o = session.get(Outreach, outreach_id)
     if o is None:
         raise QueueError(f"no outreach {outreach_id}")
     try:
         states.transition(session, "outreach", o, str(o.id), "CANCELLED", actor="owner",
-                          details={"reason": reason})  # fmt: skip
+                          details={"reason": reason, "skip_reason": skip_reason})  # fmt: skip
     except states.InvalidTransition as e:
         raise QueueError(str(e)) from None
+    o.skip_reason = skip_reason
     o.updated_at = utcnow()
     return o

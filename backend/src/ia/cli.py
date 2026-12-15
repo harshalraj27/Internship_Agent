@@ -54,9 +54,50 @@ def _add_outreach_commands() -> None:
     app.command("sync")(sync_cmd)
 
 
+def _add_discovery_commands() -> None:
+    from ia.cli_discovery import (
+        add_x,
+        approvals_app,
+        company_hide,
+        company_snooze,
+        daily,
+        discover,
+        discovered,
+        dm_copy,
+        dm_reply,
+        dm_sent,
+        domains_cmd,
+        favicons_cmd,
+        import_yc,
+        propose_contacts,
+        schedule_app,
+        x_founders,
+    )
+    from ia.cli_opps import company_app
+    from ia.cli_outreach import contact_app, outreach_app
+
+    app.command()(discover)
+    app.command()(discovered)
+    company_app.command("import-yc")(import_yc)
+    company_app.command("hide")(company_hide)
+    company_app.command("snooze")(company_snooze)
+    contact_app.command("propose")(propose_contacts)
+    app.command("add-x")(add_x)
+    app.command("x-founders")(x_founders)
+    app.command()(daily)
+    app.command("domains")(domains_cmd)
+    app.command("favicons")(favicons_cmd)
+    app.add_typer(schedule_app, name="schedule")
+    app.add_typer(approvals_app, name="approvals")
+    outreach_app.command("dm-copy")(dm_copy)
+    outreach_app.command("dm-sent")(dm_sent)
+    outreach_app.command("dm-reply")(dm_reply)
+
+
 _add_profile_commands()
 _add_opportunity_commands()
 _add_outreach_commands()
+_add_discovery_commands()
 console = Console()
 
 STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}
@@ -82,9 +123,40 @@ def serve(reload: bool = False) -> None:
     import uvicorn
 
     cfg = get_config()
-    uvicorn.run(
-        "ia.api.app:create_app", factory=True, host=cfg.api.host, port=cfg.api.port, reload=reload
-    )
+    import threading
+
+    from ia.outreach import approvals
+
+    stop = threading.Event()
+    if not reload:  # email approvals: one poller thread beside the API (decision 018)
+        threading.Thread(target=approvals.run_loop, args=(cfg, stop), daemon=True).start()
+        # approved emails: sent ~15 s after they may go (undo period, window, cap; dec. 025)
+        threading.Thread(target=approvals.send_loop, args=(cfg, stop), daemon=True).start()
+    try:
+        uvicorn.run(
+            "ia.api.app:create_app", factory=True, host=cfg.api.host, port=cfg.api.port,
+            reload=reload,
+        )
+    finally:
+        stop.set()
+
+
+@app.command()
+def up(rebuild: Annotated[bool, typer.Option(help="Rebuild the dashboard first")] = False) -> None:
+    """Start the API and the dashboard in the background (no terminals needed)."""
+    from ia import runner
+
+    for line in runner.up(get_config(), rebuild=rebuild):
+        console.print(line, markup=False)
+
+
+@app.command()
+def down() -> None:
+    """Stop the API and dashboard that `ia up` started."""
+    from ia import runner
+
+    for line in runner.down(get_config()):
+        console.print(line, markup=False)
 
 
 @app.command()

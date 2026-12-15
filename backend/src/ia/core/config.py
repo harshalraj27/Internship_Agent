@@ -40,12 +40,17 @@ class OutreachConfig(BaseModel):
     followup_after_days: int = 7
     followups_enabled: bool = True
     timezone: str = "Asia/Kolkata"  # where "today" is, for the daily cap
+    # Google OAuth app publishing status "Testing": refresh tokens expire 7 days after consent
+    # (developers.google.com/identity/protocols/oauth2#expiration). Set false after moving the
+    # app to Personal mode or production.
+    gmail_testing_mode: bool = True
     word_limits: dict[str, int] = {
         "cold": 150,
         "referral": 170,
         "application": 120,
         "speculative": 150,
         "followup": 90,
+        "x_dm": 50,  # the 280-character limit is the real bound (validate.dm_chars)
     }
 
 
@@ -55,6 +60,7 @@ class ProviderConfig(BaseModel):
     key_env: str
     model: str
     requests_per_minute: int = 10  # spacing: one request every 60/rpm seconds
+    tokens_per_minute: int | None = None  # spaces out large requests; None = not limited
     # Requests sent today (UTC day, counted from ai_calls). None = no cap known. Set it from the
     # provider's own rate-limit page; when reached, the provider is skipped until tomorrow.
     requests_per_day: int | None = None

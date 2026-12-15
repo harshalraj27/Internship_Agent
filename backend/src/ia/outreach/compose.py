@@ -26,6 +26,7 @@ from ia.core.ai import claude_batch
 from ia.core.ai.schemas import (
     ComposeClaim,
     ComposePage,
+    ComposeXPost,
     EmailComposeInput,
     EmailComposeOutput,
     EmailSentence,
@@ -49,9 +50,10 @@ from ia.core.models import (
     Project,
     ResumeVariant,
     ResumeVersion,
+    XPost,
     utcnow,
 )
-from ia.outreach import personal, validate
+from ia.outreach import defaults, personal, style, validate
 
 PAGE_CHARS = 6000  # per page; quotes must come from the text given in the task
 MAX_PAGES = 3
@@ -128,7 +130,14 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
             raise ComposeError(f"outreach {o.id}: the job's JD text is missing ({opp.jd_path})")
         m = session.get(MatchAssessment, opp.id)
         top = {t["claim_id"] for t in json.loads(m.top_claims_json)} if m else set()
-    if o.kind == "speculative" and o.company_id:
+    x_post = None
+    if o.kind == "x_dm":
+        xp = session.scalar(select(XPost).where(XPost.contact_id == contact.id)
+                            .order_by(XPost.id.desc()).limit(1))  # fmt: skip
+        if xp is None:
+            raise ComposeError(f"outreach {o.id}: no pasted X post for this contact")
+        x_post = ComposeXPost(post_id=xp.id, url=xp.url, handle=xp.handle, text=xp.text)
+    if o.kind in ("speculative", "x_dm") and o.company_id:
         rows = session.scalars(
             select(CompanyPage).where(CompanyPage.company_id == o.company_id,
                                       CompanyPage.status == "approved")
@@ -159,11 +168,17 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         role_title=role,
         recipient_name=contact.name,
         recipient_role=contact.role,
-        owner_note=contact.relevance_note,
+        recipient_greeting=contact.greet_as,
+        owner_note="\n".join(x for x in (
+            contact.relevance_note,
+            o.owner_notes and f"Owner's revision notes (from a REVISE reply): {o.owner_notes}",
+        ) if x) or None,  # fmt: skip
         jd_text=jd_text,
         pages=pages,
         claims=_claims(session, top),
         previous_email=previous,
+        x_post=x_post,
+        **defaults.for_input(session, cfg, o.kind, o.company_id),
         revision=revision,
         skills_taxonomy=_taxonomy(cfg),
         banned_phrases=validate.load_list(cfg.config_dir / "banned_phrases.txt"),
@@ -209,7 +224,10 @@ def export(session: Session, cfg: Config) -> tuple[Batch | None, list[str]]:
 # ------------------------------------------------------------------------- rendering
 
 
-def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | None) -> str:
+def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | None,
+                kind: str | None = None) -> str:  # fmt: skip
+    if kind == "x_dm":  # one line, no signature: pasted into X by the owner
+        return f"Hey {greet_as}, " + " ".join(s.text.strip() for s in sentences)
     paras: list[list[str]] = []
     for s in sentences:
         if s.new_paragraph or not paras:
@@ -227,7 +245,7 @@ def resolve_attachment(
     """(PDF, file name shown, variant id): the recommended variant's PDF, the owner's own PDF
     if listed, else the latest good Tectonic compile. Follow-ups carry no attachment."""
     me = personal.load(cfg)
-    if o.kind == "followup":
+    if o.kind in ("followup", "x_dm"):
         return None, me.attachment_name, None
     vid = o.variant_id or me.default_variant
     if vid is None:
@@ -258,9 +276,9 @@ def _store_draft(session: Session, cfg: Config, o: Outreach, *, origin: str, sub
         parsed = [EmailSentence.model_validate(s) for s in sentences]
     except ValidationError:
         parsed = []
-    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature)
+    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature, o.kind)
     att, att_name, vid = resolve_attachment(session, cfg, o)
-    if o.kind != "followup" and o.variant_id is None:
+    if o.kind not in ("followup", "x_dm") and o.variant_id is None:
         o.variant_id = vid
     d = EmailDraft(
         outreach_id=o.id, version=(prev.version + 1) if prev else 1, origin=origin,
@@ -279,6 +297,22 @@ def _outreach_for(session: Session, item: BatchItem) -> Outreach | None:
     return session.scalar(
         select(Outreach).where(Outreach.batch_id == item.batch_id, Outreach.task_id == item.task_id)
     )
+
+
+def style_warnings(cfg: Config, d: EmailDraft) -> list[str]:
+    return style.warnings(d.subject, json.loads(d.sentences_json), _taxonomy(cfg))
+
+
+def style_gate(session: Session, cfg: Config, item: BatchItem, raw: object) -> list[str]:
+    """Warnings that send a first attempt back for its one rewrite; [] after that. Takes the raw
+    output, so a row that fails validation hears about style in the same round."""
+    o = _outreach_for(session, item)
+    if o is None or o.status != "AWAITING_AI" or o.compose_attempts or not isinstance(raw, dict):
+        return []
+    sents = raw.get("sentences")
+    sents = [s for s in sents if isinstance(s, dict)] if isinstance(sents, list) else []
+    found = style.warnings(str(raw.get("subject", "")), sents, _taxonomy(cfg))
+    return [style.PREFIX + w for w in found]
 
 
 def on_valid(session: Session, cfg: Config, item: BatchItem, output: object) -> None:
@@ -301,12 +335,22 @@ def on_invalid(
         return
     o.compose_attempts += 1
     o.last_errors_json, o.updated_at = json.dumps(errors), utcnow()
+    first = last_draft(session, o.id)
     if isinstance(raw, dict):
         sents = raw.get("sentences") if isinstance(raw.get("sentences"), list) else []
         _store_draft(session, cfg, o, origin="claude_batch", subject=str(raw.get("subject", "")),
                      sentences=[s for s in sents if isinstance(s, dict)],
                      errors=errors or ["invalid output"])  # fmt: skip
     if item.status == "NEEDS_HUMAN_EDIT" or o.compose_attempts >= 2:
+        errs = json.loads(first.errors_json) if first else []
+        if first and errs and all(e.startswith(style.PREFIX) for e in errs):
+            # The rewrite broke a hard rule; the first version only had style warnings. Keep it.
+            _store_draft(session, cfg, o, origin="claude_batch", subject=first.subject,
+                         sentences=json.loads(first.sentences_json), errors=[])  # fmt: skip
+            o.last_errors_json = None
+            states.transition(session, "outreach", o, str(o.id), "READY", actor="claude_batch",
+                              details={"kept": "version before the failed rewrite"})  # fmt: skip
+            return
         states.transition(session, "outreach", o, str(o.id), "NEEDS_HUMAN_EDIT",
                           actor="claude_batch", details={"errors": errors[:10]})  # fmt: skip
 
@@ -379,6 +423,55 @@ def owner_edit(
     if o.status != target:
         states.transition(session, "outreach", o, str(o.id), target, actor="owner",
                           details={"version": d.version})  # fmt: skip
+    o.updated_at = utcnow()
+    return d
+
+
+def preview(session: Session, cfg: Config, outreach_id: int, *, subject: str,
+            sentences: list[dict]) -> tuple[list[str], list[str], str]:  # fmt: skip
+    """What owner_edit would store, without storing it: (errors, style warnings, body)."""
+    o = session.get(Outreach, outreach_id)
+    if o is None:
+        raise ComposeError(f"no outreach {outreach_id}")
+    contact = session.get(Contact, o.contact_id)
+    assert contact is not None
+    try:
+        out = EmailComposeOutput.model_validate({"subject": subject, "sentences": sentences})
+        errors = validate.check(trusted_input(session, o), out)
+        parsed = list(out.sentences)
+    except ValidationError as e:
+        errors = [f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()]
+        parsed = []
+    body = render_body(contact.greet_as, parsed, personal.load(cfg).signature, o.kind)
+    return errors, style.warnings(subject, sentences, _taxonomy(cfg)), body
+
+
+DICTATED = "owner_dictated"  # EmailDraft.origin: the body is the owner's exact text
+
+
+def dictate(session: Session, cfg: Config, outreach_id: int, *, subject: str, body: str,
+            sentences: list[dict], reason: str) -> EmailDraft:  # fmt: skip
+    """Store an email the owner wrote, word for word (no batch, no added greeting/signature).
+    `sentences` maps its sentences to claims/quotes: each must appear verbatim in the body.
+    Validator errors are stored and overridden with `reason`; the send still refuses any
+    cited claim that isn't CONFIRMED."""
+    o = session.get(Outreach, outreach_id)
+    if o is None or o.status != "QUEUED":
+        raise ComposeError(f"outreach {outreach_id} is not QUEUED")
+    if not reason.strip():
+        raise ComposeError("a dictated email needs an override reason")
+    out = EmailComposeOutput.model_validate({"subject": subject, "sentences": sentences})
+    missing = [x.text for x in out.sentences if x.text not in body]
+    if missing:
+        raise ComposeError(f"sentences not in the body: {missing}")
+    errors = validate.check(build_input(session, cfg, o), out)
+    d = _store_draft(session, cfg, o, origin=DICTATED, subject=subject, sentences=sentences,
+                     errors=errors, override=reason.strip())  # fmt: skip
+    d.body = body
+    audit.record(session, actor="owner", action="draft_dictated", entity_type="outreach",
+                 entity_id=str(o.id), details={"errors": errors, "override": reason})  # fmt: skip
+    states.transition(session, "outreach", o, str(o.id), "READY", actor="owner",
+                      details={"dictated": True})  # fmt: skip
     o.updated_at = utcnow()
     return d
 

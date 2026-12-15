@@ -2,6 +2,10 @@
 
 Replies   for each SENT email, read its thread (metadata only: From/Subject/Date, never the
           body). A message not sent by the owner and not a delivery failure -> REPLIED.
+Auto-replies are recorded as an `auto_reply` event and change nothing (the follow-up still
+          happens): a no-reply sender, Auto-Submitted other than "no", X-Autoreply/X-Autorespond,
+          Precedence auto_reply/bulk/junk, or a message from another address within 2 minutes
+          of sending. `recheck_replies` applies the same rule to replies already recorded.
 Bounces   a delivery-failure message (mailer-daemon/postmaster, or an X-Failed-Recipients
           header naming the contact) in the thread or in the inbox -> BOUNCED.
 Follow-ups one per email, `followup_after_days` (7) after it was sent, queued for the next
@@ -11,8 +15,11 @@ Follow-ups one per email, `followup_after_days` (7) after it was sent, queued fo
 
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from email.utils import parseaddr
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,16 +28,22 @@ from ia.core import audit, states
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import Contact, EmailEvent, Opportunity, Outreach, utcnow
+from ia.discovery import snooze
+from ia.outreach import queue
 from ia.outreach.queue import as_utc
 from ia.outreach.send import GmailLike, event, owner_address
 
 BOUNCE_FROM = ("mailer-daemon@", "postmaster@")
-FOLLOWUP_OPEN = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "NEEDS_HUMAN_EDIT")
+FOLLOWUP_OPEN = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "APPROVED", "NEEDS_HUMAN_EDIT")
+NO_REPLY = re.compile(r"no-?reply|do-?not-?reply", re.I)
+AUTO_PRECEDENCE = {"auto_reply", "bulk", "junk"}
+AUTO_WINDOW = timedelta(minutes=2)
 
 
 @dataclass
 class SyncReport:
     replied: list[str] = field(default_factory=list)
+    auto_replies: list[str] = field(default_factory=list)
     bounced: list[str] = field(default_factory=list)
     followups_queued: list[str] = field(default_factory=list)
     followups_cancelled: list[str] = field(default_factory=list)
@@ -40,6 +53,29 @@ class SyncReport:
 def _is_bounce(meta: dict) -> bool:
     frm = meta["headers"].get("from", "").lower()
     return any(b in frm for b in BOUNCE_FROM) or "x-failed-recipients" in meta["headers"]
+
+
+def auto_reply_reason(meta: dict, sent_at: datetime | None,
+                      contact_email: str | None) -> str | None:  # fmt: skip
+    """Why this message is an automatic reply, or None for a person's reply."""
+    h = meta["headers"]
+    addr = (parseaddr(h.get("from", ""))[1] or h.get("from", "")).lower()
+    if NO_REPLY.search(addr.split("@", 1)[0]):
+        return f"no-reply sender ({addr})"
+    auto = h.get("auto-submitted", "").strip().lower()
+    if auto and auto != "no":
+        return f"Auto-Submitted: {auto}"
+    for k in ("x-autoreply", "x-autorespond"):
+        if k in h:
+            return f"{k} header"
+    prec = h.get("precedence", "").strip().lower()
+    if prec in AUTO_PRECEDENCE:
+        return f"Precedence: {prec}"
+    if sent_at is not None and meta.get("internal_ms") and addr != (contact_email or "").lower():
+        dt = datetime.fromtimestamp(meta["internal_ms"] / 1000, UTC) - as_utc(sent_at)
+        if timedelta(0) <= dt <= AUTO_WINDOW:
+            return f"{int(dt.total_seconds())}s after sending, from {addr}, not the contact"
+    return None
 
 
 def _seen(s: Session, msg_id: str) -> bool:
@@ -87,9 +123,15 @@ def sync(cfg: Config, gm: GmailLike, *, now: datetime | None = None) -> SyncRepo
                     continue
                 if o.status != "SENT":
                     break
+                c = s.get(Contact, o.contact_id)
                 if _is_bounce(m):
                     _mark(s, o, "BOUNCED", m)
                     rep.bounced.append(f"{oid}")
+                elif why := auto_reply_reason(m, o.sent_at, c.email if c else None):
+                    event(s, o, "auto_reply", m["id"], sender=m["headers"].get("from"),
+                          date=m["headers"].get("date"), reason=why)  # fmt: skip
+                    rep.auto_replies.append(f"{oid}: {why}")
+                    continue
                 else:
                     _mark(s, o, "REPLIED", m)
                     rep.replied.append(f"{oid}")
@@ -128,6 +170,41 @@ def sync(cfg: Config, gm: GmailLike, *, now: datetime | None = None) -> SyncRepo
     return rep
 
 
+def recheck_replies(cfg: Config, gm: GmailLike) -> list[str]:
+    """Re-read every recorded reply with the auto-reply rule. An auto-reply becomes an
+    `auto_reply` event; an email left with no real reply goes back to SENT (and so does its
+    original, when the reply was to a follow-up), so its follow-up still happens."""
+    out: list[str] = []
+    with session_scope(cfg) as s:
+        rows = s.scalars(select(EmailEvent).where(
+            EmailEvent.kind == "reply", EmailEvent.gmail_message_id.is_not(None))).all()
+        for ev in rows:
+            o = s.get(Outreach, ev.outreach_id)
+            assert o is not None
+            c = s.get(Contact, o.contact_id)
+            why = auto_reply_reason(gm.get_message_meta(ev.gmail_message_id),  # type: ignore[arg-type]
+                                    o.sent_at, c.email if c else None)  # fmt: skip
+            if why is None:
+                continue
+            ev.kind = "auto_reply"
+            ev.details_json = json.dumps({**json.loads(ev.details_json or "{}"), "reason": why,
+                                          "reclassified": utcnow().isoformat()})  # fmt: skip
+            s.flush()
+            out.append(f"{o.id}: {why}")
+            for x in (o, _root(s, o)):
+                real = s.scalar(select(EmailEvent.id).where(
+                    EmailEvent.outreach_id == x.id, EmailEvent.kind == "reply"))  # fmt: skip
+                child_real = s.scalar(select(EmailEvent.id).join(
+                    Outreach, Outreach.id == EmailEvent.outreach_id).where(
+                    Outreach.parent_id == x.id, EmailEvent.kind == "reply"))  # fmt: skip
+                if x.status == "REPLIED" and real is None and child_real is None:
+                    states.transition(s, "outreach", x, str(x.id), "SENT", actor="system",
+                                      details={"auto_reply": ev.gmail_message_id,
+                                               "reason": why})  # fmt: skip
+                    x.replied_at = None
+    return out
+
+
 def _followups(s: Session, cfg: Config, now: datetime, rep: SyncReport) -> None:
     # cancel open follow-ups whose reason went away
     for f in s.scalars(select(Outreach).where(Outreach.kind == "followup",
@@ -142,10 +219,13 @@ def _followups(s: Session, cfg: Config, now: datetime, rep: SyncReport) -> None:
     due = now - timedelta(days=cfg.outreach.followup_after_days)
     has_child = select(Outreach.parent_id).where(Outreach.parent_id.is_not(None))
     for o in s.scalars(select(Outreach).where(
-        Outreach.status == "SENT", Outreach.kind != "followup", Outreach.id.not_in(has_child)
+        Outreach.status == "SENT", Outreach.kind.not_in(("followup", "x_dm")),
+        Outreach.id.not_in(has_child),  # x_dm: never followed up by email
     )):  # fmt: skip
         if o.sent_at is None or as_utc(o.sent_at) > due or suppression(s, cfg, o):
             continue
+        if snooze.pauses_followups(s, o.company_id, queue.local_day_start(cfg, now).date()):
+            continue  # the owner snoozed this company with follow-ups paused: wait, don't cancel
         f = Outreach(kind="followup", opportunity_id=None, company_id=o.company_id,
                      company_name=o.company_name, contact_id=o.contact_id, parent_id=o.id,
                      status="QUEUED", variant_id=None, compose_attempts=0)  # fmt: skip

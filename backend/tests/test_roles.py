@@ -73,6 +73,11 @@ def test_intern_india_degree_helpers():
     assert roles.is_india("Bengaluru, Karnataka, India")
     assert roles.is_india("Remote - India")
     assert not roles.is_india("Indianapolis, IN")
+    for city in ("Delhi", "NEW DELHI", "NCR", "Delhi-NCR", "gurgaon", "Gurugram", "Noida",
+                 "Bangalore", "Bengaluru", "Mumbai", "Pune", "Hyderabad", "Chennai", "Kolkata",
+                 "Ahmedabad", "Jaipur", "Chandigarh", "Kochi", "Cochin", "Bombay"):  # fmt: skip
+        assert roles.is_india(city) and roles.is_india(f"{city.lower()} / Remote"), city
+    assert not roles.is_india("Makati, NCR, Philippines")
     assert roles.is_remote_unspecified("Remote")
     assert not roles.is_remote_unspecified("Remote - India")
     assert roles.degree_only_title("PhD Machine Learning Engineer, Intern") == "PhD"

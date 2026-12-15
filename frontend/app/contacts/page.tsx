@@ -4,8 +4,13 @@
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { addContact, importContacts, listContacts, queueOutreach, setContactStatus, type Contact, type ContactIn, type QueueIn } from "@/lib/api";
-import { LoadError, Section, fmtDate } from "@/components/ui";
+import { addContact, importContacts, listContacts, listProposedContacts, queueOutreach, setContactStatus, type Contact, type ContactIn, type QueueIn } from "@/lib/api";
+import { Count, LoadError, Page, PageHeader, Pill, Section, Select, fmtDate } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const EMPTY: ContactIn = { name: "", company: "", source: "", email: null, role: null, source_url: null, found_on: null, relevance_note: null };
 const FIELDS: [keyof ContactIn, string][] = [
@@ -22,18 +27,20 @@ function AddForm() {
   });
   return (
     <Section title="Add a contact">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {FIELDS.map(([k, label]) => (
-          <label key={k} className="text-sm">
-            {label}
-            <input className="mt-1 w-full rounded border px-2 py-1" value={(f[k] as string | null) ?? ""}
+          <div key={k} className="space-y-1.5">
+            <Label htmlFor={`ct-${k}`}>{label}</Label>
+            <Input id={`ct-${k}`} value={(f[k] as string | null) ?? ""}
               onChange={(e) => setF({ ...f, [k]: e.target.value || (k === "name" || k === "company" || k === "source" ? "" : null) })} />
-          </label>
+          </div>
         ))}
       </div>
-      <button className="rounded bg-zinc-900 px-3 py-1 text-sm text-white disabled:opacity-40"
-        disabled={m.isPending || !f.name || !f.company || !f.source} onClick={() => m.mutate()}>Add</button>
-      {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={m.isPending || !f.name || !f.company || !f.source} onClick={() => m.mutate()}>Add contact</Button>
+        <span className="text-xs text-muted-foreground">* required. Only an address you saw published, never a guessed one.</span>
+      </div>
+      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -44,11 +51,13 @@ function CsvImport() {
   const m = useMutation({ mutationFn: () => importContacts(text), onSettled: () => qc.invalidateQueries({ queryKey: ["contacts"] }) });
   return (
     <Section title="Paste a CSV">
-      <p className="text-xs text-zinc-500">Columns: company, contact_name, email, role, source, found_on, relevance_note (source required; rows without email are kept but never emailed). Re-importing is safe.</p>
-      <textarea className="w-full rounded border px-2 py-1 font-mono text-xs" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
-      <button className="rounded border px-3 py-1 text-sm disabled:opacity-40" disabled={!text.trim() || m.isPending} onClick={() => m.mutate()}>Import</button>
-      {m.data && <p className="text-sm">added {m.data.added.length}, skipped {m.data.skipped.length}, failed {m.data.failed.length}{m.data.failed.length ? `: ${m.data.failed.join("; ")}` : ""}</p>}
-      {m.error && <p className="text-sm text-red-700">{(m.error as Error).message}</p>}
+      <p className="text-xs text-muted-foreground">Columns: company, contact_name, email, role, source, found_on, relevance_note (source required; rows without email are kept but never emailed). Re-importing is safe.</p>
+      <Textarea aria-label="CSV rows" className="font-mono text-xs" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="outline" disabled={!text.trim() || m.isPending} onClick={() => m.mutate()}>Import</Button>
+        {m.data && <span role="status" className="text-sm">Added {m.data.added.length}, skipped {m.data.skipped.length}, failed {m.data.failed.length}{m.data.failed.length ? `: ${m.data.failed.join("; ")}` : ""}</span>}
+      </div>
+      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -68,58 +77,126 @@ function QueueForm({ c }: { c: Contact }) {
     onSettled: () => qc.invalidateQueries(),
   });
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      <select className="rounded border px-1 text-xs" value={kind} onChange={(e) => setKind(e.target.value as QueueIn["kind"])}>
-        {["speculative", "cold", "referral", "application"].map((k) => <option key={k}>{k}</option>)}
-      </select>
-      {kind !== "speculative" && <input className="w-16 rounded border px-1 text-xs" placeholder="job id" value={job} onChange={(e) => setJob(e.target.value)} />}
-      <input className="w-28 rounded border px-1 text-xs" placeholder="override reason" value={override} onChange={(e) => setOverride(e.target.value)} />
-      <button className="rounded border px-2 text-xs" disabled={m.isPending} onClick={() => m.mutate()}>Queue</button>
-      {m.data && <Link href={`/outreach/${m.data.id}`} className="text-xs text-green-800 underline">queued #{m.data.id}</Link>}
-      {m.error && <span className="text-xs text-red-700">{(m.error as Error).message}</span>}
+    <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      <Select aria-label={`Kind of message to ${c.name}`} className="h-7 px-1.5 text-xs" value={kind} onChange={(e) => setKind(e.target.value as QueueIn["kind"])}>
+        {["speculative", "cold", "referral", "application", "x_dm"].map((k) => <option key={k}>{k}</option>)}
+      </Select>
+      {kind !== "speculative" && kind !== "x_dm" && <Input aria-label="Job id" className="h-7 w-16 px-1.5 text-xs" placeholder="job id" value={job} onChange={(e) => setJob(e.target.value)} />}
+      <Input aria-label="Override reason" className="h-7 w-32 px-1.5 text-xs" placeholder="override reason" value={override} onChange={(e) => setOverride(e.target.value)} />
+      <Button size="xs" variant="outline" disabled={m.isPending} onClick={() => m.mutate()}>Queue</Button>
+      {m.data && <Link href={`/outreach/${m.data.id}`} className="text-xs text-success underline">queued #{m.data.id}</Link>}
+      {m.error && <span className="text-xs text-destructive">{(m.error as Error).message}</span>}
     </span>
+  );
+}
+
+// Contacts the tool proposed (Phase 4): an address is used only if it was seen verbatim on a
+// fetched page, HN post or public GitHub profile, on the company's own domain. Each row shows
+// where. Founder names without an address are listed but can never be emailed.
+function Proposed() {
+  const q = useQuery({ queryKey: ["contacts", "proposed"], queryFn: listProposedContacts });
+  if (q.error) return <LoadError error={q.error} />;
+  const rows = q.data ?? [];
+  return (
+    <Section flush title={<>Proposed by the tool <Count n={rows.length} /></>}>
+      {rows.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">Nothing proposed. Run <code>uv run ia contact propose</code>.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="data-table min-w-[820px]">
+            <thead>
+              <tr><th>Company</th><th>Name</th><th>Email</th><th>Priority</th><th>Seen at (verbatim)</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <td className="font-medium">{c.company_name}</td>
+                  <td>{c.name}{c.role ? <div className="text-xs text-muted-foreground">{c.role}</div> : null}</td>
+                  <td className="font-mono text-xs">{c.email ?? <span className="font-sans text-muted-foreground/70">no address: not sendable</span>}</td>
+                  <td className="text-muted-foreground">{c.priority}</td>
+                  <td className="max-w-md space-y-1 text-xs">
+                    {c.evidence.map((e, i) => (
+                      <div key={i}>
+                        <a href={e.url} className="underline decoration-border underline-offset-2 hover:decoration-foreground" target="_blank" rel="noreferrer">{e.source_kind}</a>{" "}
+                        <span className="text-muted-foreground">“{e.quote.slice(0, 160)}”</span>
+                      </div>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
   );
 }
 
 export default function ContactsPage() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["contacts"], queryFn: listContacts });
+  const q = useQuery({ queryKey: ["contacts"], queryFn: () => listContacts() });
   const status = useMutation({
     mutationFn: (x: { id: number; s: "active" | "blacklisted" }) => setContactStatus(x.id, x.s),
     onSettled: () => qc.invalidateQueries({ queryKey: ["contacts"] }),
   });
   if (q.error) return <LoadError error={q.error} />;
+  const rows = q.data ?? [];
   return (
-    <main className="mx-auto w-full max-w-6xl p-6 space-y-5">
-      <h1 className="text-2xl font-semibold">Contacts</h1>
-      <Section title={`Contacts (${q.data?.length ?? "…"})`}>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-zinc-500"><th>name</th><th>email</th><th>company</th><th>source</th><th>why</th><th>last sent</th><th></th></tr>
-          </thead>
-          <tbody>
-            {(q.data ?? []).map((c) => (
-              <tr key={c.id} className={`border-t align-top ${c.status === "blacklisted" ? "text-zinc-400" : ""}`}>
-                <td className="py-1 pr-2">{c.name}{c.role ? <div className="text-xs text-zinc-500">{c.role}</div> : null}</td>
-                <td className="pr-2">{c.email ?? <span className="text-zinc-400">no email</span>}</td>
-                <td className="pr-2">{c.company_name}</td>
-                <td className="pr-2 text-xs">{c.source}{c.found_on ? ` (${c.found_on})` : ""}</td>
-                <td className="pr-2 text-xs">{c.relevance_note}</td>
-                <td className="pr-2 text-xs">{c.last_sent_at ? fmtDate(c.last_sent_at) : ""}</td>
-                <td className="space-y-1">
-                  {c.sendable && <QueueForm c={c} />}
-                  <button className="block text-xs text-zinc-500 underline"
-                    onClick={() => status.mutate({ id: c.id, s: c.status === "blacklisted" ? "active" : "blacklisted" })}>
-                    {c.status === "blacklisted" ? "un-blacklist" : "blacklist"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
-      <AddForm />
-      <CsvImport />
-    </main>
+    <Page width="wide">
+      <PageHeader title="Contacts" sub="People you found, each with where you found them. Queue an email or blacklist from here." />
+      <Tabs defaultValue="mine" className="gap-6">
+        <TabsList variant="line" className="w-full justify-start gap-4 border-b px-0 pb-px">
+          <TabsTrigger value="mine" className="flex-none px-0.5 after:bg-primary">All contacts</TabsTrigger>
+          <TabsTrigger value="proposed" className="flex-none px-0.5 after:bg-primary">Proposed</TabsTrigger>
+        </TabsList>
+        <TabsContent value="proposed" className="min-w-0"><Proposed /></TabsContent>
+        <TabsContent value="mine" className="min-w-0 space-y-8">
+          <Section flush title={<>Contacts <Count n={q.data ? rows.length : "…"} /></>}>
+            {q.data && rows.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted-foreground">No contacts yet. Add one below.</p>
+            ) : (
+              <div className="max-h-[calc(100dvh-16rem)] overflow-auto">
+                <table className="data-table min-w-[960px]">
+                  <thead className="sticky top-0 z-10 bg-card">
+                    <tr><th>Name</th><th>Email</th><th>Company</th><th>Source and why</th><th>Last sent</th><th className="text-right">Queue</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((c) => (
+                      <tr key={c.id} className={c.status === "blacklisted" ? "text-muted-foreground" : undefined}>
+                        <td>
+                          <span className="font-medium">{c.name}</span>
+                          {c.role ? <div className="text-xs text-muted-foreground">{c.role}</div> : null}
+                          {c.status === "blacklisted" && <div className="mt-1"><Pill tone="danger">blacklisted</Pill></div>}
+                        </td>
+                        <td className="font-mono text-xs">{c.email ?? <span className="font-sans text-muted-foreground/70">no email</span>}</td>
+                        <td>{c.company_name}</td>
+                        <td className="max-w-64 text-xs">
+                          {c.source}{c.found_on ? <span className="text-muted-foreground"> ({c.found_on})</span> : ""}
+                          {c.relevance_note && <div className="mt-0.5 text-muted-foreground">{c.relevance_note}</div>}
+                        </td>
+                        <td className="text-xs whitespace-nowrap">{c.last_sent_at ? fmtDate(c.last_sent_at) : ""}</td>
+                        <td className="w-80 text-right">
+                          <div className="flex flex-col items-end gap-1">
+                            {(c.sendable || (c.source === "x_post" && c.status === "active")) && <QueueForm c={c} />}
+                            <Button size="xs" variant="ghost" className="text-muted-foreground"
+                              onClick={() => status.mutate({ id: c.id, s: c.status === "blacklisted" ? "active" : "blacklisted" })}>
+                              {c.status === "blacklisted" ? "Un-blacklist" : "Blacklist"}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Section>
+          <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
+            <AddForm />
+            <CsvImport />
+          </div>
+        </TabsContent>
+      </Tabs>
+    </Page>
   );
 }

@@ -18,6 +18,9 @@ Then the size/stage adjustment (profiles.py): additive points (startup bonus, la
 penalty) on that score, clamped to 0..100. It is not a renormalized signal: a bonus or a
 penalty has to move the score, and no data adds 0. A company with no signal data at all stays
 unscored. Stored in signals_json as `_size_stage`.
+Discovered companies (Phase 4) also get `_discovery` points (discovery/rank.py): location
+bucket, recent YC batch, intern mention; YC team size stands in for size when nothing better
+exists; their yc-oss description counts toward skill overlap.
 """
 
 from __future__ import annotations
@@ -36,10 +39,12 @@ from ia.core.models import (
     Company,
     CompanyPage,
     CompanyTarget,
+    DiscoveredCompany,
     EligibilityResult,
     Opportunity,
     utcnow,
 )
+from ia.discovery import domains, rank
 from ia.opportunities import boards, profiles, roles, scoring
 
 SIGNALS = ("ft_roles_india", "india_presence", "intern_history", "skill_overlap")
@@ -91,6 +96,9 @@ def signals_for(
         }
 
     texts = [p.text for p in pages]
+    desc = rank.description_text(session, c.id)
+    if desc:
+        texts.append(desc)
     if summary and summary.get("relevant_ft_india_ids") and latest and latest.snapshot_path:
         ids = set(summary["relevant_ft_india_ids"])
         texts += [p.text for p in boards.load_snapshot(latest.snapshot_path, latest.ats_kind)
@@ -125,6 +133,8 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
     spec = settings["speculative"]
     wv = scoring.weights_version(spec, "s")
     owner = scoring.load_profile(session, cfg).skills
+    disc = spec.get("discovery", {})
+    year = utcnow().year
     flags: Counter = Counter()
     for c in session.scalars(select(Company).where(Company.removed_at.is_(None))).all():
         verdicts = session.scalars(
@@ -144,18 +154,46 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
         else:
             flag = "posting_open"
         sig = signals_for(session, cfg, c, owner, settings) if flag != "ignored" else {}
+        meta = session.get(DiscoveredCompany, c.id)
+        if meta is not None and meta.location_bucket == "REMOTE_FRIENDLY" and sig.get(
+                "india_presence", {}).get("value") == 0.0:  # fmt: skip
+            # Remote work needs no Indian office: no India presence is "no data", not 0.
+            sig.pop("india_presence")
+        dom = domains.signal(session, c, spec.get("domain_fit", {}))
+        if dom is None and (old := session.get(CompanyTarget, c.id)) is not None:
+            # New page text not classified yet: the last answer stands until it is.
+            dom = json.loads(old.signals_json or "{}").get("_domain")
+        if dom is not None and flag == "speculative":
+            sig["_domain"] = dom  # daily's skill gate; not part of the score
         sig["_open_relevant_interns"] = {"value": len(verdicts)}
         val = score({k: v for k, v in sig.items() if not k.startswith("_")}, spec["weights"])
-        adj = profiles.adjustment(profiles.effective(session, c), spec.get("size_stage", {}))
+        raw = val
+        ss = profiles.effective(session, c)
+        if ss is None and meta and meta.team_size and disc.get("yc_team_size_as_size", True):
+            ss = profiles.SizeStage(meta.team_size, None, "YC directory")
+        adj = profiles.adjustment(ss, spec.get("size_stage", {}))
         if adj is not None and flag != "ignored":
             sig["_size_stage"] = {"value": adj[0], "note": adj[1]}
-            if val is not None:
-                val = round(min(100.0, max(0.0, val + adj[0])), 1)
+            if raw is not None:
+                raw += adj[0]
+        if meta is not None and flag != "ignored":
+            pts = rank.points(session, meta, disc, year)
+            if pts:
+                sig["_discovery"] = {"value": sum(p["value"] for p in pts), "items": pts}
+                if raw is not None:
+                    raw += sig["_discovery"]["value"]
+        if raw is not None:
+            # Shown score is clamped to 0..100; the unclamped total orders ties (e.g. two 100s).
+            sig["_raw_score"] = {"value": round(raw, 1)}
+            val = round(min(100.0, max(0.0, raw)), 1)
         row = session.get(CompanyTarget, c.id) or CompanyTarget(company_id=c.id)
         row.flag = flag
         row.eligibility = "ELIGIBLE" if "ELIGIBLE" in verdicts else "UNCERTAIN"
+        row.eligibility_reason = None
         if flag == "speculative":
             row.eligibility = "UNCERTAIN"  # no posting: never decided by rule
+            if meta is not None:
+                row.eligibility_reason = rank.ELIGIBILITY_REASON.get(meta.location_bucket)
         row.score, row.signals_json = val, json.dumps(sig)
         row.weights_version, row.computed_at = wv, utcnow()
         session.add(row)

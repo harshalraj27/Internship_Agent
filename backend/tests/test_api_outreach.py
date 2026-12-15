@@ -59,8 +59,38 @@ def test_dashboard_path_to_one_sent_email(env):  # noqa: F811
     assert r.status_code == 409 and "changed since it was shown" in r.json()["detail"]
     r = c.post(f"/outreach/{o['id']}/send", headers=JSON,
                json={"content_hash": d["review"]["live_hash"]})  # fmt: skip
-    assert r.json() == {"ok": True, "message": "SENT", "details": {}}
+    assert r.json()["ok"] and r.json()["message"].startswith("Approved · sends")  # decision 025
+    assert len(gm.sent) == 0 and c.get("/today").json()["approved"][0]["id"] == o["id"]
+    from datetime import timedelta
+
+    from ia.core.models import utcnow
+    from ia.outreach import send, window
+
+    at = window.next_open(env, utcnow() + timedelta(minutes=2))  # after the undo period
+    assert send.send_due(env, gm, now=at).sent == [str(o["id"])]
     assert len(gm.sent) == 1
     p = c.get("/pipeline").json()
     assert p["counts"] == {"SENT": 1} and p["by_kind"] == {"cold": {"SENT": 1}}
-    assert c.get("/today").json()["sent_today"] == 1
+    assert c.get("/today").json()["approved"] == []
+
+
+def test_bulk_approve_needs_opened_and_undo(env):  # noqa: F811
+    from .test_outreach import drafted
+
+    gm, o1, o2 = drafted(env)
+    c = TestClient(create_app(env, gmail_factory=lambda http: gm), base_url="http://127.0.0.1:8000")
+    rows = {r["id"]: r for r in c.get("/today").json()["awaiting_approval"]}
+    assert set(rows) == {o1, o2} and not rows[o1]["opened"] and rows[o1]["subject"]
+    h1, h2 = rows[o1]["content_hash"], rows[o2]["content_hash"]
+    assert c.post(f"/outreach/{o1}/opened", headers=JSON, json={"content_hash": h1}).json()["ok"]
+    assert c.get("/today").json()["awaiting_approval"][0]["opened"] in (True, False)
+    res = c.post("/outreach/approve-bulk", headers=JSON, json={"items": [
+        {"id": o1, "content_hash": h1}, {"id": o2, "content_hash": h2}]}).json()  # fmt: skip
+    assert [(r["id"], r["ok"]) for r in res] == [(o1, True), (o2, False)]
+    assert "open the email first" in res[1]["message"]
+    t = c.get("/today").json()
+    assert [r["id"] for r in t["approved"]] == [o1] and t["approved"][0]["send_label"]
+    assert c.post(f"/outreach/{o1}/undo", headers=JSON).json()["ok"]
+    assert c.post(f"/outreach/{o1}/undo", headers=JSON).status_code == 409
+    assert {r["id"] for r in c.get("/today").json()["awaiting_approval"]} == {o1, o2}
+    assert len(gm.sent) == 0

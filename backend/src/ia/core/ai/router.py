@@ -56,7 +56,9 @@ def run_task(
     *,
     backends: tuple[Backend, ...] | None = None,
     client: httpx.Client | None = None,
+    rotate: int = 0,
 ) -> TaskResult:
+    """`rotate`: which free provider goes first (bulk work shares the load between them)."""
     spec = get_spec(task_type)
     inp = (
         input
@@ -94,7 +96,8 @@ def run_task(
 
             over = {n for n, why in quota.blocked(session, cfg).items() if why == "daily_quota"}
             try:
-                res = free_api.run(cfg, spec, inp, client=client, on_attempt=on_attempt, skip=over)
+                res = free_api.run(cfg, spec, inp, client=client, on_attempt=on_attempt,
+                                   skip=over, rotate=rotate)  # fmt: skip
             except free_api.FreeApiUnavailable:
                 continue
             cache.put(

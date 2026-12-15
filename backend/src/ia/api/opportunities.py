@@ -306,7 +306,7 @@ def make_router(cfg: Config) -> APIRouter:
             mode=c.mode, careers_url=c.careers_url, removed=c.removed_at is not None,
             flag=t.flag if t else None, eligibility=t.eligibility if t else None,
             score=t.score if t else None, open_relevant_interns=n,
-            signals={k: Signal(**v) for k, v in sig.items()},
+            signals={k: Signal(**v) for k, v in sig.items() if not k.startswith("_")},
             size_stage=Signal(**adj) if adj else None,
             computed_at=t.computed_at if t else None,
         )  # fmt: skip

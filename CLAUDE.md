@@ -66,9 +66,22 @@ uv run ia contact add|import <csv>|list|blacklist <id>   # contacts (source requ
 uv run ia outreach setup                # what the owner must provide (signature, .env, OAuth client)
 uv run ia outreach queue <contact> --kind K [--job N|--company C] [--override REASON]
 uv run ia outreach export|drafts|list|show <id>|cancel <id>   # batch -> Claude Code; drafts -> Gmail (never sends)
+uv run ia outreach dictate <id> --subject S --body F --sentences F --reason R   # owner-written email, verbatim (QUEUED -> READY)
 uv run ia outreach send <id>            # owner only: type the first 8 hash chars to send that exact email
 uv run ia outreach reconcile|resolve <id> --sent/--not-sent   # after an unknown-outcome send; never resends
 uv run ia gmail auth|status             # owner: Google consent in the browser (compose + readonly)
-uv run ia sync                         # replies, bounces, due follow-ups
+uv run ia sync [--recheck-replies]     # replies, bounces (auto-replies are events), due follow-ups
+uv run ia discover | discovered         # Phase 4: yc-oss + HN -> companies.discovered.yaml; list by bucket
+uv run ia company import-yc <csv> | hide <id> --reason R [--undo]
+uv run ia contact propose [--company C]   # verbatim addresses only (evidence kept); founders w/o address = proposed
+uv run ia add-x --url U --text T ...; ia outreach dm-copy|dm-sent|dm-reply <id>   # X: manual assist only
+uv run ia x-founders [--limit N] [--fetch] | --sent COMPANY --founder NAME   # founders' X links (never fetched); record a DM you sent
+uv run ia daily [--force --limit N]     # sync, scout, discover, enrich, contacts, queue, one batch; never sends
+uv run ia daily --dry-run [--top 10]    # candidates with reasons (skill + contact-context gates); stores nothing
+uv run ia domains [--limit N]           # classify companies' product domain (free API, public text, cached)
+uv run ia favicons [--limit N] [--company C]   # icons from each company's own site only -> data/favicons/
+uv run ia company snooze <id> --until YYYY-MM-DD --reason R [--pause-followups] | --wake   # skip a company until then
+uv run ia schedule show|install|remove|status   # Task Scheduler (owner installs)
+uv run ia approvals poll|list           # approve by replying APPROVE <hash8> | SKIP | REVISE: notes
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000
 ```

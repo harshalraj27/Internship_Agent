@@ -1,9 +1,10 @@
-﻿"""Task registry and the data-class rule.
+"""Task registry and the data-class rule.
 
 Each AI task declares a DATA CLASS saying what kind of data its input contains.
 The data class decides which backends may ever see that input:
 
     PUBLIC_JD  -> free_api, rules, claude_code_batch
+    PUBLIC_COMPANY -> same: a company's own public text, contacts removed (decision 019)
     PERSONAL   -> claude_code_batch, rules          (never a hosted free API)
 
 `check_allowed()` is the single gate. The router and each backend call it.
@@ -23,6 +24,7 @@ from ia.core.hashing import hash_json
 
 class DataClass(StrEnum):
     PUBLIC_JD = "PUBLIC_JD"
+    PUBLIC_COMPANY = "PUBLIC_COMPANY"
     PERSONAL = "PERSONAL"
 
 
@@ -34,6 +36,7 @@ class Backend(StrEnum):
 
 ALLOWED_BACKENDS: dict[DataClass, frozenset[Backend]] = {
     DataClass.PUBLIC_JD: frozenset({Backend.FREE_API, Backend.RULES, Backend.CLAUDE_BATCH}),
+    DataClass.PUBLIC_COMPANY: frozenset({Backend.FREE_API, Backend.RULES, Backend.CLAUDE_BATCH}),
     DataClass.PERSONAL: frozenset({Backend.CLAUDE_BATCH, Backend.RULES}),
 }
 
@@ -111,7 +114,65 @@ def _email_is_valid(inp: BaseModel, out: BaseModel) -> list[str]:
     return check(inp, out)
 
 
+def _domain_is_grounded(inp: BaseModel, out: BaseModel) -> list[str]:
+    assert isinstance(inp, schemas.CompanyDomainInput)
+    assert isinstance(out, schemas.CompanyDomainOutput)
+    errors = []
+    if out.domain not in inp.domains:
+        errors.append(f"domain {out.domain!r} is not one of {sorted(inp.domains)}")
+    if _ws(out.quote) not in _ws(inp.text):
+        errors.append(f"quote not found verbatim in the text: {out.quote[:80]!r}")
+    return errors
+
+
+def domain_results(inp: BaseModel, out: BaseModel) -> dict[str, schemas.CompanyDomainOutput]:
+    """The usable results of a batch, by company id. Each is checked exactly like a single
+    classification (known domain, quote verbatim in that company's own text), so one bad answer
+    costs one company, not the batch."""
+    assert isinstance(inp, schemas.CompanyDomainBatchInput)
+    assert isinstance(out, schemas.CompanyDomainBatchOutput)
+    by_id = {c.id: c for c in inp.companies}
+    good: dict[str, schemas.CompanyDomainOutput] = {}
+    for r in out.results:
+        c = by_id.get(r.id)
+        if c is None or r.id in good:
+            continue
+        one = schemas.CompanyDomainInput(company=c.company, text=c.text, domains=inp.domains)
+        ok, _ = validate_output(REGISTRY["company_domain"], one,
+                                {"domain": r.domain, "quote": r.quote})  # fmt: skip
+        if ok is not None:
+            good[r.id] = ok  # type: ignore[assignment]
+    return good
+
+
+def _batch_is_mostly_grounded(inp: BaseModel, out: BaseModel) -> list[str]:
+    assert isinstance(inp, schemas.CompanyDomainBatchInput)
+    n = len(domain_results(inp, out))
+    return [] if 2 * n >= len(inp.companies) else [
+        f"only {n} of {len(inp.companies)} results are usable"]  # fmt: skip
+
+
 REGISTRY: dict[str, TaskSpec] = {
+    "company_domain_batch": TaskSpec(
+        name="company_domain_batch",
+        data_class=DataClass.PUBLIC_COMPANY,
+        input_model=schemas.CompanyDomainBatchInput,
+        output_model=schemas.CompanyDomainBatchOutput,
+        prompt_version="domain-batch-v1",
+        instructions=schemas.COMPANY_DOMAIN_BATCH_INSTRUCTIONS,
+        backends=(Backend.FREE_API,),
+        semantic_check=_batch_is_mostly_grounded,
+    ),
+    "company_domain": TaskSpec(
+        name="company_domain",
+        data_class=DataClass.PUBLIC_COMPANY,
+        input_model=schemas.CompanyDomainInput,
+        output_model=schemas.CompanyDomainOutput,
+        prompt_version="domain-v1",
+        instructions=schemas.COMPANY_DOMAIN_INSTRUCTIONS,
+        backends=(Backend.FREE_API,),
+        semantic_check=_domain_is_grounded,
+    ),
     "jd_extract": TaskSpec(
         name="jd_extract",
         data_class=DataClass.PUBLIC_JD,
@@ -137,7 +198,7 @@ REGISTRY: dict[str, TaskSpec] = {
         data_class=DataClass.PERSONAL,
         input_model=schemas.EmailComposeInput,
         output_model=schemas.EmailComposeOutput,
-        prompt_version="email-v3",  # v2: `link` kind; v3: up to 2 links
+        prompt_version="email-v5",  # v3: up to 2 links; v5: writing style
         instructions=schemas.EMAIL_COMPOSE_INSTRUCTIONS,
         backends=(Backend.CLAUDE_BATCH,),
         semantic_check=_email_is_valid,

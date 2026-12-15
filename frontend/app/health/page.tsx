@@ -2,13 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { API_URL, getDoctor, getHealth, type DoctorCheck, type Health } from "@/lib/api";
+import { Page, PageHeader, Pill, Section, fmtTime, type Tone } from "@/components/ui";
 
-const BADGE: Record<DoctorCheck["status"], string> = {
-  OK: "bg-green-100 text-green-800",
-  WARN: "bg-yellow-100 text-yellow-800",
-  FAIL: "bg-red-100 text-red-800",
-  SKIP: "bg-zinc-100 text-zinc-500",
-};
+const TONE: Record<DoctorCheck["status"], Tone> = { OK: "success", WARN: "warning", FAIL: "danger", SKIP: "faint" };
 
 export default function HealthPage() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -24,55 +20,77 @@ export default function HealthPage() {
       .catch((e: Error) => setError(e.message));
   }, []);
 
+  const bad = (checks ?? []).filter((c) => c.status === "FAIL" || c.status === "WARN").length;
   return (
-    <main className="mx-auto w-full max-w-4xl p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Internship Agent</h1>
+    <Page width="narrow">
+      <PageHeader
+        title="Health"
+        sub={checks ? (bad ? `${bad} check(s) need a look` : "Every offline check passes") : "The API and the offline checks from ia doctor"}
+      />
 
-      <section className="rounded-lg border bg-white p-4">
-        <h2 className="font-medium mb-2">API health</h2>
+      <Section title="API">
         {error && (
-          <p className="text-red-700">
+          <p className="text-sm text-destructive">
             Cannot reach {API_URL}: {error}. Start it with <code>uv run ia serve</code> in backend/.
           </p>
         )}
-        {!error && !health && <p className="text-zinc-500">Loading…</p>}
+        {!error && !health && <p className="text-sm text-muted-foreground">Loading…</p>}
         {health && (
-          <p data-testid="health">
-            status <b>{health.status}</b> · version {health.version} · DB revision{" "}
-            {health.db_revision ?? "none"} (head {health.db_head}) · {health.time}
-          </p>
+          <dl data-testid="health" className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted-foreground">Status</dt>
+              <dd className="mt-0.5">
+                <Pill tone={health.status === "ok" ? "success" : "warning"}>{health.status}</Pill>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Version</dt>
+              <dd className="mt-0.5 font-mono text-xs">{health.version}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">DB revision</dt>
+              <dd className="mt-0.5 font-mono text-xs">
+                {health.db_revision ?? "none"}
+                {health.db_revision !== health.db_head && <span className="text-warning"> (head {health.db_head})</span>}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Server time</dt>
+              <dd className="mt-0.5 text-xs">{fmtTime(health.time)}</dd>
+            </div>
+          </dl>
         )}
-      </section>
+      </Section>
 
-      <section className="rounded-lg border bg-white p-4">
-        <h2 className="font-medium mb-2">ia doctor (offline checks)</h2>
+      <Section flush title={<>ia doctor <span className="font-normal text-muted-foreground">· offline checks</span></>}>
+        {!checks && !error && <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>}
         {checks && (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-zinc-500">
-                <th className="py-1 pr-3">Check</th>
-                <th className="py-1 pr-3">Status</th>
-                <th className="py-1 pr-3">Detail</th>
-                <th className="py-1">Fix</th>
-              </tr>
-            </thead>
-            <tbody>
-              {checks.map((c) => (
-                <tr key={c.name} className="border-t align-top">
-                  <td className="py-1 pr-3 whitespace-nowrap">{c.name}</td>
-                  <td className="py-1 pr-3">
-                    <span className={`rounded px-2 py-0.5 text-xs font-medium ${BADGE[c.status]}`}>
-                      {c.status}
-                    </span>
-                  </td>
-                  <td className="py-1 pr-3 break-all">{c.detail}</td>
-                  <td className="py-1">{c.fix ?? ""}</td>
+          <div className="overflow-x-auto">
+            <table className="data-table min-w-[560px]">
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>Status</th>
+                  <th>Detail</th>
+                  <th>Fix</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {checks.map((c) => (
+                  <tr key={c.name}>
+                    <td className="font-medium whitespace-nowrap">{c.name}</td>
+                    <td>
+                      <Pill tone={TONE[c.status]}>{c.status}</Pill>
+                    </td>
+                    <td className="break-all text-muted-foreground">{c.detail}</td>
+                    <td className="text-xs">{c.fix ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </section>
-    </main>
+      </Section>
+    </Page>
   );
 }

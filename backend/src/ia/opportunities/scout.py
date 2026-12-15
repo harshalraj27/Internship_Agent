@@ -45,7 +45,8 @@ from ia.core.models import (
 from ia.opportunities import boards, companies, eligibility, pages, roles, scoring, targets, web
 
 # Sites the tool must never automate (CLAUDE.md rule 8): paste the JD text instead.
-BLOCKED_HOSTS = ("linkedin.com", "unstop.com", "internshala.com", "claude.ai")
+BLOCKED_HOSTS = ("linkedin.com", "unstop.com", "internshala.com", "claude.ai", "x.com",
+                 "twitter.com")
 
 
 # ---------------------------------------------------------------------------- helpers

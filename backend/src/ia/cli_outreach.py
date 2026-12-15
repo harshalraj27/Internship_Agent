@@ -132,7 +132,7 @@ def outreach_setup() -> None:
 @outreach_app.command("queue")
 def outreach_queue(
     contact_id: int,
-    kind: Annotated[str, typer.Option(help="cold|referral|application|speculative")],
+    kind: Annotated[str, typer.Option(help="cold|referral|application|speculative|x_dm")],
     job: Annotated[int | None, typer.Option(help="opportunity id (job kinds)")] = None,
     company: Annotated[str | None, typer.Option(help="company id (speculative)")] = None,
     override: Annotated[str | None, typer.Option(help="reason to override the 7-day rule")] = None,
@@ -182,6 +182,29 @@ def outreach_export() -> None:
     console.print(f"Tell Claude Code:  [bold]process batch {b.id}[/]")
 
 
+@outreach_app.command("dictate")
+def outreach_dictate(
+    outreach_id: int,
+    subject: Annotated[str, typer.Option()],
+    body: Annotated[Path, typer.Option(exists=True, help="the exact email text (UTF-8)")],
+    sentences: Annotated[Path, typer.Option(exists=True, help="JSON: sentences -> claims")],
+    reason: Annotated[str, typer.Option(help="override reason")],
+) -> None:
+    """Use an email the owner wrote, word for word, for a QUEUED outreach (then `drafts`)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            d = compose.dictate(s, cfg, outreach_id, subject=subject,
+                                body=body.read_text(encoding="utf-8"),
+                                sentences=json.loads(sentences.read_text(encoding="utf-8")),
+                                reason=reason)  # fmt: skip
+            for e in json.loads(d.errors_json):
+                console.print(f"overridden: {e}", markup=False)
+            console.print(f"not CONFIRMED (blocks sending): {compose.uncitable(s, d) or 'none'}")
+    except compose.ComposeError as e:
+        _fail(str(e))
+
+
 @outreach_app.command("drafts")
 def outreach_drafts() -> None:
     """Create/update Gmail drafts for READY emails (never sends)."""
@@ -215,7 +238,8 @@ def outreach_show(outreach_id: int) -> None:
 
 @outreach_app.command("send")
 def outreach_send(outreach_id: int) -> None:
-    """Per-email approval: shows the email, you type the first 8 hash characters, it sends."""
+    """Per-email approval: shows the email, you type the first 8 hash characters; it sends now
+    if inside the send window and under the cap, otherwise it waits as APPROVED."""
     cfg = get_config()
     try:
         with httpx.Client(timeout=60) as http:
@@ -226,10 +250,16 @@ def outreach_send(outreach_id: int) -> None:
             if typed.strip() != r.live_hash[:8]:
                 console.print("not sent")
                 raise typer.Exit(0)
-            status = send.approve_and_send(cfg, gm, outreach_id, r.live_hash)
+            label = send.approve(cfg, gm, outreach_id, r.live_hash, via="cli")
+            due = send.send_due(cfg, gm, only=outreach_id, grace=False)
     except (send.SendError, gmail.GmailError) as e:
         _fail(str(e))
-    console.print(f"outreach {outreach_id}: {status}")
+    if due.sent:
+        console.print(f"outreach {outreach_id}: SENT")
+    else:
+        why = due.held.get(outreach_id) or "; ".join(due.errors) or label
+        console.print(f"outreach {outreach_id}: APPROVED ({why}); `ia approvals poll` or "
+                      "`ia serve` sends it", markup=False)
 
 
 @outreach_app.command("cancel")
@@ -299,12 +329,19 @@ def gmail_status() -> None:
 # ------------------------------------------------------------------------------ sync
 
 
-def sync_cmd() -> None:
+def sync_cmd(
+    recheck_replies: bool = typer.Option(
+        False, "--recheck-replies", help="Re-read recorded replies; auto-replies go back to SENT."
+    ),
+) -> None:
     """Pull replies and bounces from Gmail; queue due follow-ups."""
     cfg = get_config()
     try:
         with httpx.Client(timeout=30) as http:
-            rep = sync.sync(cfg, _gmail(http))
+            gm = _gmail(http)
+            if recheck_replies:
+                console.print({"reclassified_as_auto_reply": sync.recheck_replies(cfg, gm)})
+            rep = sync.sync(cfg, gm)
     except (send.SendError, gmail.GmailError) as e:
         _fail(str(e))
     console.print({k: v for k, v in rep.__dict__.items()})
