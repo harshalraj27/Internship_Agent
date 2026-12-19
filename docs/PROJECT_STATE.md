@@ -41,14 +41,13 @@ In the spec, with no code in the repository:
 
 ## Known bugs
 
-None of these is fixed. Bugs 1 to 3 were found by reading the code, bug 4 by running the app.
+None of these is fixed. All were found by reading the code.
 
 | # | Problem | Effect | What to do now |
 |---|---|---|---|
 | 1 | A crashed daily run leaves `daily_runs.status = 'running'` | later runs that day report "already done" | check that none is active, then `uv run ia daily --force` |
 | 2 | The help text of `ia schedule install` does not mention the dashboard-at-logon task | the owner may not expect it | `uv run ia schedule show` lists all three |
 | 3 | `.claude/launch.json` (`sandbox-api`) has a temporary path hard-coded from an old session | that entry fails elsewhere | edit the path before use |
-| 4 | `runner.listening()` checks port 3000 on `127.0.0.1`, but the dashboard listens only on `::1` (IPv6) | `ia up`, which the daily run also calls, does not see a running dashboard. It starts a second copy, which fails, and saves that copy's process ID. `ia down` then cannot stop the real one | find the process on port 3000 (`netstat -ano`), stop it, then `uv run ia up` |
 
 Known limits, accepted by design or not solved:
 
@@ -86,12 +85,12 @@ Known limits, accepted by design or not solved:
 
 ## Test baseline
 
-Tests and ruff were run on 2026-12-19 on the content of `fee2bb5`. The other rows were measured earlier
-that day, before the fixes of decision 030, which did not touch the frontend:
+Tests and ruff were run on 2026-12-19 on the content of `fee2bb5` plus the dashboard port
+fix. The other rows were measured earlier that day, before the fixes of decision 030, which did not touch the frontend:
 
 | Check | Result |
 |---|---|
-| `uv run pytest` | **416 passed** with the fixes of decision 030 (386 before them), 3 deselected (`live`), 2 warnings (httpx deprecation), about 2.5 minutes |
+| `uv run pytest` | **418 passed** (386 before the fixes of decision 030), 3 deselected (`live`), 2 warnings (httpx deprecation), about 2.5 minutes |
 | Line coverage of `ia` | 84% (12,033 statements, 1,983 missed), measured in a clean clone. Weakest: the CLI modules (17–49%), `profile/conflicts.py` (20%), `runner.py` (30%) |
 | `uv run ruff check src tests` | passes |
 | `npm run lint`, `npx tsc --noEmit`, `npm run build` | pass (the build was run in a clean clone after `npm ci`) |
@@ -124,9 +123,8 @@ Only work that already exists in the repository or the spec. The order is not a 
 
 1. Check the first real sends with the code of decision 030. It was tested only against a fake Gmail.
    Nothing had been sent with it at this snapshot.
-2. Fix known bug 4 (dashboard port check).
-3. Label 30 jobs so that `ia eval jds` can measure the scoring.
-4. Decide whether Phase 5 and calendar events are still wanted.
+2. Label 30 jobs so that `ia eval jds` can measure the scoring.
+3. Decide whether Phase 5 and calendar events are still wanted.
 
 ## Uncommitted changes
 
