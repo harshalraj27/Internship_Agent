@@ -1,5 +1,16 @@
 # CLAUDE.md — Internship Agent
 
+## Before you start
+
+1. Follow [AGENTS.md](AGENTS.md). Its rules are mandatory and are not repeated here.
+2. Read [README.md](README.md) before any substantial development.
+3. Read [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) to see what is done, broken or uncommitted.
+4. Preserve existing functionality. This is a live application, so make the smallest change that solves the stated problem.
+5. No unsolicited refactoring, reformatting or architectural rewrites. Document a weakness and propose a fix instead.
+6. A task is complete only after you run the relevant tests and report the real results, the files changed and the remaining risks.
+
+## Project
+
 Personal tool that helps Harshal find Summer 2027 internships, write truthful personalized outreach, and track it. Full scope is in `docs/SPEC.md` (v2). Read it at the start of every session and follow it; if the code and the spec disagree, stop and ask.
 
 ## Non-negotiable rules
@@ -52,6 +63,7 @@ uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOS
 uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
 uv run ia profile attest "<text>" [--kind availability] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
 uv run ia outreach queue ... --variant <id>; ia batch import <id> --no-drafts   # pick the resume; import without pushing
+uv run ia outreach variant <id> <variant>   # change the resume before the email is written
 uv run ia contact greet <id> "<name>"   # emails start "Hi <name>,"
 uv run ia scout [--company <id>]        # boards -> opportunities -> jd_extract -> eligibility -> score -> company flags
 uv run ia opp list|show <id>|shortlist <id>|skip <id>   # open roles
