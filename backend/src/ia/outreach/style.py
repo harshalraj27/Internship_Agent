@@ -9,6 +9,7 @@ stored), so an owner edit is re-checked too. Banned phrases stay hard errors in 
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from typing import Any
 
 from ia.core.config import Config
@@ -16,6 +17,7 @@ from ia.profile.validator import skill_mentioned
 
 PREFIX = "style: "  # marks a style warning inside a list of validator errors
 MAX_WORDS, MAX_TERMS, SPREAD = 30, 4, 3
+REPEATS = 3  # in this many of the recent emails = a template, not a coincidence
 DM_EXAMPLES = 3  # the first DMs the owner sends become examples
 
 _URL = re.compile(r"https?://\S+")
@@ -35,13 +37,39 @@ _PATTERNS = [
 ]  # fmt: skip
 
 
+def _repeats(sentences: list[dict[str, Any]], recent: list[list[str]]) -> list[str]:
+    """Sentences (and an opening) that the owner's recent emails already used. `recent`: the
+    non-link sentences of each of those emails."""
+    out = []
+    old = [[t.lower().split() for t in mail] for mail in recent if mail]
+    for i, s in enumerate(sentences):
+        words = str(s.get("text", "")).lower().split()
+        if s.get("kind") == "link":
+            continue
+        if i == 0 and len(words) > 1:
+            n = sum(m[0][:2] == words[:2] for m in old)
+            if n >= REPEATS:
+                start = " ".join(words[:2])
+                out.append(f"sentences[0]: {n} recent emails also open with {start!r}")
+        if len(words) < 6:  # "Do you take interns?" may repeat
+            continue
+        n = sum(any(SequenceMatcher(None, words, w).ratio() >= 0.85 for w in m) for m in old)
+        if n >= REPEATS:
+            out.append(f"sentences[{i}]: nearly the same sentence is in {n} recent emails")
+    return out
+
+
 def warnings(
-    subject: str, sentences: list[dict[str, Any]], taxonomy: dict[str, list[str]]
+    subject: str,
+    sentences: list[dict[str, Any]],
+    taxonomy: dict[str, list[str]],
+    recent: list[list[str]],
 ) -> list[str]:
     out: list[str] = []
     texts = [(f"sentences[{i}]", str(s.get("text", ""))) for i, s in enumerate(sentences)]
     for where, text in [("subject", subject), *texts]:
-        plain = _URL.sub("", text)
+        # The guide asks for "IIT Roorkee, India", which looks like the start of a list.
+        plain = _URL.sub("", text).replace("IIT Roorkee, India", "IIT Roorkee")
         out += [f"{where}: {name}" for p, name in _PATTERNS if p.search(plain)]
     for where, text in texts:
         plain = _URL.sub("", text)
@@ -56,7 +84,7 @@ def warnings(
         out.append(f"every sentence is {min(lengths)}-{max(lengths)} words (too uniform)")
     if sum(t.count("!") for _, t in [("", subject), *texts]) > 1:
         out.append("more than one exclamation mark")
-    return out
+    return out + _repeats(sentences, recent)
 
 
 # ------------------------------------------------------------------ guide and examples
@@ -70,7 +98,8 @@ def guide(cfg: Config) -> str:
     if files:
         parts.append(
             "# Write like this\n\n"
-            "Messages the owner really sent. Copy the voice only. They are NOT facts: every fact "
+            "Messages the owner really sent. Copy the voice only, never their sentences or "
+            "paragraph order. They are NOT facts: every fact "
             "still comes from the task's own claims and quotes. Where an example breaks a rule "
             "above, the rule wins."
         )

@@ -366,7 +366,7 @@ def make_router(cfg: Config) -> APIRouter:
                                                   Outreach.status.in_(("READY", "DRAFTED")))):
             d = compose.last_draft(s, o.id)
             dms.append(DmOut(id=o.id, status=o.status, text=d.body if d else None,
-                             warnings=compose.style_warnings(cfg, d) if d else []))  # fmt: skip
+                             warnings=compose.style_warnings(s, cfg, d) if d else []))  # fmt: skip
         counts: dict[str, int] = {}
         for (b,) in s.execute(select(DiscoveredCompany.location_bucket).where(
                 DiscoveredCompany.hidden.is_(False))):  # fmt: skip

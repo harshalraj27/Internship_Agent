@@ -532,7 +532,7 @@ def make_router(
             sents.append(sx)
         return DraftOut(
             version=d.version, origin=d.origin, subject=d.subject, sentences=sents, body=d.body,
-            errors=json.loads(d.errors_json), warnings=compose.style_warnings(cfg, d),
+            errors=json.loads(d.errors_json), warnings=compose.style_warnings(s, cfg, d),
             override_reason=d.override_reason,
             attachment_name=d.attachment_name, attachment_sha256=d.attachment_sha256,
             gmail_draft_id=d.gmail_draft_id, content_hash=d.content_hash, created_at=d.created_at,

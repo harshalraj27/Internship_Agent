@@ -203,7 +203,7 @@ def _request_body(cfg: Config, s: Session, o: Outreach, n: dict[str, Any], full:
     w0, w1 = st["window"]
     atts = ", ".join(a["name"] or "?" for a in n["attachments"]) or "none"
     d = compose.last_draft(s, o.id)
-    found = compose.style_warnings(cfg, d) if d else []
+    found = compose.style_warnings(s, cfg, d) if d else []
     style_lines = ["Style warnings:", *(f"- {w}" for w in found), ""] if found else []
     lines = [
         f"Approval request for outreach #{o.id} ({o.kind}, {o.company_name}).",
