@@ -33,10 +33,13 @@ def frontend_dir(cfg: Config) -> Path:
     return cfg.root / "frontend"
 
 
-def listening(port: int, host: str = "127.0.0.1") -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(0.5)
-        return s.connect_ex((host, port)) == 0
+def listening(port: int, host: str = "localhost") -> bool:
+    """`localhost` tries both ::1 and 127.0.0.1: the dashboard listens on ::1 only."""
+    try:
+        with socket.create_connection((host, port), timeout=0.5):
+            return True
+    except OSError:
+        return False
 
 
 def _log(cfg: Config, name: str):  # noqa: ANN202
