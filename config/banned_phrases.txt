@@ -49,3 +49,17 @@ your impressive work
 welcome the opportunity
 look forward to hearing from you
 looking forward to hearing from you
+# Filler that reads as AI or flattery (owner, 2026-12-19).
+impressed by
+particularly impressed
+innovative
+stood out to me
+stuck with me
+caught my attention
+# Claimed familiarity: the tool only read the company's public pages (owner, 2026-12-19).
+been following
+big fan
+been using your
+I've used your
+I tried your
+studied your

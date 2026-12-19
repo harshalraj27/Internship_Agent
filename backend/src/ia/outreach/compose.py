@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ia.core import audit, states
@@ -57,6 +57,7 @@ from ia.outreach import defaults, personal, style, validate
 
 PAGE_CHARS = 6000  # per page; quotes must come from the text given in the task
 MAX_PAGES = 3
+RECENT = 10  # earlier emails a new one must not repeat
 
 
 class ComposeError(Exception):
@@ -113,6 +114,22 @@ def last_draft(session: Session, outreach_id: int) -> EmailDraft | None:
     )  # fmt: skip
 
 
+def recent_sentences(session: Session, o: Outreach) -> list[list[str]]:
+    """The non-link sentences of the RECENT emails before `o` (first emails are compared with
+    first emails, follow-ups with follow-ups). Earlier ids only: rows of one batch are compared
+    with each other, and an email's warnings don't change when later ones are written."""
+    kinds = defaults.FIRST_KINDS if o.kind in defaults.FIRST_KINDS else (o.kind,)
+    latest = select(func.max(EmailDraft.id)).group_by(EmailDraft.outreach_id)
+    rows = session.scalars(
+        select(EmailDraft).join(Outreach, Outreach.id == EmailDraft.outreach_id)
+        .where(Outreach.id < o.id, Outreach.kind.in_(kinds), Outreach.status != "CANCELLED",
+               EmailDraft.id.in_(latest))
+        .order_by(Outreach.id.desc()).limit(RECENT)
+    )  # fmt: skip
+    return [[str(s.get("text", "")) for s in json.loads(d.sentences_json)
+             if s.get("kind") != "link"] for d in rows]  # fmt: skip
+
+
 def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput:
     contact = session.get(Contact, o.contact_id)
     assert contact is not None
@@ -141,7 +158,11 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         rows = session.scalars(
             select(CompanyPage).where(CompanyPage.company_id == o.company_id,
                                       CompanyPage.status == "approved")
-            .order_by(CompanyPage.fetched_at.desc()).limit(MAX_PAGES)
+            # Posts first (the YC page holds the launch posts), then the newest pages.
+            .order_by(case((CompanyPage.kind.in_(("engineering", "blog")), 0),
+                           (CompanyPage.url.contains("ycombinator.com/companies/"), 1),
+                           else_=2),
+                      CompanyPage.fetched_at.desc()).limit(MAX_PAGES)
         )  # fmt: skip
         pages = [ComposePage(page_id=p.id, url=p.url, text=p.text[:PAGE_CHARS]) for p in rows]
     if o.kind == "followup":
@@ -179,6 +200,7 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         previous_email=previous,
         x_post=x_post,
         **defaults.for_input(session, cfg, o.kind, o.company_id),
+        recent_emails=[" ".join(m) for m in recent_sentences(session, o) if m],
         revision=revision,
         skills_taxonomy=_taxonomy(cfg),
         banned_phrases=validate.load_list(cfg.config_dir / "banned_phrases.txt"),
@@ -299,8 +321,11 @@ def _outreach_for(session: Session, item: BatchItem) -> Outreach | None:
     )
 
 
-def style_warnings(cfg: Config, d: EmailDraft) -> list[str]:
-    return style.warnings(d.subject, json.loads(d.sentences_json), _taxonomy(cfg))
+def style_warnings(session: Session, cfg: Config, d: EmailDraft) -> list[str]:
+    o = session.get(Outreach, d.outreach_id)
+    assert o is not None
+    return style.warnings(d.subject, json.loads(d.sentences_json), _taxonomy(cfg),
+                          recent_sentences(session, o))  # fmt: skip
 
 
 def style_gate(session: Session, cfg: Config, item: BatchItem, raw: object) -> list[str]:
@@ -311,7 +336,8 @@ def style_gate(session: Session, cfg: Config, item: BatchItem, raw: object) -> l
         return []
     sents = raw.get("sentences")
     sents = [s for s in sents if isinstance(s, dict)] if isinstance(sents, list) else []
-    found = style.warnings(str(raw.get("subject", "")), sents, _taxonomy(cfg))
+    found = style.warnings(str(raw.get("subject", "")), sents, _taxonomy(cfg),
+                           recent_sentences(session, o))  # fmt: skip
     return [style.PREFIX + w for w in found]
 
 
@@ -443,7 +469,8 @@ def preview(session: Session, cfg: Config, outreach_id: int, *, subject: str,
         errors = [f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()]
         parsed = []
     body = render_body(contact.greet_as, parsed, personal.load(cfg).signature, o.kind)
-    return errors, style.warnings(subject, sentences, _taxonomy(cfg)), body
+    found = style.warnings(subject, sentences, _taxonomy(cfg), recent_sentences(session, o))
+    return errors, found, body
 
 
 DICTATED = "owner_dictated"  # EmailDraft.origin: the body is the owner's exact text

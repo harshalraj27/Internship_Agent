@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from ia.core.ai import claude_batch
 from ia.core.config import REPO_ROOT
 from ia.core.db import session_scope
-from ia.core.models import BatchItem, Outreach
+from ia.core.models import BatchItem, CompanyPage, Outreach, utcnow
 from ia.outreach import approvals, compose, queue, send, style, validate
 
 from .fake_gmail import FakeGmail
@@ -23,8 +24,9 @@ from .test_targets import tcfg  # noqa: F401  (fixture)
 TAX = {k: [k] for k in ("python", "docker", "fastapi", "pytorch", "faiss")}
 
 
-def w(*texts, subject="Internship question"):
-    return style.warnings(subject, [{"text": t, "kind": "connective"} for t in texts], TAX)
+def w(*texts, subject="Internship question", recent=()):
+    return style.warnings(subject, [{"text": t, "kind": "connective"} for t in texts], TAX,
+                          recent)  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -47,6 +49,7 @@ def test_plain_writing_has_no_warnings():
     assert w("I read that you test browser agents.",
              "I'm a student at IIT Roorkee, and I built a debugging agent in Python that checks "
              "each fix against hidden tests for 8–14 weeks.",
+             "I study at IIT Roorkee, India, and I'd like to intern with you.",
              "I'm free for weeks, remote or in India, and the agent or Docker can fail.",
              "Do you take interns?") == []  # fmt: skip
 
@@ -55,7 +58,16 @@ def test_uniform_length_and_exclamation_marks():
     assert any("too uniform" in x for x in w("one two three", "one two three four", "one two"))
     assert any("exclamation" in x for x in w("Hello there!", "Nice to meet all of you today!"))
     url = "https://github.com/example/" + "x" * 40
-    assert style.warnings("Hi", [{"text": url, "kind": "link"}] * 3, TAX) == []
+    assert style.warnings("Hi", [{"text": url, "kind": "link"}] * 3, TAX, []) == []
+
+
+def test_a_template_is_flagged_but_one_reuse_is_not():
+    line = "I'm looking for a Summer 2027 internship of 8 to 14 weeks"
+    old = [["I read that Acme tests agents.", f"{line}, remote or in India."]]
+    new = ("I read about your sandbox.", f"{line}, remote or anywhere in India.", "Any interns?")
+    assert w(*new, recent=old * 2) == []
+    got = w(*new, recent=old * 3)
+    assert len(got) == 2 and "'i read'" in got[0] and "sentences[1]" in got[1], got
 
 
 def test_banned_phrases_are_errors_but_not_inside_the_company_name():
@@ -96,6 +108,47 @@ def test_warned_draft_gets_one_rewrite_then_reaches_the_owner_with_warnings(env)
     approvals.poll(env, gm, now=NOON_IST)
     text = gm.thread_texts(requests(env)[oid][2])[0]
     assert "Style warnings:" in text and "em dash" in text
+
+
+def test_recent_emails_reach_the_task_and_the_gate(env, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(style, "REPEATS", 1)
+    oid, bid = export_one(env)
+    process(env, bid, [("T001", JOB_OUT)])
+    with session_scope(env) as s:
+        o1 = s.get(Outreach, oid)
+        o2 = Outreach(kind="speculative", company_name="Other", contact_id=o1.contact_id,
+                      company_id=o1.company_id, status="AWAITING_AI", batch_id=bid,
+                      task_id="T002")  # fmt: skip
+        f = Outreach(kind="followup", company_name="Acme", contact_id=o1.contact_id,
+                     status="QUEUED")  # fmt: skip
+        s.add_all([o2, f])
+        s.flush()
+        first = JOB_OUT["sentences"][0]["text"]
+        assert compose.recent_sentences(s, o2)[0][0] == first
+        assert compose.build_input(s, env, o2).recent_emails[0].startswith(first)
+        assert compose.recent_sentences(s, o1) == []  # never compared with itself or later ones
+        assert compose.recent_sentences(s, f) == []  # follow-ups only with follow-ups
+        item = BatchItem(batch_id=bid, task_id="T002")  # the same email again, next company
+        assert any("recent emails" in x for x in compose.style_gate(s, env, item, JOB_OUT))
+        o1.status = "CANCELLED"
+        assert compose.recent_sentences(s, o2) == []
+
+
+def test_the_yc_page_is_not_crowded_out_by_newer_pages(env):  # noqa: F811
+    with session_scope(env) as s:
+        c = add_pat(s)
+        for n, url in enumerate(["https://www.ycombinator.com/companies/acme", "https://a.test/1",
+                                 "https://a.test/2", "https://a.test/3"]):  # fmt: skip
+            s.add(CompanyPage(company_id="acme", url=url, kind="product", status="approved",
+                              text="x" * 20, content_hash=str(n),
+                              fetched_at=utcnow() + timedelta(days=n)))  # fmt: skip
+        o = Outreach(kind="speculative", company_name="Acme", contact_id=c.id, company_id="acme",
+                     status="QUEUED")  # fmt: skip
+        s.add(o)
+        s.flush()
+        urls = [p.url for p in compose.build_input(s, env, o).pages]
+    assert urls[0].endswith("/companies/acme")
+    assert urls[1:] == ["https://a.test/3", "https://a.test/2"]
 
 
 def test_clean_draft_is_not_sent_back(env):  # noqa: F811

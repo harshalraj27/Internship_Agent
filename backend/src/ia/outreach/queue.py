@@ -181,6 +181,23 @@ def queue(
     return row
 
 
+def set_variant(session: Session, outreach_id: int, variant_id: str) -> Outreach:
+    """Owner changes the resume of an email that is still waiting to be written."""
+    o = session.get(Outreach, outreach_id)
+    if o is None:
+        raise QueueError(f"no outreach {outreach_id}")
+    if o.status not in ("QUEUED", "AWAITING_AI"):  # later, the attachment is already in a draft
+        raise QueueError(f"outreach {outreach_id} is {o.status}; the resume can't be changed")
+    if o.kind in ("followup", "x_dm"):
+        raise QueueError(f"a {o.kind} carries no resume")
+    if session.get(ResumeVariant, variant_id) is None:
+        raise QueueError(f"no resume variant {variant_id!r}")
+    before, o.variant_id, o.updated_at = o.variant_id, variant_id, utcnow()
+    audit.record(session, actor="owner", action="outreach_variant", entity_type="outreach",
+                 entity_id=str(o.id), before=before, after=variant_id)  # fmt: skip
+    return o
+
+
 def cancel(session: Session, outreach_id: int, reason: str,
            skip_reason: str | None = None) -> Outreach:  # fmt: skip
     """Cancel an unsent email. `skip_reason` (a manual.SKIP_REASONS code) is kept on the row so

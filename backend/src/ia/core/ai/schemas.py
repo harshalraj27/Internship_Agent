@@ -341,6 +341,7 @@ class EmailComposeInput(Strict):
     lead_project: str | None = None
     restricted_project: str | None = None  # never the lead; see restricted_allowed
     restricted_allowed: bool = False  # True: at most one supporting sentence, no numbers
+    recent_emails: list[str] = Field(default_factory=list)  # the owner's last ones: don't repeat
     revision: Revision | None = None  # second attempt: the first output and its errors
     skills_taxonomy: dict[str, list[str]]
     banned_phrases: list[str]
@@ -397,24 +398,49 @@ Hard rules:
 - No phrase from `banned_phrases`. No URLs (except in `link` sentences), no email
   addresses, no greeting and no sign-off lines in the sentences. The company name `company`
   appears at least once.
-- Total words in the sentences <= `word_limit`. Short is better: 4-7 sentences.
+- Total words in the sentences <= `word_limit`. Aim for 70-130 in a first email; shorter is
+  fine.
 - Plain, specific, polite, like a student wrote it: follow "Writing style" below. No
   flattery, no superlatives about the candidate.
 - Kind guidance: `cold` (to someone at the company about a specific job), `referral` (asks
   whether they would consider referring the candidate for that job), `application` (a short
-  note to accompany an application), `speculative` (no open posting: interest in interning,
-  tied to something quoted from the company's pages), `followup` (one brief, polite nudge
+  note to accompany an application), `speculative` (no open posting: asks about interning;
+  see "First emails"), `followup` (one brief, polite nudge
   about `previous_email`; no new claims needed, no pressure), `x_dm` (a direct message on X
   replying to `x_post`: one post_fact, one or two candidate facts, a question, and ONE
   link at the very end; the app's "Hey <name>, " plus all sentences
   must fit in 280 characters; `subject` is ignored, put "X DM").
 - Defaults for first emails: `subject_prefix`/`subject_suffix` are only a suggestion; a plain
   short subject ("Remote internship at <company>") is better. Cite every
-  id in `required_claim_ids` that is in `claims`. Lead with a claim of `lead_project` when
-  one fits. Claims of `restricted_project` are never the lead: if `restricted_allowed` is
+  id in `required_claim_ids` that is in `claims`. `lead_project` is a guess from the company's
+  tags: use another project when its claims are closer to your observation.
+  Claims of `restricted_project` are never the lead: if `restricted_allowed` is
   false do not cite them; if true, at most ONE candidate_fact sentence citing them, placed
   after a sentence about another project, past tense, with no numbers or results.
   At most 150 words, at most 2 links.
+- First emails (every kind except `followup` and `x_dm`), in this order of work:
+  1. Read all of `pages` / `jd_text` and pick ONE concrete detail: a design decision, a
+     limitation they admit, a constraint, a trade-off, a role they are hiring for. The tagline,
+     the industry and "what the company does" do not count: if the sentence could be sent to a
+     competitor with the name swapped, pick something else.
+  2. Pick the claims closest to that detail. They are often a small engineering fact (a crash,
+     a timeout, a sandbox rule, an ablation), not the benchmark score. Use a score only when
+     the email is about evaluation or results.
+  3. Say in plain words how the two connect. A `company_fact` can't mention the candidate's
+     work, so put the link in the `candidate_fact` ("I hit a small version of this when ...").
+     Don't claim a connection that isn't there, and don't tell them what their problem is.
+  If the pages have no such detail, or no claim connects to it, do NOT stretch: write 3-5
+  plain sentences (who I am, what I built, the question) and at most one modest line about them.
+- The candidate has read the given pages and nothing else. Never say or imply that they used
+  the product, read the code or docs, follow the company, or found a problem in it.
+- No invented back-story about the candidate either: how a project started, what was hard or
+  surprising, how long it took. The validator can't catch this; only the claims count.
+- A required availability claim needs only the part that matters, in a few words and where it
+  fits ("for summer 2027"), even inside the question. Don't recite the whole claim.
+- `recent_emails` are the candidate's own last emails. They are not facts and not examples to
+  copy. Don't reuse their opening, project sentence, link lead-in, availability line or
+  paragraph order. Emails in the same batch must differ from each other in the same way.
+  Clear beats different: never use an odd phrase only to vary.
 - `owner_note` explains why the owner picked this person; use it to choose the angle, but it
   is not a fact you may state unless a claim or quote supports it.
 - `new_paragraph`: true to start a new paragraph at this sentence.
