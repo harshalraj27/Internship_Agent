@@ -14,6 +14,7 @@ approve_and_send the owner approves the hash they were shown. The backend re-rea
                  5xx or network error -> reconcile. Nothing is ever sent twice from here.
 reconcile        draft gone + a sent message to that address with that subject after the
                  attempt -> SENT; otherwise NEEDS_MANUAL_CHECK (the owner looks in Gmail).
+                 send_due runs it for emails left in SENDING by a crash (STUCK_AFTER).
 """
 
 from __future__ import annotations
@@ -41,6 +42,9 @@ from ia.core.models import (
 )
 from ia.outreach import compose, personal, queue, window
 from ia.outreach.gmail import Attachment, GmailError, build_message, content_hash, normalize
+
+# Longer than a send can take (60 s timeout), so a send still in progress is never judged.
+STUCK_AFTER = timedelta(minutes=5)
 
 
 class GmailLike(Protocol):
@@ -148,8 +152,14 @@ def push_drafts(cfg: Config, gm: GmailLike) -> dict[str, list[str]]:
             d.gmail_draft_id = res["id"]
             d.content_hash = content_hash(normalize(gm.get_draft_raw(d.gmail_draft_id)))
             event(s, o, "draft_saved", draft=d.gmail_draft_id, version=d.version)
-            states.transition(s, "outreach", o, str(o.id), "DRAFTED", actor="system",
-                              details={"hash": d.content_hash, "version": d.version})  # fmt: skip
+            try:
+                states.transition(s, "outreach", o, str(o.id), "DRAFTED", actor="system",
+                                  details={"hash": d.content_hash,
+                                           "version": d.version})  # fmt: skip
+            except states.InvalidTransition as e:  # e.g. skipped while Gmail saved the draft
+                s.rollback()
+                out["skipped"].append(f"{oid}: {e}")
+                continue
             o.updated_at = utcnow()
             out["drafted"].append(f"{oid} -> draft {d.gmail_draft_id}")
     return out
@@ -226,7 +236,13 @@ def _check(s: Session, cfg: Config, gm: GmailLike, o: Outreach | None, outreach_
         raise SendError(f"the draft cites claims that are no longer CONFIRMED: {bad}")
     if shown_hash != d.content_hash:
         raise SendError("the email changed since it was shown; reload and review again")
-    live = content_hash(normalize(gm.get_draft_raw(d.gmail_draft_id)))
+    try:
+        live = content_hash(normalize(gm.get_draft_raw(d.gmail_draft_id)))
+    except GmailError as e:
+        if e.status != 404:  # Gmail unreachable: not this email's fault, retried later
+            raise
+        raise SendError("the Gmail draft was deleted in Gmail; reset the draft, then review "
+                        "it again") from None  # fmt: skip
     if live != shown_hash:
         raise SendError(
             "the Gmail draft was edited after it was shown (approval void); "
@@ -269,7 +285,10 @@ def approve_and_send(
             s.add(Approval(outreach_id=o.id, draft_id=d.id, content_hash=live, approved_at=now))
             audit.record(s, actor="owner", action="approve_send", entity_type="outreach",
                          entity_id=str(o.id), details={"hash": live, "to": c.email})  # fmt: skip
-            states.transition(s, "outreach", o, str(o.id), "SENDING", actor="owner")
+            try:
+                states.transition(s, "outreach", o, str(o.id), "SENDING", actor="owner")
+            except states.InvalidTransition as e:
+                raise SendError(str(e)) from None
         o.send_attempted_at, o.updated_at = now, now
         event(s, o, "send_attempt", draft=d.gmail_draft_id, hash=live)
         draft_id = d.gmail_draft_id
@@ -302,8 +321,11 @@ def approve(cfg: Config, gm: GmailLike, outreach_id: int, shown_hash: str, *, vi
         audit.record(s, actor="owner", action="approve", entity_type="outreach",
                      entity_id=str(o.id),
                      details={"hash": live, "to": c.email, "via": via})  # fmt: skip
-        states.transition(s, "outreach", o, str(o.id), "APPROVED", actor="owner",
-                          details={"via": via})  # fmt: skip
+        try:
+            states.transition(s, "outreach", o, str(o.id), "APPROVED", actor="owner",
+                              details={"via": via})  # fmt: skip
+        except states.InvalidTransition as e:  # skipped or edited while Gmail was read
+            raise SendError(str(e)) from None
         o.updated_at = now
     return window.label(window.eta(cfg, now, now), now)
 
@@ -360,14 +382,33 @@ class DueResult:
     errors: list[str]
 
 
+def _recover_stuck(cfg: Config, gm: GmailLike, now, out: DueResult) -> None:  # noqa: ANN001
+    """Emails left in SENDING because the process died after claiming them. Gmail says what
+    happened: it is recorded as SENT, or handed to the owner. Never sends."""
+    with session_scope(cfg) as s:
+        ids = list(s.scalars(select(Outreach.id).where(
+            Outreach.status == "SENDING", Outreach.send_attempted_at <= now - STUCK_AFTER)
+            .order_by(Outreach.id)))  # fmt: skip
+    for oid in ids:
+        try:
+            status = reconcile(cfg, gm, oid, reason="stuck in SENDING", must_verify=True)
+        except GmailError as e:  # Gmail did not answer: still unknown, try again next time
+            out.errors.append(f"{oid}: stuck in SENDING; {e}")
+            continue
+        (out.sent if status == "SENT" else out.errors).append(
+            str(oid) if status == "SENT" else f"{oid}: {status}")  # fmt: skip
+
+
 def send_due(cfg: Config, gm: GmailLike, *, now=None, only: int | None = None,
              grace: bool = True) -> DueResult:  # noqa: ANN001  # fmt: skip
     """Send every APPROVED email that may go out now, oldest approval first. One that fails its
     checks (draft edited in Gmail, contact blacklisted...) goes back to DRAFTED with the reason,
     so the owner sees it again. `grace=False` skips the undo period (the CLI, where the owner
-    typed the hash)."""
+    typed the hash). Emails stuck in SENDING are settled first (not with `only`)."""
     now = now or utcnow()
     out = DueResult([], {}, [])
+    if only is None:
+        _recover_stuck(cfg, gm, now, out)
     with session_scope(cfg) as s:
         q = select(Outreach.id).where(Outreach.status == "APPROVED")
         if only is not None:
@@ -400,8 +441,12 @@ def send_due(cfg: Config, gm: GmailLike, *, now=None, only: int | None = None,
                             a.consumed_at, a.result = now, "not_sent"
                         o.last_errors_json = json.dumps([str(e)[:300]])
                         event(s, o, "send_error", error=str(e)[:300])
-                        states.transition(s, "outreach", o, str(oid), "DRAFTED", actor="system",
-                                          details={"error": str(e)[:300]})  # fmt: skip
+                        try:
+                            states.transition(s, "outreach", o, str(oid), "DRAFTED",
+                                              actor="system",
+                                              details={"error": str(e)[:300]})  # fmt: skip
+                        except states.InvalidTransition:  # the owner undid or skipped it
+                            s.rollback()
     return out
 
 
@@ -436,6 +481,8 @@ def _mark_sent(cfg: Config, oid: int, msg_id: str, thread_id: str | None, *, via
     with session_scope(cfg) as s:
         o = s.get(Outreach, oid)
         assert o is not None
+        if o.status == "SENT":  # already settled by _recover_stuck
+            return o.status
         o.gmail_message_id, o.gmail_thread_id = msg_id, thread_id
         o.sent_at = o.send_attempted_at or utcnow()
         o.updated_at = utcnow()
@@ -450,6 +497,8 @@ def _not_sent(cfg: Config, oid: int, why: str) -> str:
     with session_scope(cfg) as s:
         o = s.get(Outreach, oid)
         assert o is not None
+        if o.status != "SENDING":  # already settled by _recover_stuck
+            return o.status
         _consume(s, o, "not_sent")
         o.send_attempted_at = None  # nothing went out: it does not count toward the cap
         event(s, o, "send_error", error=why[:300])
@@ -458,7 +507,10 @@ def _not_sent(cfg: Config, oid: int, why: str) -> str:
         return o.status
 
 
-def reconcile(cfg: Config, gm: GmailLike, oid: int, *, reason: str = "") -> str:
+def reconcile(cfg: Config, gm: GmailLike, oid: int, *, reason: str = "",
+              must_verify: bool = False) -> str:  # fmt: skip
+    """`must_verify`: raise if Gmail cannot say whether the draft still exists, instead of
+    asking the owner to check."""
     with session_scope(cfg) as s:
         o = s.get(Outreach, oid)
         assert o is not None
@@ -475,6 +527,8 @@ def reconcile(cfg: Config, gm: GmailLike, oid: int, *, reason: str = "") -> str:
         gm.get_draft_raw(draft_id)  # type: ignore[arg-type]
     except GmailError as e:
         draft_gone = e.status == 404
+        if must_verify and not draft_gone:
+            raise
     found = None
     if draft_gone:
         after = int((attempted - timedelta(minutes=2)).timestamp())

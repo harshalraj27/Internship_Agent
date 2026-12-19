@@ -521,7 +521,7 @@ After changing an API model, run `npm run gen:api` in `frontend/` to regenerate
 | Drafts stay READY | no signature, no `IA_OWNER_ADDRESS`, or Gmail not connected: `uv run ia outreach setup` |
 | An approved email is not sent | outside the send window, cap reached, or neither `ia serve` nor the poll task is running |
 | "the Gmail draft was edited after it was shown" | reset or edit it in the dashboard, then review it again |
-| Email stuck in SENDING | the process stopped during a send. Nothing retries it: `uv run ia outreach reconcile` |
+| Email stuck in SENDING | the process stopped during a send. After 5 minutes the sender checks Gmail and marks it SENT or NEEDS_MANUAL_CHECK. It is never sent again. To check now: `uv run ia outreach reconcile` |
 | "daily run ... already done (running)" | an earlier run crashed. Check no run is active, then `uv run ia daily --force` |
 | "another approvals poll is running" | normal overlap. A lock left by a crash is ignored after 15 minutes |
 | Code change has no effect | `ia serve` still runs the old code: `uv run ia down`, then `uv run ia up` |

@@ -60,10 +60,14 @@ class ImportReport:
         return sum(not r.ok for r in self.rows)
 
 
-def _new_batch_id(session: Session, now: datetime) -> str:
+def _new_batch_id(session: Session, cfg: Config, now: datetime) -> str:
+    """The first number free in the database and on disk: an export that was rolled back
+    leaves its folder behind (never deleted here)."""
     prefix = f"B{now:%Y%m%d}-"
-    count = session.scalar(select(func.count()).where(Batch.id.like(prefix + "%"))) or 0
-    return f"{prefix}{count + 1:03d}"
+    n = (session.scalar(select(func.count()).where(Batch.id.like(prefix + "%"))) or 0) + 1
+    while session.get(Batch, f"{prefix}{n:03d}") or (cfg.batches_dir / f"{prefix}{n:03d}").exists():
+        n += 1
+    return f"{prefix}{n:03d}"
 
 
 def _style(cfg: Config, spec: TaskSpec) -> str:
@@ -113,7 +117,7 @@ def export_batch(
         raise ValueError(f"batch size {len(models)} exceeds configured max {cfg.batch.size}")
 
     now = utcnow()
-    batch_id = _new_batch_id(session, now)
+    batch_id = _new_batch_id(session, cfg, now)
     folder = cfg.batches_dir / batch_id
     folder.mkdir(parents=True, exist_ok=False)
 

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+from sqlalchemy import inspect, update
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from ia.core import audit
 
@@ -94,6 +96,10 @@ class InvalidTransition(Exception):
     pass
 
 
+class StaleTransition(InvalidTransition):
+    """Someone else changed the status after it was read; nothing was written."""
+
+
 def transition(
     session: Session,
     entity_type: str,
@@ -108,7 +114,24 @@ def transition(
     old = obj.status
     if new_status not in table.get(old, set()):
         raise InvalidTransition(f"{entity_type} {entity_id}: {old} -> {new_status} not allowed")
-    obj.status = new_status
+    # Check and write in one statement (compare-and-swap): a status another process changed
+    # since `obj` was read matches no row, so it is never overwritten.
+    session.flush()  # a new row must be in the database first
+    mapper = inspect(obj).mapper
+    key = zip(mapper.primary_key, mapper.primary_key_from_instance(obj), strict=True)
+    res = session.execute(
+        update(mapper.class_)
+        .where(*(col == val for col, val in key), mapper.class_.status == old)
+        .values(status=new_status)
+        .execution_options(synchronize_session=False)
+    )
+    if res.rowcount != 1:  # type: ignore[attr-defined]
+        session.refresh(obj, ["status"])
+        raise StaleTransition(
+            f"{entity_type} {entity_id}: changed to {obj.status} meanwhile; "
+            f"{old} -> {new_status} not applied"
+        )
+    set_committed_value(obj, "status", new_status)
     audit.record(
         session,
         actor=actor,

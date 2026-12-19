@@ -148,6 +148,7 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
         except httpx.HTTPError as e:
             session.add(DiscoveryFetch(source=key, key=src["list_url"][:64], status="error",
                                        error=f"{type(e).__name__}: {e}"[:300]))  # fmt: skip
+            session.commit()
             out[name] = f"error: {type(e).__name__}"
             continue
         _same_site_names(session, found)
@@ -157,5 +158,5 @@ def discover(session: Session, cfg: Config, http: httpx.Client, settings: dict[s
                                    status="ok" if ok else "error"))  # fmt: skip
         out[name] = {**n, "usable": len(found), "added": len(res["added"]),
                      "already_known": len(res["known"])}  # fmt: skip
-        session.flush()
+        session.commit()  # the next list takes minutes to read
     return out

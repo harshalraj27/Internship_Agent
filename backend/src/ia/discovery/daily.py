@@ -332,6 +332,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
             n = int(st.get("contacts", {}).get("deep_per_run", 20))
             with session_scope(cfg) as s:
                 targets.compute(s, cfg)
+                s.commit()  # recomputed scores; the next lines wait for the network
                 it = fit.without_contact(s, cfg, st, **g)
                 ids = [c.id for _, c in itertools.islice(it, n)]
                 return contact_sources.deepen_top(s, cfg, st, http, ids)

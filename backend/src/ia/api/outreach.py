@@ -947,7 +947,7 @@ def make_router(
         try:
             with httpx.Client(timeout=30) as http:
                 rep = sync.sync(cfg, factory(http))
-        except (send.SendError, gmail.GmailError) as e:
+        except (send.SendError, gmail.GmailError, states.InvalidTransition) as e:
             return ActionOut(ok=False, message=str(e))
         d = rep.__dict__
         return ActionOut(ok=not rep.errors,
