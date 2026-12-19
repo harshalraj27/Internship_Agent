@@ -262,6 +262,18 @@ def outreach_send(outreach_id: int) -> None:
                       "`ia serve` sends it", markup=False)
 
 
+@outreach_app.command("variant")
+def outreach_variant(outreach_id: int, variant: str) -> None:
+    """Change the resume of an email that is not written yet (QUEUED or AWAITING_AI)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            queue.set_variant(s, outreach_id, variant)
+    except queue.QueueError as e:
+        _fail(str(e))
+    console.print(f"outreach {outreach_id} will attach {variant}")
+
+
 @outreach_app.command("cancel")
 def outreach_cancel(outreach_id: int, reason: str = "cancelled by owner") -> None:
     """Cancel an email that was not sent (its Gmail draft, if any, is left for you)."""

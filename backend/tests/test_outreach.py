@@ -478,6 +478,24 @@ def test_queue_with_owner_chosen_variant(env):
         assert compose.resolve_attachment(s, env, o)[2] == "main"
 
 
+def test_variant_can_change_only_before_the_email_is_written(env):
+    with session_scope(env) as s:
+        s.add(ResumeVariant(id="other", file="other.tex", role_families_json="[]"))
+        c = add_pat(s)
+        o = queue.queue(s, env, contact_id=c.id, kind="speculative", variant_id="main")
+        with pytest.raises(queue.QueueError, match="no resume variant"):
+            queue.set_variant(s, o.id, "nope")
+        queue.set_variant(s, o.id, "other")
+        assert compose.resolve_attachment(s, env, o)[2] == "other"
+        o.status = "AWAITING_AI"
+        queue.set_variant(s, o.id, "main")
+        assert o.variant_id == "main"
+        o.status = "DRAFTED"
+        with pytest.raises(queue.QueueError, match="is DRAFTED"):
+            queue.set_variant(s, o.id, "other")
+        assert o.variant_id == "main"
+
+
 def test_superseded_claim_goes_stale_and_blocks_drafts_citing_it(env):
     from ia.profile import claims as ledger
 
