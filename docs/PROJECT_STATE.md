@@ -1,6 +1,6 @@
 # Project state
 
-**Snapshot: 2026-12-19**, branch `emails-without-template`, based on `main` at `04a937c`.
+**Snapshot: 2026-12-19, evening**, `main` at `fee2bb5` (pull requests 2 and 3 merged).
 
 - This file records what was found by reading the code and running the checks named here. It is not
   a roadmap.
@@ -41,13 +41,14 @@ In the spec, with no code in the repository:
 
 ## Known bugs
 
-All were found by reading the code. None was fixed, because this was a documentation task.
+None of these is fixed. Bugs 1 to 3 were found by reading the code, bug 4 by running the app.
 
 | # | Problem | Effect | What to do now |
 |---|---|---|---|
 | 1 | A crashed daily run leaves `daily_runs.status = 'running'` | later runs that day report "already done" | check that none is active, then `uv run ia daily --force` |
 | 2 | The help text of `ia schedule install` does not mention the dashboard-at-logon task | the owner may not expect it | `uv run ia schedule show` lists all three |
 | 3 | `.claude/launch.json` (`sandbox-api`) has a temporary path hard-coded from an old session | that entry fails elsewhere | edit the path before use |
+| 4 | `runner.listening()` checks port 3000 on `127.0.0.1`, but the dashboard listens only on `::1` (IPv6) | `ia up`, which the daily run also calls, does not see a running dashboard. It starts a second copy, which fails, and saves that copy's process ID. `ia down` then cannot stop the real one | find the process on port 3000 (`netstat -ano`), stop it, then `uv run ia up` |
 
 Known limits, accepted by design or not solved:
 
@@ -57,6 +58,10 @@ Known limits, accepted by design or not solved:
 - The skill matcher misses a bare "Go". The role classifier reads job titles only. Match scores
   saturate at 100. Skip reasons do not affect ranking.
 - `REVISE` by email leaves the old Gmail draft in place.
+- Adding a job by hand, pushing drafts and creating approval requests hold the database write lock
+  during one network request at a time (decision 030).
+- "Delivery delayed" notices are recognised by English subjects only. Other languages still count as
+  bounces (decision 030).
 - Batch IDs use the UTC date, so early-morning IST batches carry the previous day's date.
 
 ## Technical debt
@@ -81,7 +86,8 @@ Known limits, accepted by design or not solved:
 
 ## Test baseline
 
-Run on 2026-12-19, on this branch's content:
+Tests and ruff were run on 2026-12-19 on the content of `fee2bb5`. The other rows were measured earlier
+that day, before the fixes of decision 030, which did not touch the frontend:
 
 | Check | Result |
 |---|---|
@@ -116,14 +122,13 @@ Personal data goes only to Claude Code batches. Free APIs receive public text on
 
 Only work that already exists in the repository or the spec. The order is not a priority.
 
-1. Review and merge the branch `emails-without-template` (owner's decision).
-2. Restart `ia serve` after that work. **Assumption:** the server seen running on 2026-12-19 started
-   at 16:14, before source edits at about 19:06, so it probably still runs the older code.
+1. Check the first real sends with the code of decision 030. It was tested only against a fake Gmail.
+   Nothing had been sent with it at this snapshot.
+2. Fix known bug 4 (dashboard port check).
 3. Label 30 jobs so that `ia eval jds` can measure the scoring.
 4. Decide whether Phase 5 and calendar events are still wanted.
 
 ## Uncommitted changes
 
-None known at this snapshot. The work that was uncommitted on 2026-12-19 (emails without a template,
-`ia outreach variant`, and these documents) was committed to `emails-without-template`. Always
-check `git status`: anything uncommitted belongs to the owner, so do not discard it.
+None at this snapshot, and no unmerged branches. Always check `git status`: anything uncommitted
+belongs to the owner, so do not discard it.
