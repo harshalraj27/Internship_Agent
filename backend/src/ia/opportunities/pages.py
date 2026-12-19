@@ -155,8 +155,10 @@ def decide(session: Session, company_id: str, url: str | None, status: str) -> l
 
 
 def sync_yaml_pages(session: Session, entries: list[CompanyEntry], http: httpx.Client) -> dict:
-    """Owner-listed public_pages are approved by definition; fetch only ones not stored yet."""
+    """Owner-listed public_pages are approved by definition; fetch only ones not stored yet.
+    Everything is fetched first and then stored, so no request waits with the write lock."""
     out: dict[str, list[str]] = {"stored": [], "failed": []}
+    got = []
     for e in entries:
         for pp in e.public_pages:
             have = session.scalar(
@@ -168,6 +170,8 @@ def sync_yaml_pages(session: Session, entries: list[CompanyEntry], http: httpx.C
             if why:
                 out["failed"].append(f"{e.id} {pp.url}: {why}")
                 continue
-            _store(session, e.id, pp.url, pp.kind, page, "approved")
-            out["stored"].append(f"{e.id} {pp.url}")
+            got.append((e, pp, page))
+    for e, pp, page in got:
+        _store(session, e.id, pp.url, pp.kind, page, "approved")
+        out["stored"].append(f"{e.id} {pp.url}")
     return out

@@ -45,10 +45,9 @@ All were found by reading the code. None was fixed, because this was a documenta
 
 | # | Problem | Effect | What to do now |
 |---|---|---|---|
-| 1 | If the process dies between saving `SENDING` and recording the Gmail result, nothing reconciles it automatically | the email stays in SENDING. It is not sent twice | `uv run ia outreach reconcile` |
-| 2 | A crashed daily run leaves `daily_runs.status = 'running'` | later runs that day report "already done" | check that none is active, then `uv run ia daily --force` |
-| 3 | The help text of `ia schedule install` does not mention the dashboard-at-logon task | the owner may not expect it | `uv run ia schedule show` lists all three |
-| 4 | `.claude/launch.json` (`sandbox-api`) has a temporary path hard-coded from an old session | that entry fails elsewhere | edit the path before use |
+| 1 | A crashed daily run leaves `daily_runs.status = 'running'` | later runs that day report "already done" | check that none is active, then `uv run ia daily --force` |
+| 2 | The help text of `ia schedule install` does not mention the dashboard-at-logon task | the owner may not expect it | `uv run ia schedule show` lists all three |
+| 3 | `.claude/launch.json` (`sandbox-api`) has a temporary path hard-coded from an old session | that entry fails elsewhere | edit the path before use |
 
 Known limits, accepted by design or not solved:
 
@@ -86,7 +85,7 @@ Run on 2026-12-19, on this branch's content:
 
 | Check | Result |
 |---|---|
-| `uv run pytest` | **386 passed**, 3 deselected (`live`), 2 warnings (httpx deprecation), about 2.5 minutes |
+| `uv run pytest` | **416 passed** with the fixes of decision 030 (386 before them), 3 deselected (`live`), 2 warnings (httpx deprecation), about 2.5 minutes |
 | Line coverage of `ia` | 84% (12,033 statements, 1,983 missed), measured in a clean clone. Weakest: the CLI modules (17–49%), `profile/conflicts.py` (20%), `runner.py` (30%) |
 | `uv run ruff check src tests` | passes |
 | `npm run lint`, `npx tsc --noEmit`, `npm run build` | pass (the build was run in a clean clone after `npm ci`) |
@@ -108,6 +107,7 @@ The full list is in [decisions/](decisions/). The ones most likely to be broken 
 | [016](decisions/016-availability-claims-and-link-sentences.md), [017](decisions/017-superseding-claims.md) | owner statements are claims too; a replaced claim becomes STALE |
 | [018](decisions/018-discovery-daily-and-email-approvals.md), [025](decisions/025-one-approval-rule.md) | one approval rule for dashboard, email and CLI |
 | [019](decisions/019-domain-fit-and-queue-gates.md), [020](decisions/020-fit-first-discovery-and-contact-search.md) | gates before the daily run queues an email |
+| [030](decisions/030-reliability-fixes.md) | `transition()` is atomic; a stuck send is checked in Gmail, never resent; no network request while holding the write lock |
 | [024](decisions/024-writing-style.md), [029](decisions/029-emails-without-a-template.md) | style problems cause one rewrite and never block |
 
 Personal data goes only to Claude Code batches. Free APIs receive public text only.

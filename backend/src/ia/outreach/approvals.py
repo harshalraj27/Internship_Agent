@@ -279,7 +279,12 @@ def _request_new(cfg: Config, gm: ApprovalGmail, now: datetime, c: Cycle) -> Non
                     ApprovalRequest.outreach_id == oid,
                     ApprovalRequest.content_hash == d.content_hash)):  # fmt: skip
                 continue  # one request per exact draft (expired/superseded ones included)
-            n = normalize(gm.get_draft_raw(d.gmail_draft_id))
+            try:
+                n = normalize(gm.get_draft_raw(d.gmail_draft_id))
+            except GmailError as e:
+                if e.status != 404:
+                    raise
+                continue  # deleted in Gmail: nothing to approve until the owner resets it
             full = content_hash(n)
             if full != d.content_hash:
                 continue  # Gmail draft edited by hand: approve impossible until reset
@@ -409,6 +414,8 @@ def _send_held(cfg: Config, gm: ApprovalGmail, now: datetime, c: Cycle) -> None:
             o = s.get(Outreach, oid)
             if r is None or r.status != "approved_held" or o is None:
                 continue
+            if o.status == "SENDING":  # a crashed send: send_due finds out what happened
+                continue
             if o.status == "SENT":
                 r.status, r.result = "sent", "sent"
                 _note(cfg, gm, r, f"Sent ✓ {now.astimezone(IST):%Y-%m-%d %H:%M} IST")
@@ -485,7 +492,8 @@ def send_loop(cfg: Config, stop: Any, every: int = 15) -> None:  # stop: threadi
     while not stop.wait(every):
         try:
             with session_scope(cfg) as s:
-                if not s.scalar(select(Outreach.id).where(Outreach.status == "APPROVED")):
+                if not s.scalar(select(Outreach.id).where(
+                        Outreach.status.in_(("APPROVED", "SENDING")))):  # fmt: skip
                     continue
             if gmail.token_path(cfg).exists() and cfg.secrets().ia_owner_address:
                 with _lock(cfg), httpx.Client(timeout=60) as http:

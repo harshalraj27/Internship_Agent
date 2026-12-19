@@ -327,7 +327,11 @@ def scout(
     client: httpx.Client | None = None,
     http: httpx.Client | None = None,
 ) -> ScoutReport:
-    """`client` goes to the AI router; `http` fetches the public boards."""
+    """`client` goes to the AI router; `http` fetches the public boards.
+
+    Commits after each complete unit (one board, the pages, one job), so SQLite's write lock is
+    never held during a request. If it stops halfway, finished units stay and the next run does
+    the rest: upserts are keyed by source id, and every open job is processed each time."""
     rep = ScoutReport()
     entries = companies.load(cfg)
     rep.companies = companies.sync_db(session, entries)
@@ -340,6 +344,7 @@ def scout(
                 continue
             if e.mode != "auto" or e.ats is None:
                 continue
+            session.commit()  # the company list, or the previous board and its jobs
             res = boards.fetch(e.ats.kind, e.ats.token, http)
             row = boards.record(session, e.id, res, cfg.raw_dir / "boards")
             info = {"company": e.id, "ats": e.ats.kind, "status": res.status,
@@ -362,11 +367,12 @@ def scout(
                 rep.upserts[u.how] += 1
                 info["kept"] += 1
             rep.closed += close_missing(session, e.id, e.ats.kind, seen)
+        session.commit()
         rep.pages = pages.sync_yaml_pages(session, entries, http)
     finally:
         if own_http:
             http.close()
-    session.flush()
+    session.commit()
     process_all(session, cfg, rep, backends=backends, client=client)
     rep.targets = targets.compute(session, cfg)
     return rep
@@ -386,7 +392,7 @@ def process_all(
         r = process(session, cfg, opp, prof, settings, backends=backends, client=client)
         rep.extraction[r.extraction] += 1
         rep.verdicts[r.verdict] += 1
-        session.flush()
+        session.commit()  # the next job may wait for the AI API
 
 
 # -------------------------------------------------------------------------- manual add

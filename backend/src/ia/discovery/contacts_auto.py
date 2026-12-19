@@ -496,5 +496,5 @@ def propose_due(session: Session, cfg: Config, settings: dict[str, Any], http: h
         out["added"] += [f"{cid}: {e}" for e in r["added"]]
         out["named"] += len(r["named"])
         out["skipped"] += len(r["skipped"])
-    session.flush()
+        session.commit()  # contacts and marker together; the next company may ask GitHub
     return out

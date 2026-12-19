@@ -34,6 +34,11 @@ from ia.outreach.queue import as_utc
 from ia.outreach.send import GmailLike, event, owner_address
 
 BOUNCE_FROM = ("mailer-daemon@", "postmaster@")
+# "Still trying" notices from Gmail, Postfix, Exim and Exchange. Anchored at the start, because a
+# real bounce may quote our own subject. Anything else from a mail daemon stays a bounce.
+DELAY_SUBJECT = re.compile(
+    r"delivery status notification \(delay\)|delayed mail \(still being retried\)|"
+    r"warning: message \S+ delayed|delivery delayed:", re.I)  # fmt: skip
 FOLLOWUP_OPEN = ("QUEUED", "AWAITING_AI", "READY", "DRAFTED", "APPROVED", "NEEDS_HUMAN_EDIT")
 NO_REPLY = re.compile(r"no-?reply|do-?not-?reply", re.I)
 AUTO_PRECEDENCE = {"auto_reply", "bulk", "junk"}
@@ -50,9 +55,19 @@ class SyncReport:
     errors: list[str] = field(default_factory=list)
 
 
-def _is_bounce(meta: dict) -> bool:
+def _from_daemon(meta: dict) -> bool:
     frm = meta["headers"].get("from", "").lower()
     return any(b in frm for b in BOUNCE_FROM) or "x-failed-recipients" in meta["headers"]
+
+
+def _is_delay(meta: dict) -> bool:
+    """The mail system is still trying: not a bounce, and not a reply either."""
+    return _from_daemon(meta) and bool(
+        DELAY_SUBJECT.match(meta["headers"].get("subject", "").strip()))  # fmt: skip
+
+
+def _is_bounce(meta: dict) -> bool:
+    return _from_daemon(meta) and not _is_delay(meta)
 
 
 def auto_reply_reason(meta: dict, sent_at: datetime | None,
@@ -124,6 +139,10 @@ def sync(cfg: Config, gm: GmailLike, *, now: datetime | None = None) -> SyncRepo
                 if o.status != "SENT":
                     break
                 c = s.get(Contact, o.contact_id)
+                if _is_delay(m):
+                    event(s, o, "delayed", m["id"], sender=m["headers"].get("from"),
+                          date=m["headers"].get("date"))  # fmt: skip
+                    continue
                 if _is_bounce(m):
                     _mark(s, o, "BOUNCED", m)
                     rep.bounced.append(f"{oid}")
@@ -153,7 +172,7 @@ def sync(cfg: Config, gm: GmailLike, *, now: datetime | None = None) -> SyncRepo
                 continue
             meta = gm.get_message_meta(mid)
             failed = meta["headers"].get("x-failed-recipients", "").lower()
-            if not failed:
+            if not failed or _is_delay(meta):
                 continue
             for c in s.scalars(select(Contact).where(Contact.email.is_not(None))):
                 if c.email and c.email in failed:

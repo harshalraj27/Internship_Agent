@@ -1,4 +1,7 @@
-"""`ia discover`: yc-oss + HN, then pages and board probes for new companies."""
+"""`ia discover`: yc-oss + HN, then pages and board probes for new companies.
+
+Each source is committed with its own "already read" row before the next request, so the write
+lock is not held while waiting and a stopped run never skips a source it did not finish."""
 
 from __future__ import annotations
 
@@ -21,13 +24,14 @@ def discover(session: Session, cfg: Config, http: httpx.Client, *, hn_on: bool =
     st = dsettings.load(cfg)
     day = utcnow().strftime("%Y-%m-%d")
     out: dict[str, Any] = {"yc": yc.discover(session, cfg, http, st, day=day)}
+    session.commit()
     if hn_on:
         try:
             out["hn"] = hn.discover(session, cfg, http, st)
         except httpx.HTTPError as e:
             out["hn"] = {"status": f"error: {type(e).__name__}"}
+        session.commit()
     out["lists"] = portfolios.discover(session, cfg, http, st)
-    session.flush()
     if enrich_on:
         out["enrich"] = enrich.enrich(session, cfg, http, st, limit=limit)
         out["contacts"] = contacts_auto.propose_due(session, cfg, st, http, limit=limit)

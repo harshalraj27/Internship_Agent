@@ -197,7 +197,9 @@ def deepen(session: Session, cfg: Config, cid: str, settings: dict[str, Any],
                 urls += info.pop("_bio_urls", [])
         except httpx.HTTPError:
             pass
-    site = sitepages.fetch_site(session, cid, http)
+    site = sitepages.read_site(c.name, meta.website, http)
+    sitepages.store_site(session, c, site)
+    session.commit()  # GitHub and founder sites are read next; pages are safe to store again
     urls += [u for u in site["links"] if u.startswith("http")]
     if info["company"].get("github"):
         urls.insert(0, info["company"]["github"])

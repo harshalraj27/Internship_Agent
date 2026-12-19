@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from ia.core import audit
 from ia.core.hashing import normalize_text
-from ia.core.models import Company, CompanyPage, DiscoveredCompany
+from ia.core.models import Company, CompanyPage
 from ia.opportunities import pages, web
 
 _PAGE_WORDS = re.compile(r"career|jobs|join|hiring|contact|about|team|company", re.I)
@@ -83,34 +83,37 @@ def _store_page(session: Session, c: Company, url: str, kind: str, page: web.Pag
     return row
 
 
-def fetch_site(session: Session, company_id: str, http: httpx.Client) -> dict[str, Any]:
-    """Home page + same-site careers/contact pages. Returns {"stored", "failed", "links"}."""
-    c = session.get(Company, company_id)
-    meta = session.get(DiscoveredCompany, company_id)
-    out: dict[str, Any] = {"stored": [], "failed": [], "links": []}
-    site = meta.website if meta else None
-    if c is None or not site:
+def read_site(name: str, site: str | None, http: httpx.Client) -> dict[str, Any]:
+    """Home page + same-site careers/contact pages, not stored yet (network only, so callers
+    do not hold the write lock). Returns {"pages": [(url, kind, page)], "failed", "links"}."""
+    out: dict[str, Any] = {"pages": [], "failed": [], "links": []}
+    if not site:
         return out
     home = web.fetch_page(site, http)
     if not home.ok:
         out["failed"].append(f"{site}: HTTP {home.status or home.error}")
         return out
     out["links"] = home.links
-    if c.name.lower() not in (home.text + " " + (home.title or "")).lower():
+    if name.lower() not in (home.text + " " + (home.title or "")).lower():
         out["failed"].append(f"{site}: company name not on the page")
         return out
-    _store_page(session, c, site, "product", with_mailtos(home))
-    out["stored"].append(site)
+    out["pages"].append((site, "product", with_mailtos(home)))
     for u in same_site_links(home.final_url or site, home.links):
         p = web.fetch_page(u, http)
         if not p.ok:
             out["failed"].append(f"{u}: HTTP {p.status or p.error}")
             continue
         kind = "careers" if re.search(r"career|jobs|join|hiring", u, re.I) else "product"
-        _store_page(session, c, u, kind, with_mailtos(p))
-        out["stored"].append(u)
+        out["pages"].append((u, kind, with_mailtos(p)))
         out["links"] += p.links
     return out
+
+
+def store_site(session: Session, c: Company, read: dict[str, Any]) -> list[str]:
+    """Store what read_site returned; the stored URLs."""
+    for url, kind, page in read["pages"]:
+        _store_page(session, c, url, kind, page)
+    return [url for url, _, _ in read["pages"]]
 
 
 def has_site_pages(session: Session, company_id: str, website: str | None) -> bool:

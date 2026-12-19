@@ -1,5 +1,9 @@
 """For companies discovery knows about: store their pages (YC page, website, careers/contact)
 and probe for a job board once. Each step is skipped when already done, so re-runs are cheap.
+
+Requests come first and writes last, then a commit: the write lock is not held while waiting. A
+company's site pages, probe result and "tried" marker are committed together, so a run that
+stops halfway tries that company again in full.
 """
 
 from __future__ import annotations
@@ -55,21 +59,21 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
             out["left"] = out.get("left", 0) + 1
             continue
         done += 1
-        if need_yc or need_site:
-            # Pages that failed are retried after RETRY_PAGES_DAYS, not every day.
-            session.add(DiscoveryFetch(source="pages", key=c.id, status="ok"))
         if need_yc:
             r = pages.sync_yaml_pages(session, [e], http)
             out["pages"]["stored"] += len(r["stored"])
             out["pages"]["failed"] += r["failed"]
-        links: list[str] = []
-        if need_site:
-            r = sitepages.fetch_site(session, c.id, http)
-            out["pages"]["stored"] += len(r["stored"])
-            out["pages"]["failed"] += r["failed"]
-            links = r["links"]
+            session.commit()
+        site = sitepages.read_site(c.name, m.website if need_site else None, http)
+        res = None
         if need_probe and settings.get("probe", {}).get("enabled", True):
-            res = probe.probe(c.name, m.website, links, http, settings)
+            res = probe.probe(c.name, m.website, site["links"], http, settings)
+        out["pages"]["stored"] += len(sitepages.store_site(session, c, site))
+        out["pages"]["failed"] += site["failed"]
+        if need_yc or need_site:
+            # Pages that failed are retried after RETRY_PAGES_DAYS, not every day.
+            session.add(DiscoveryFetch(source="pages", key=c.id, status="ok"))
+        if res is not None:
             m.probe_json = json.dumps(res)
             out["probed"] += 1
             if res["unverified"]:
@@ -80,7 +84,7 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
                 audit.record(session, actor="system", action="board_probe", entity_type="company",
                              entity_id=c.id, after=f"{b['kind']}:{b['token']}",
                              details={"why": b["why"]})  # fmt: skip
-        session.flush()
+        session.commit()
     if out["boards"]:
         companies.sync_db(session, companies.load(cfg))
     return out
