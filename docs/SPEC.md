@@ -29,7 +29,7 @@ It is a pipeline with a few AI steps and a human approval gate in front of every
 | AI routing | Free API: JD requirement extraction. Claude Code batch: anything involving the owner's facts (claim extraction, emails, follow-ups). Everything else: plain code |
 | Interface | Next.js + TypeScript dashboard over a FastAPI backend; small CLI for setup and maintenance |
 | Sending | The tool sends via the Gmail API after explicit approval in the dashboard |
-| Resume | 3–4 fixed, owner-maintained LaTeX variants (e.g. ML, GenAI/LLM, Backend/SDE). Tool picks one per job. No per-job rewriting |
+| Resume | 3–4 fixed, owner-maintained LaTeX variants (e.g. ML, GenAI/LLM, Backend/SDE). Tool picks one per job. Optional, on request: an evidence-constrained tailored copy for one job (§4.5, decision 031) |
 | Volume | Up to 5 outreach emails per day (daily cap default 5, configurable) |
 | ATS forms | Yes, as the last phase; tool fills, owner clicks Submit |
 | Database | SQLite |
@@ -166,7 +166,7 @@ Claim(id="C-DECOMP-003", text="Built relevance-weighted adversarial evidence agg
 
 ### 4.2 Resume variants
 - The owner maintains 3–4 LaTeX files in `data/candidate/resumes/` (e.g. `ml_genai.tex`, `backend_sde.tex`), each listed in **`config/variants.yaml`** (gitignored; example committed) with `id`, `file`, target role families and optional `derived_from`. A derived variant may only reorder/trim its parent's lines (plus an owner-approved headline); `ia resume check` enforces this.
-- The tool compiles each with Tectonic, records `resume_version` (file hash, PDF hash, page count, compile log), and **never edits them**.
+- The tool compiles each with Tectonic, records `resume_version` (file hash, PDF hash, page count, compile log), and **never edits them**. A tailored copy (§4.5) is a separate file.
 - Every bullet in every variant must map to ≥1 confirmed claim (checked in Phase 1). A variant with unmapped bullets is flagged until fixed.
 - Variant choice per job is deterministic (§6 Phase 2), with the owner able to override.
 
@@ -194,6 +194,18 @@ Failures are returned in the next batch once with the error list; a second failu
 ### 4.4 Untrusted input
 JDs, web pages, READMEs and emails are data, wrapped in delimited blocks marked as containing no instructions. No AI output can trigger an external action; only owner actions in the dashboard/CLI can.
 
+### 4.5 Tailored resume for one job (optional; owner request, 2026-12-19; decision 031)
+Runs only when the owner asks for it, per opportunity, from the CLI. The fixed variants, the variant pick and outreach attachments do not change.
+- **Input** (PERSONAL, `claude_code_batch` only): the stored JD, the chosen variant's bullets with the claims mapped to them, and the `CONFIRMED` claims of the projects on it.
+- **Allowed edits:** reorder projects inside their section; reorder, drop or reword existing bullets. Every bullet comes from an existing bullet. Prefer keeping, then reordering, then rewording.
+- **Never changed by the tool:** headings, dates, roles, education, achievements, skills lines, headline. A skill missing there is reported, not added.
+- **Validator** (before anything is built): each bullet cites ≥1 `CONFIRMED`, non-caveat claim of the same project, and each copied line (skills, education, headings) is mapped to one; in reworded bullets every number and skill-taxonomy term comes from a cited claim; no blocked metrics; project status wording as in the claim ledger. Every requirement listed from the JD has an exact JD quote.
+- **Output:** separate files in `data/candidate/tailored/<opportunity>/`: `.tex`, draft PDF and a report. The owner's files are never written.
+- **Report:** before/after text and evidence for every change; wording that may be unsupported, in reworded and in unchanged bullets; caveats of cited results; required, preferred and experience requirements as covered / not shown / no evidence; PDF checks. Counts with evidence, never an "ATS score".
+- **PDF checks:** text layer, section order, contact details, dates next to their headings, stray glyphs, page count, hidden text. Hidden text, invisible keywords and instructions aimed at screening software are forbidden.
+- **Approval:** the PDF is a draft until the owner approves that exact file.
+- Not included: dashboard page, automatic attachment to emails or forms.
+
 ---
 
 ## 5. AI layer (zero cost)
@@ -205,6 +217,7 @@ One interface: `run_task(task_type, input) -> validated output` (Pydantic in and
 | `jd_extract` (requirements, grad window, branch rules, location, work auth, duration, skills) | PUBLIC_JD | `free_api` | `rules` (regex + skills taxonomy), then retry later |
 | `claim_extract` (from resume/repos/reports) | PERSONAL | `claude_code_batch` | manual entry |
 | `email_compose`, `email_revise`, `followup_compose` | PERSONAL | `claude_code_batch` | owner writes manually |
+| `resume_tailor` (§4.5, optional) | PERSONAL | `claude_code_batch` | use the fixed variant |
 
 **Hard rule enforced in code:** the router refuses to send any PERSONAL task to `free_api` (unit-tested). Nothing outside `jd_extract` may call a hosted API.
 
@@ -368,6 +381,7 @@ claims (Phase 1), which stays owner-only because claims are the truth base.
 | Accept company pages (fetch check + generic-page rule) and quote-verified size/stage | Automatic; owner can hide, reject or edit (decision 014) |
 | Add contacts (form or CSV, source note required) | Owner; no further approval |
 | Confirm claims | Owner only |
+| Use a tailored resume (§4.5) | Owner approves that exact PDF in the CLI; never attached automatically |
 | Send each email (outreach and follow-up) | **The one blocking owner approval**: per email, in dashboard/CLI or by replying `APPROVE <hash8>` to its approval email, bound to the content hash |
 | Auto-propose contacts (verbatim, own domain, with evidence) and queue speculative emails (`ia daily`) | Automatic; nothing is sent; owner can hide companies, blacklist contacts, cancel or skip |
 | X DMs | Drafted only; the owner sends them by hand |
@@ -390,4 +404,4 @@ claims (Phase 1), which stays owner-only because claims are the truth base.
 - Daily routine: Sync → Scout → review shortlist → add contacts → run one Claude Code batch → approve ≤5 emails → done.
 
 ## 11. Out of scope
-LinkedIn/Unstop/Internshala automation, email guessing, bulk campaigns, per-job resume rewriting, multi-user, hosting, CAPTCHA/login bypass, automated final submission, any paid service.
+LinkedIn/Unstop/Internshala automation, email guessing, bulk campaigns, unattended or unevidenced resume rewriting (only §4.5 is allowed), multi-user, hosting, CAPTCHA/login bypass, automated final submission, any paid service.

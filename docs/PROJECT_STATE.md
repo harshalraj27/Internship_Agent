@@ -19,6 +19,7 @@
 | Boards, extraction, eligibility, scoring, speculative targets | done | [PHASE_2](phases/PHASE_2.md), tests |
 | Contacts, email batches, validation, Gmail drafts, approval, sending, sync, follow-ups | done and in real use | [PHASE_3](phases/PHASE_3.md), tests |
 | Discovery, contact proposals, daily run, approval by email, X DM drafts | done | [PHASE_4](phases/PHASE_4.md), tests |
+| Optional tailored resume for one job (CLI only; branch `feature/resume-tailoring`, not merged) | built, tested, tried on one real job in an isolated copy | [decision 031](decisions/031-tailored-resumes.md), `tests/test_tailor.py` |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
 
@@ -95,6 +96,9 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 | `uv run ruff check src tests` | passes |
 | `npm run lint`, `npx tsc --noEmit`, `npm run build` | pass (the build was run in a clean clone after `npm ci`) |
 | Generated API files | `openapi.json` matches the backend |
+
+On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
+tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
 baseline of 364.

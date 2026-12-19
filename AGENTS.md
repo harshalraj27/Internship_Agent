@@ -27,6 +27,7 @@ and sends emails the owner has approved. Do not stop it, restart it or assume th
 | `ia batch import` of an email batch | also pushes Gmail drafts (use `--no-drafts` to prevent it) |
 | `ia outreach resolve`, `reconcile`, `dm-sent`, `dm-reply`, `ia x-founders --sent` | change sent-message history |
 | `ia profile confirm`, `reject`, `edit`, `attest`, `caveat`, `retag --apply`, `conflict-*` | owner decisions about facts |
+| `ia resume approve` | the owner approves one exact tailored PDF |
 | `ia schedule install`, `remove` | change Windows Task Scheduler |
 | `alembic upgrade`, `alembic downgrade` | change the live schema |
 | `pytest -m live` | calls real APIs; can create a Gmail draft and, with `IA_LIVE_GMAIL_SEND=1`, send |
