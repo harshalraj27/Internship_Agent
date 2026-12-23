@@ -134,6 +134,22 @@ reformat or overwrite it. Do not commit, push, merge or rewrite history unless a
 - If you find an architectural weakness, document it and explain possible improvements. Do not
   start a rewrite.
 
+## G. Repository hygiene
+
+- Keep the repository root to the files already there. Do not add scripts, reports, PDFs or databases.
+- Put scratch scripts, trial output and database copies in a temporary folder outside the repository,
+  and remove your own when you finish. They can hold personal data.
+- Tests write only under pytest's `tmp_path` or `tmp_path_factory`, databases and PDFs included. Use
+  the `cfg` fixture and `make_profile_cfg`. Never write to the real `data/` or `config/`.
+- Reusable test inputs go in `backend/tests/fixtures/`, with their source noted in its README.
+- Runtime data stays in `data/`. Database backups go in `data/backups/`.
+- Run pytest from `backend/`, not from the root.
+- Before deleting or moving a file you did not create in this session, show the owner what it is and
+  wait for approval. Being untracked or ignored does not make a file disposable.
+- After adding an ignore rule, run `git ls-files -ci --exclude-standard`. It must list nothing.
+- Before finishing, run `git status --ignored` and account for every new file.
+- Keep cleanup separate from feature work.
+
 ## Project-specific checks
 
 - API models changed: run `npm run gen:api` in `frontend/` and include both generated files.
