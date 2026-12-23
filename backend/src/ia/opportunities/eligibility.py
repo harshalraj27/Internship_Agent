@@ -15,7 +15,7 @@ from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
 from ia.opportunities import roles
 
-RULES_VERSION = "e2"
+RULES_VERSION = "e3"
 _ORDER = {"ELIGIBLE": 0, "UNCERTAIN": 1, "INELIGIBLE": 2}
 _BRANCH = re.compile(
     r"\b(computer science|computer engineering|software engineering|electrical|"
@@ -60,6 +60,12 @@ _OFFERS_VISA = re.compile(
     r"\b(?:we|will|can|do|happy to|able to) (?:also )?(?:provide |offer )?sponsor(?:ship)?\b"
     r"[^.\n]{0,30}\bvisas?\b|"
     r"\b(?:we|will|can) (?:provide|offer) (?:visa|immigration) (?:sponsorship|support)", re.I)
+# A quote the extractor filed under work authorization counts only if it speaks of permission,
+# residence or status ("Ability to work onsite in Pittsburgh" was filed there and rejected the job).
+_PERMISSION = re.compile(
+    r"authori[sz]|\bvisas?\b|permit|permission|citizen|resid(?:ent|en[ct])|national|sponsor|"
+    r"eligib|right to work|legal|\bbased\b|(?:US|U\.S\.) persons?|immigra|clearance|green card",
+    re.I)  # fmt: skip
 _NO = re.compile(r"\b(not|no|unable|cannot|can't|won't|without)\b", re.I)
 
 
@@ -190,9 +196,11 @@ def evaluate(
     # 2. location + work authorization
     locs = " | ".join([location, *(ex.locations if ex else [])])
     # An export-licence clause is not a work-authorization requirement, even if the extractor
-    # filed it there (seen live: Cloudflare 8245197). Rule 5 makes it UNCERTAIN instead.
+    # filed it there (seen live: Cloudflare 8245197). Rule 5 makes it UNCERTAIN instead. An offer
+    # of sponsorship is not a requirement either.
     auth = [
-        q for q in (ex.work_authorization if ex else []) if not jd_rules.EXPORT_CONTROL.search(q)
+        q for q in (ex.work_authorization if ex else [])
+        if not jd_rules.EXPORT_CONTROL.search(q) and _PERMISSION.search(q) and not visa_offer(q)
     ]
     in_home = roles.is_india(locs) if home_country == "India" else home_country in locs
     if in_home:
