@@ -170,7 +170,10 @@ def test_the_whole_daily_run_never_waits_for_the_network_with_the_lock(lcfg):
         assert any(part in u for u in net.seen), part  # every kind of request was covered
     with session_scope(lcfg) as s:
         assert count(s, Opportunity) == count(s, EligibilityResult) == 4
-        assert count(s, BoardFetch) == 2 and count(s, HnPost) == 1
+        # the two configured boards, and the two seeded ones discovery added in the same run
+        boards = sorted(s.scalars(select(BoardFetch.company_id)))
+        assert len(boards) == len(set(boards)) == 4 and {"amazon", "oracle"} <= set(boards)
+        assert count(s, HnPost) == 1
         assert s.get(DiscoveredCompany, "nuco").probe_json
 
 

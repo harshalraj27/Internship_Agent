@@ -1292,6 +1292,225 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Digest
+         * @description What needs the owner, and what is new since yesterday.
+         */
+        get: operations["getDigest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Applications */
+        get: operations["listApplications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Application */
+        get: operations["getApplication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{app_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Resume
+         * @description The exact PDF with this hash, so what is shown is what gets approved.
+         */
+        get: operations["getApplicationResume"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/opportunities/{opp_id}/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fit */
+        get: operations["getOpportunityFit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/opportunities/{opp_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Prepare this job in the next daily run (or `ia apply prepare`), whatever its score.
+         */
+        post: operations["startApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{app_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve */
+        post: operations["approveApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{app_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Status */
+        post: operations["setApplicationStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/answers/{answer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Answer */
+        patch: operations["setApplicationAnswer"];
+        trace?: never;
+    };
+    "/applications/{app_id}/fill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill
+         * @description Open the form in a visible browser and fill it. Never submits.
+         */
+        post: operations["fillApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/application-emails/{event_id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign */
+        post: operations["assignApplicationEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sources
+         * @description Every place jobs come from, and whether it is being read.
+         */
+        get: operations["listSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1363,6 +1582,114 @@ export interface components {
             alumni: boolean;
             /** Note */
             note?: string | null;
+        };
+        /** AnswerIn */
+        AnswerIn: {
+            /** Answer */
+            answer: string | null;
+        };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Id */
+            id: number;
+            /** Question */
+            question: string;
+            /** Kind */
+            kind: string;
+            /** Required */
+            required: boolean;
+            /** Options */
+            options: string[];
+            /** Answer */
+            answer: string | null;
+            /** Source */
+            source: string | null;
+        };
+        /** ApplicationDetail */
+        ApplicationDetail: {
+            /** Id */
+            id: number;
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Company */
+            company: string;
+            /** Title */
+            title: string;
+            /** Location */
+            location: string;
+            /** Status */
+            status: string;
+            /** Score */
+            score: number | null;
+            /** Urgency Note */
+            urgency_note: string;
+            /** Portal */
+            portal: string;
+            /** To Answer */
+            to_answer: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Portal Url */
+            portal_url: string | null;
+            /** Notes */
+            notes: components["schemas"]["NoteOut"][];
+            /** Answers */
+            answers: components["schemas"]["AnswerOut"][];
+            resume: components["schemas"]["ResumeOut"];
+            /** Email Id */
+            email_id: number | null;
+            /** Email Status */
+            email_status: string | null;
+            /** Events */
+            events: components["schemas"]["MailLine"][];
+            /** Approved At */
+            approved_at: string | null;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Interview At */
+            interview_at: string | null;
+            fit: components["schemas"]["FitReport"];
+        };
+        /** ApplicationRow */
+        ApplicationRow: {
+            /** Id */
+            id: number;
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Company */
+            company: string;
+            /** Title */
+            title: string;
+            /** Location */
+            location: string;
+            /** Status */
+            status: string;
+            /** Score */
+            score: number | null;
+            /** Urgency Note */
+            urgency_note: string;
+            /** Portal */
+            portal: string;
+            /** To Answer */
+            to_answer: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ApproveIn */
+        ApproveIn: {
+            /** Sha256 */
+            sha256: string;
+        };
+        /** AssignIn */
+        AssignIn: {
+            /** Opportunity Id */
+            opportunity_id: number;
         };
         /** BatchOut */
         BatchOut: {
@@ -1464,6 +1791,15 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** Check */
+        Check: {
+            /** Rule */
+            rule: string;
+            /** Reason */
+            reason: string;
+            /** Quote */
+            quote: string | null;
+        };
         /** CitedClaim */
         CitedClaim: {
             /** Id */
@@ -1510,6 +1846,27 @@ export interface components {
             caveat_for: string[];
             /** Caveats */
             caveats: string[];
+        };
+        /** CompanyBrief */
+        CompanyBrief: {
+            /** Description */
+            description: string | null;
+            /** Website */
+            website: string | null;
+            /** Size */
+            size: string | null;
+            /** Technologies */
+            technologies: string[];
+            /** Hiring Signals */
+            hiring_signals: string[];
+            /** Open Roles */
+            open_roles: number;
+            /** Pages */
+            pages: components["schemas"]["SourcePage"][];
+            /** People */
+            people: components["schemas"]["Person"][];
+            /** Confidence */
+            confidence: string;
         };
         /** CompanyDetail */
         CompanyDetail: {
@@ -1737,6 +2094,39 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Digest */
+        Digest: {
+            /** Ready */
+            ready: components["schemas"]["JobLine"][];
+            /** To Submit */
+            to_submit: components["schemas"]["JobLine"][];
+            /** Interviews */
+            interviews: components["schemas"]["JobLine"][];
+            /** New Jobs */
+            new_jobs: components["schemas"]["JobLine"][];
+            /** Deadlines */
+            deadlines: components["schemas"]["JobLine"][];
+            /** Mail */
+            mail: components["schemas"]["MailLine"][];
+            /** Unlinked */
+            unlinked: components["schemas"]["MailLine"][];
+            /** Replies */
+            replies: string[];
+            /** Drafts Waiting */
+            drafts_waiting: number;
+            /** Followups Open */
+            followups_open: number;
+            /** Batches */
+            batches: string[];
+            /** Sources */
+            sources: {
+                [key: string]: number;
+            };
+            /** Failing */
+            failing: string[];
+            /** Warnings */
+            warnings: string[];
+        };
         /** Dimension */
         Dimension: {
             /** Score */
@@ -1892,6 +2282,15 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** Evidence */
+        Evidence: {
+            /** Claim Id */
+            claim_id: string;
+            /** Text */
+            text: string;
+            /** Project */
+            project: string | null;
+        };
         /** EvidenceOut */
         EvidenceOut: {
             /** Claim Id */
@@ -1971,6 +2370,50 @@ export interface components {
             snooze_reason: string | null;
             /** Icon */
             icon: boolean;
+        };
+        /** FitReport */
+        FitReport: {
+            /** Score */
+            score: number | null;
+            /** Verdict */
+            verdict: string;
+            /**
+             * Requirements Read By
+             * @enum {string}
+             */
+            requirements_read_by: "ai" | "rules" | "nobody";
+            /** Requirements */
+            requirements: components["schemas"]["Requirement"][];
+            /** Deal Breakers */
+            deal_breakers: components["schemas"]["Check"][];
+            /** Unknown */
+            unknown: components["schemas"]["Check"][];
+            /** Met */
+            met: components["schemas"]["Check"][];
+            /** Projects */
+            projects: string[];
+            /** Variant */
+            variant: string | null;
+            /** Outreach Strategy */
+            outreach_strategy: string;
+            /** Posted On */
+            posted_on: string | null;
+            /** Deadline */
+            deadline: string | null;
+            /** Deadline Quote */
+            deadline_quote: string | null;
+            /**
+             * Urgency
+             * @enum {string}
+             */
+            urgency: "expired" | "now" | "soon" | "normal" | "unknown";
+            /** Urgency Note */
+            urgency_note: string;
+            /** Portal */
+            portal: string;
+            /** Portal Note */
+            portal_note: string | null;
+            company: components["schemas"]["CompanyBrief"];
         };
         /** FitSignal */
         FitSignal: {
@@ -2054,6 +2497,23 @@ export interface components {
             /** Failed */
             failed: string[];
         };
+        /** JobLine */
+        JobLine: {
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Application Id */
+            application_id: number | null;
+            /** Company */
+            company: string;
+            /** Title */
+            title: string;
+            /** Location */
+            location: string;
+            /** Score */
+            score: number | null;
+            /** Note */
+            note: string;
+        };
         /**
          * LabelIn
          * @description Send only the part being set; an explicit null clears that part.
@@ -2084,6 +2544,26 @@ export interface components {
             label: string;
             /** Url */
             url: string;
+        };
+        /** MailLine */
+        MailLine: {
+            /** Event Id */
+            event_id: number;
+            /** Application Id */
+            application_id: number | null;
+            /** Kind */
+            kind: string;
+            /** Sender */
+            sender: string;
+            /** Subject */
+            subject: string;
+            /** Reason */
+            reason: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** ManualIn */
         ManualIn: {
@@ -2226,6 +2706,13 @@ export interface components {
             /** Command */
             command: string;
         };
+        /** NoteOut */
+        NoteOut: {
+            /** Step */
+            step: string;
+            /** Text */
+            text: string;
+        };
         /** OpportunityDetail */
         OpportunityDetail: {
             /** Id */
@@ -2268,7 +2755,7 @@ export interface components {
             /** Jd Text */
             jd_text: string;
             /** Source Rows */
-            source_rows: components["schemas"]["SourceOut"][];
+            source_rows: components["schemas"]["ia__api__opportunities__SourceOut"][];
             extraction: components["schemas"]["ExtractionOut"] | null;
             /** Reasons */
             reasons: components["schemas"]["Reason"][];
@@ -2513,6 +3000,23 @@ export interface components {
              */
             fetched_at: string;
         };
+        /** Person */
+        Person: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string | null;
+            /** Email */
+            email: string | null;
+            /** Source */
+            source: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Usable */
+            usable: boolean;
+        };
         /** Pipeline */
         Pipeline: {
             /** Counts */
@@ -2687,6 +3191,20 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Requirement */
+        Requirement: {
+            /** Name */
+            name: string;
+            /** Preferred */
+            preferred: boolean;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "confirmed" | "partial" | "missing";
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+        };
         /** ResolveIn */
         ResolveIn: {
             /** Sent */
@@ -2703,6 +3221,20 @@ export interface components {
             channels: components["schemas"]["ChannelResult"][];
             /** Weeks */
             weeks: components["schemas"]["WeekResult"][];
+        };
+        /** ResumeOut */
+        ResumeOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tailored" | "fixed";
+            /** Sha256 */
+            sha256: string | null;
+            /** Problems */
+            problems: string[];
+            /** Changes */
+            changes: string | null;
         };
         /** ReviewOut */
         ReviewOut: {
@@ -2863,27 +3395,24 @@ export interface components {
              */
             pause_followups: boolean;
         };
-        /** SourceOut */
-        SourceOut: {
-            /** Source */
-            source: string;
-            /** External Id */
-            external_id: string;
+        /** SourcePage */
+        SourcePage: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string | null;
             /** Url */
-            url: string | null;
+            url: string;
             /**
              * Fetched At
              * Format: date-time
              */
             fetched_at: string;
         };
-        /** StatusIn */
-        StatusIn: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "SHORTLISTED" | "SKIPPED" | "NEW";
+        /** Started */
+        Started: {
+            /** Pid */
+            pid: number;
         };
         /** TimelineItem */
         TimelineItem: {
@@ -3165,6 +3694,59 @@ export interface components {
             contact_id: number | null;
             /** Opportunity Id */
             opportunity_id: number | null;
+        };
+        /** SourceOut */
+        ia__api__applications__SourceOut: {
+            /** Company Id */
+            company_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Kind */
+            kind: string;
+            /** State */
+            state: string;
+            /** Detail */
+            detail: string;
+            /** Jobs */
+            jobs: number;
+            /** Last Checked */
+            last_checked: string | null;
+            /** Last Ok */
+            last_ok: string | null;
+            /** Next Check */
+            next_check: string | null;
+        };
+        /** StatusIn */
+        ia__api__applications__StatusIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READY" | "PREPARING" | "SUBMITTED" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "SKIPPED";
+            /** Interview At */
+            interview_at?: string | null;
+        };
+        /** SourceOut */
+        ia__api__opportunities__SourceOut: {
+            /** Source */
+            source: string;
+            /** External Id */
+            external_id: string;
+            /** Url */
+            url: string | null;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+        };
+        /** StatusIn */
+        ia__api__opportunities__StatusIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "SHORTLISTED" | "SKIPPED" | "NEW";
         };
         /** EditIn */
         ia__api__outreach__EditIn: {
@@ -3668,7 +4250,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StatusIn"];
+                "application/json": components["schemas"]["ia__api__opportunities__StatusIn"];
             };
         };
         responses: {
@@ -5452,6 +6034,361 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDigest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Digest"];
+                };
+            };
+        };
+    };
+    listApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRow"][];
+                };
+            };
+        };
+    };
+    getApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getApplicationResume: {
+        parameters: {
+            query: {
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                app_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getOpportunityFit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                opp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                opp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approveApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setApplicationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ia__api__applications__StatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setApplicationAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                answer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fillApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Started"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assignApplicationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ia__api__applications__SourceOut"][];
                 };
             };
         };
