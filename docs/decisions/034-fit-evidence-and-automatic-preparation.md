@@ -62,7 +62,7 @@ answers from the stored reasons, and `decision.eligibility` returns them:
 
 - **Permission is read from the posting itself**, with or without the AI reader. In order: sponsorship ruled
   out, applicants' location, citizenship, sponsorship offered, sponsorship possible, permission asked for.
-  A sentence that offers and one that refuses give "unknown", with the refusal shown.
+  A sentence that offers and one that refuses give "permission unconfirmed", with the refusal shown.
 - "Must be authorized to work in the US", with nothing about sponsorship, is still INELIGIBLE (SPEC §6), so it
   is not prepared. It is shown as "Likely not eligible", with the question to ask.
 - "Based in San Francisco" is where the job is, not a permit rule. For a remote job, "must be based in the
