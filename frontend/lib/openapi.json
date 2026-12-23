@@ -697,7 +697,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ia__api__opportunities__StatusIn"
+                "$ref": "#/components/schemas/StatusIn"
               }
             }
           }
@@ -3639,7 +3639,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ia__api__applications__StatusIn"
+                "$ref": "#/components/schemas/ApplicationStatusIn"
               }
             }
           }
@@ -3830,7 +3830,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/ia__api__applications__SourceOut"
+                    "$ref": "#/components/schemas/JobSourceOut"
                   },
                   "type": "array",
                   "title": "Response Listsources"
@@ -4341,6 +4341,41 @@
           "updated_at"
         ],
         "title": "ApplicationRow"
+      },
+      "ApplicationStatusIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PREPARING",
+              "SUBMITTED",
+              "INTERVIEW",
+              "OFFER",
+              "REJECTED",
+              "WITHDRAWN",
+              "SKIPPED"
+            ],
+            "title": "Status"
+          },
+          "interview_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ApplicationStatusIn"
       },
       "ApproveIn": {
         "properties": {
@@ -7167,6 +7202,83 @@
         ],
         "title": "JobLine"
       },
+      "JobSourceOut": {
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "title": "Company Id"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "last_ok": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok"
+          },
+          "next_check": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Check"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company_id",
+          "company_name",
+          "kind",
+          "state",
+          "detail",
+          "jobs",
+          "last_checked",
+          "last_ok",
+          "next_check"
+        ],
+        "title": "JobSourceOut"
+      },
       "LabelIn": {
         "properties": {
           "relevance": {
@@ -7868,7 +7980,7 @@
           },
           "source_rows": {
             "items": {
-              "$ref": "#/components/schemas/ia__api__opportunities__SourceOut"
+              "$ref": "#/components/schemas/SourceOut"
             },
             "type": "array",
             "title": "Source Rows"
@@ -10059,6 +10171,42 @@
         ],
         "title": "SnoozeIn"
       },
+      "SourceOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "external_id",
+          "url",
+          "fetched_at"
+        ],
+        "title": "SourceOut"
+      },
       "SourcePage": {
         "properties": {
           "kind": {
@@ -10107,6 +10255,24 @@
           "pid"
         ],
         "title": "Started"
+      },
+      "StatusIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SHORTLISTED",
+              "SKIPPED",
+              "NEW"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "StatusIn"
       },
       "TimelineItem": {
         "properties": {
@@ -11038,172 +11204,6 @@
           "opportunity_id"
         ],
         "title": "XOut"
-      },
-      "ia__api__applications__SourceOut": {
-        "properties": {
-          "company_id": {
-            "type": "string",
-            "title": "Company Id"
-          },
-          "company_name": {
-            "type": "string",
-            "title": "Company Name"
-          },
-          "kind": {
-            "type": "string",
-            "title": "Kind"
-          },
-          "state": {
-            "type": "string",
-            "title": "State"
-          },
-          "detail": {
-            "type": "string",
-            "title": "Detail"
-          },
-          "jobs": {
-            "type": "integer",
-            "title": "Jobs"
-          },
-          "last_checked": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Checked"
-          },
-          "last_ok": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Ok"
-          },
-          "next_check": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Check"
-          }
-        },
-        "type": "object",
-        "required": [
-          "company_id",
-          "company_name",
-          "kind",
-          "state",
-          "detail",
-          "jobs",
-          "last_checked",
-          "last_ok",
-          "next_check"
-        ],
-        "title": "SourceOut"
-      },
-      "ia__api__applications__StatusIn": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "READY",
-              "PREPARING",
-              "SUBMITTED",
-              "INTERVIEW",
-              "OFFER",
-              "REJECTED",
-              "WITHDRAWN",
-              "SKIPPED"
-            ],
-            "title": "Status"
-          },
-          "interview_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Interview At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "StatusIn"
-      },
-      "ia__api__opportunities__SourceOut": {
-        "properties": {
-          "source": {
-            "type": "string",
-            "title": "Source"
-          },
-          "external_id": {
-            "type": "string",
-            "title": "External Id"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "fetched_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Fetched At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source",
-          "external_id",
-          "url",
-          "fetched_at"
-        ],
-        "title": "SourceOut"
-      },
-      "ia__api__opportunities__StatusIn": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "SHORTLISTED",
-              "SKIPPED",
-              "NEW"
-            ],
-            "title": "Status"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "title": "StatusIn"
       },
       "ia__api__outreach__EditIn": {
         "properties": {

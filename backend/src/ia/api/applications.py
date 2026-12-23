@@ -91,7 +91,7 @@ class ApproveIn(BaseModel):
     sha256: str
 
 
-class StatusIn(BaseModel):
+class ApplicationStatusIn(BaseModel):
     status: OwnerStatus
     interview_at: datetime | None = None
 
@@ -104,7 +104,7 @@ class AssignIn(BaseModel):
     opportunity_id: int
 
 
-class SourceOut(BaseModel):
+class JobSourceOut(BaseModel):
     company_id: str
     company_name: str
     kind: str
@@ -245,7 +245,7 @@ def make_router(cfg: Config) -> APIRouter:
 
     @router.post("/applications/{app_id}/status", response_model=ApplicationDetail,
                  dependencies=owner, operation_id="setApplicationStatus")  # fmt: skip
-    def set_status(app_id: int, body: StatusIn, s: DB) -> ApplicationDetail:
+    def set_status(app_id: int, body: ApplicationStatusIn, s: DB) -> ApplicationDetail:
         app, _ = found(s, app_id)
         try:
             if app.status != body.status:
@@ -298,9 +298,9 @@ def make_router(cfg: Config) -> APIRouter:
         s.flush()
         return row(s, *found(s, app.id))
 
-    @router.get("/sources", response_model=list[SourceOut], operation_id="listSources")
-    def list_sources(s: DB) -> list[SourceOut]:
+    @router.get("/sources", response_model=list[JobSourceOut], operation_id="listSources")
+    def list_sources(s: DB) -> list[JobSourceOut]:
         """Every place jobs come from, and whether it is being read."""
-        return [SourceOut.model_validate(p, from_attributes=True) for p in sources.overview(s)]
+        return [JobSourceOut.model_validate(p, from_attributes=True) for p in sources.overview(s)]
 
     return router

@@ -1681,6 +1681,16 @@ export interface components {
              */
             updated_at: string;
         };
+        /** ApplicationStatusIn */
+        ApplicationStatusIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READY" | "PREPARING" | "SUBMITTED" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "SKIPPED";
+            /** Interview At */
+            interview_at?: string | null;
+        };
         /** ApproveIn */
         ApproveIn: {
             /** Sha256 */
@@ -2514,6 +2524,27 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** JobSourceOut */
+        JobSourceOut: {
+            /** Company Id */
+            company_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Kind */
+            kind: string;
+            /** State */
+            state: string;
+            /** Detail */
+            detail: string;
+            /** Jobs */
+            jobs: number;
+            /** Last Checked */
+            last_checked: string | null;
+            /** Last Ok */
+            last_ok: string | null;
+            /** Next Check */
+            next_check: string | null;
+        };
         /**
          * LabelIn
          * @description Send only the part being set; an explicit null clears that part.
@@ -2755,7 +2786,7 @@ export interface components {
             /** Jd Text */
             jd_text: string;
             /** Source Rows */
-            source_rows: components["schemas"]["ia__api__opportunities__SourceOut"][];
+            source_rows: components["schemas"]["SourceOut"][];
             extraction: components["schemas"]["ExtractionOut"] | null;
             /** Reasons */
             reasons: components["schemas"]["Reason"][];
@@ -3395,6 +3426,20 @@ export interface components {
              */
             pause_followups: boolean;
         };
+        /** SourceOut */
+        SourceOut: {
+            /** Source */
+            source: string;
+            /** External Id */
+            external_id: string;
+            /** Url */
+            url: string | null;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+        };
         /** SourcePage */
         SourcePage: {
             /** Kind */
@@ -3413,6 +3458,14 @@ export interface components {
         Started: {
             /** Pid */
             pid: number;
+        };
+        /** StatusIn */
+        StatusIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "SHORTLISTED" | "SKIPPED" | "NEW";
         };
         /** TimelineItem */
         TimelineItem: {
@@ -3694,59 +3747,6 @@ export interface components {
             contact_id: number | null;
             /** Opportunity Id */
             opportunity_id: number | null;
-        };
-        /** SourceOut */
-        ia__api__applications__SourceOut: {
-            /** Company Id */
-            company_id: string;
-            /** Company Name */
-            company_name: string;
-            /** Kind */
-            kind: string;
-            /** State */
-            state: string;
-            /** Detail */
-            detail: string;
-            /** Jobs */
-            jobs: number;
-            /** Last Checked */
-            last_checked: string | null;
-            /** Last Ok */
-            last_ok: string | null;
-            /** Next Check */
-            next_check: string | null;
-        };
-        /** StatusIn */
-        ia__api__applications__StatusIn: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "READY" | "PREPARING" | "SUBMITTED" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "SKIPPED";
-            /** Interview At */
-            interview_at?: string | null;
-        };
-        /** SourceOut */
-        ia__api__opportunities__SourceOut: {
-            /** Source */
-            source: string;
-            /** External Id */
-            external_id: string;
-            /** Url */
-            url: string | null;
-            /**
-             * Fetched At
-             * Format: date-time
-             */
-            fetched_at: string;
-        };
-        /** StatusIn */
-        ia__api__opportunities__StatusIn: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "SHORTLISTED" | "SKIPPED" | "NEW";
         };
         /** EditIn */
         ia__api__outreach__EditIn: {
@@ -4250,7 +4250,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ia__api__opportunities__StatusIn"];
+                "application/json": components["schemas"]["StatusIn"];
             };
         };
         responses: {
@@ -6248,7 +6248,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ia__api__applications__StatusIn"];
+                "application/json": components["schemas"]["ApplicationStatusIn"];
             };
         };
         responses: {
@@ -6388,7 +6388,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ia__api__applications__SourceOut"][];
+                    "application/json": components["schemas"]["JobSourceOut"][];
                 };
             };
         };

@@ -33,6 +33,17 @@ const TONES: Record<string, Tone> = {
   approved: "success",
   rejected: "neutral",
   research: "warning",
+  // applications
+  PREPARING: "neutral",
+  READY: "accent",
+  APPROVED: "info",
+  SUBMITTED: "info",
+  INTERVIEW: "success",
+  OFFER: "success",
+  WITHDRAWN: "faint",
+  EXPIRED: "faint",
+  interview: "success",
+  offer: "success",
   // claim ledger, resume coverage and conflicts (Profile)
   PROPOSED: "info",
   CONFIRMED: "success",

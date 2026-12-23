@@ -4,7 +4,7 @@
 // then replies, anything stuck, batches, follow-ups, and companies that still need a contact.
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { dmCopy, dmReply, dmSent, exportOutreach, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type Today, type TodayExtra, type XFounders } from "@/lib/api";
+import { dmCopy, dmReply, dmSent, exportOutreach, getDigest, getToday, getTodayExtra, getXFounders, pushDrafts, syncGmail, xFounderSent, type ActionOut, type DmOut, type OutreachRow, type Today, type TodayExtra, type XFounders } from "@/lib/api";
 import { toast } from "sonner";
 import { ChevronDown, FilePen, PackageOpen, Play, RefreshCw, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -280,6 +280,27 @@ function XFounderCard({ c }: { c: XFounders["items"][number] }) {
   );
 }
 
+// One line per thing the applications side needs; hidden when there is nothing.
+function ApplicationsStrip() {
+  const q = useQuery({ queryKey: ["digest"], queryFn: getDigest });
+  const d = q.data;
+  if (!d) return null;
+  const bits = [
+    [d.ready.length, "ready to approve"],
+    [d.to_submit.length, "to submit"],
+    [d.interviews.length, "in interviews"],
+    [d.deadlines.length, "deadlines in 10 days"],
+    [d.new_jobs.length, "new jobs that fit"],
+    [d.unlinked.length, "emails to link"],
+  ].filter(([n]) => n);
+  if (bits.length === 0) return null;
+  return (
+    <p className="rounded-lg border bg-card px-4 py-2.5 text-sm shadow-panel">
+      <Link href="/applications" className="font-medium underline underline-offset-2">Applications</Link>: {bits.map(([n, t]) => `${n} ${t}`).join(" · ")}
+    </p>
+  );
+}
+
 function XFoundersSection() {
   const q = useQuery({ queryKey: ["x-founders"], queryFn: getXFounders });
   if (q.error) return <LoadError error={q.error} />;
@@ -368,6 +389,8 @@ export default function TodayPage() {
       <ReplyMoment replies={t.replies} />
       <GmailBanner days={extra.data?.gmail_days_left} />
       <StatusStrip t={t} gmailDays={extra.data?.gmail_days_left} />
+
+      <ApplicationsStrip />
 
       <Section flush title={<>Waiting for your approval <Count n={t.awaiting_approval.length} /></>}>
         <ApprovalQueue rows={t.awaiting_approval} />

@@ -1,11 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { use } from "react";
 import {
   getOpportunity,
   labelOpportunity,
   setOpportunityStatus,
+  startApplication,
   type LabelIn,
   type OpportunityDetail,
 } from "@/lib/api";
@@ -89,6 +91,11 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
       qc.invalidateQueries({ queryKey: ["opportunities"] });
     },
   });
+  const router = useRouter();
+  const apply = useMutation({
+    mutationFn: () => startApplication(Number(id)),
+    onSuccess: (a) => router.push(`/applications/${a.id}`),
+  });
   if (q.error) return <LoadError error={q.error} />;
   const o = q.data;
   if (!o)
@@ -127,6 +134,9 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" disabled={o.status === "CLOSED" || apply.isPending} onClick={() => apply.mutate()}>
+            Prepare application
+          </Button>
           {(["SHORTLISTED", "SKIPPED"] as const).map((s) => (
             <Button
               key={s}
@@ -138,6 +148,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
             </Button>
           ))}
         </div>
+        {apply.error && <p className="w-full text-sm text-destructive">{(apply.error as Error).message}</p>}
         {move.error && <p className="w-full text-sm text-destructive">{(move.error as Error).message}</p>}
       </header>
       <LabelBar id={Number(id)} label={o.label} verdict={o.verdict} />
