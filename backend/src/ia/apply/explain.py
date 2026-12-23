@@ -118,7 +118,7 @@ def _eligibility(opp: Opportunity, r: dict[str, Any], jd: str) -> Finding:
         elif state == "unknown" and evidence:
             reason = "the posting mentions this, but no clear condition could be read from it"
             missing = "Read these sentences yourself: no rule could decide from them."
-    if rule == "location" and reason.startswith("remote"):
+    if rule == "location" and r["reason"].startswith("remote"):
         requirement, action = "Countries that can apply", "Check which countries can apply."
     if rule == "graduation_year" and r["quote"] and state == "unknown":
         action = "Read the sentence: two readings of it disagree. If unsure, ask the employer."
@@ -175,6 +175,9 @@ def _preparation(cfg: Config, opp: Opportunity, m: MatchAssessment | None, el: E
         add("description", "Job description", "the job description could not be read",
             "Open the posting and paste its text under Add a job.", state="unknown")
         out[-1].evidence_note = _NO_TEXT
+    if m is None:
+        add("score", "Match score", "it has no score yet", "The next daily run scores it.")
+        out[-1].evidence_note = None
     for rule, why in pipeline.holds(cfg, opp, m, el) if m else []:
         if rule == "abroad":  # the open question about work permission is what holds it
             known = [f for f in found if f.requirement in _PERMISSION]

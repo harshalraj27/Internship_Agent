@@ -103,6 +103,25 @@ def test_a_sentence_no_rule_could_read_is_shown_instead_of_not_stated(acfg):  # 
     assert f.state == "unknown" and f.evidence == [line] and "not stated" not in f.reason
 
 
+def test_remote_without_a_country_asks_which_countries(acfg):  # noqa: F811
+    for jd in ("Build things.", "Visa sponsorship is handled case by case."):
+        f = of(explained(acfg, jd, loc="Remote"), "location")
+        assert (f.requirement, f.state) == ("Countries that can apply", "unknown")
+        assert f.action == "Check which countries can apply."
+
+
+def test_unchecked_and_unscored_jobs_say_so(acfg):  # noqa: F811
+    with session_scope(acfg) as s:
+        o = s.get(Opportunity, JOB)
+        s.delete(s.get(MatchAssessment, JOB))
+        s.flush()
+        d = explain.decision(s, acfg, o)
+        assert d.outcome == "not_prepared" and of(d, "score") and not pipeline.candidates(s, acfg)
+        s.delete(s.get(EligibilityResult, JOB))
+        s.flush()
+        assert explain.decision(s, acfg, o).outcome == "not_checked"
+
+
 def test_unreadable_description_is_never_reported_as_not_stated(acfg):  # noqa: F811
     d = explained(acfg, "", loc="New York, NY")
     assert d.outcome == "not_prepared" and of(d, "description").state == "unknown"

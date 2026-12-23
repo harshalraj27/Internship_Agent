@@ -45,9 +45,10 @@ friend writing "you got an interview" is ignored.
 
 | Check | Result |
 |---|---|
-| `uv run pytest`, in 4 parallel groups | NNN passed, 3 deselected (`live`), after the [review](PHASE_5_REVIEW.md) and [decision 035](../decisions/035-eligibility-explanations-and-ci.md) |
+| `uv run pytest`, in 4 parallel groups | 632 passed, 3 deselected (`live`), after the [review](PHASE_5_REVIEW.md) and [decision 035](../decisions/035-eligibility-explanations-and-ci.md) |
 | `uv run ruff check src tests` | passes |
 | `npx tsc --noEmit`, `npx next build`, eslint on the source | pass |
+| Migration `0011` up, down and restore with data | `tests/test_migrations.py` |
 | New posting to interview through the real `ia daily`, fake Gmail and fake Claude | `tests/test_apply_e2e.py` |
 | Sensitive questions never filled | 18 real labels in `tests/test_apply.py`, and in a real browser in `tests/test_apply_fill.py` |
 | Field reading on live Greenhouse, Lever and Ashby forms | one form each, read only, nothing typed |
