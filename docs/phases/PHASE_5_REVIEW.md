@@ -109,9 +109,9 @@ results are in [PHASE_5](PHASE_5.md). ruff, tsc, eslint and
 
 - **`chore/repo-hygiene`**: merges without conflict.
 - **`feature/ui-redesign`**: committed in its own worktree as `a774101` during this review. Checked against
-  that commit; its folder was not changed. Six files conflict with this branch: `app/applications/page.tsx` (both
+  that commit; its folder was not changed. Seven files conflict with this branch: `app/applications/page.tsx` (both
   created it), `app/health/page.tsx` (deleted there, extended here), `app/page.tsx`,
-  `opportunities/[id]/view.tsx`, `app-shell.tsx`, `PROJECT_STATE.md`. Both use decision number 032. It
+  `opportunities/[id]/view.tsx`, `opportunities/page.tsx` (since decision 035), `app-shell.tsx`, `PROJECT_STATE.md`. Both use decision number 032. It
   changes no backend file.
 - When it merges: its board and this branch's preparation page both need a place under Applications,
   the Sources list moves to its Automation or Settings page, and its decision gets number 036. Its
@@ -132,7 +132,7 @@ results are in [PHASE_5](PHASE_5.md). ruff, tsc, eslint and
 3. In the main folder: switch to `main`, back up, `uv sync`, `uv run alembic upgrade head`.
 4. Reconnect Gmail, run `uv run ia doctor`, start the dashboard, turn the tasks on again.
 5. Leave `run_claude = false` for the first week. Review the shortlist: most of it is abroad.
-6. Fill one real form together. Then merge `main` into the redesign and resolve the six files.
+6. Fill one real form together. Then merge `main` into the redesign and resolve the seven files (decision 035 says how for Opportunities).
 7. Before switching the runner on: turn off paid extra usage at claude.ai and sign in again before
    2 January.
 
