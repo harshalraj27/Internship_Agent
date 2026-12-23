@@ -23,11 +23,12 @@ from ia.core.config import Config
 from ia.core.hashing import canonical_json, sha256_hex
 from ia.core.models import Company, utcnow
 
-AtsKind = Literal["greenhouse", "lever", "ashby"]
+AtsKind = Literal["greenhouse", "lever", "ashby", "oracle", "amazon"]
 Mode = Literal["auto", "speculative_only", "ignore"]
 PageKind = Literal["careers", "blog", "engineering", "product"]
 _ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _TOKEN = re.compile(r"^[A-Za-z0-9._-]+$")
+_ORACLE = re.compile(r"^[a-z0-9.-]+\.oraclecloud\.com/[A-Za-z0-9_-]+$")  # "<host>/<site>"
 
 
 class Ats(BaseModel):
@@ -36,12 +37,14 @@ class Ats(BaseModel):
     kind: AtsKind
     token: str
 
-    @field_validator("token")
-    @classmethod
-    def _token(cls, v: str) -> str:
-        if not _TOKEN.match(v):
+    @model_validator(mode="after")
+    def _token(self) -> Ats:
+        if self.kind == "oracle":
+            if not _ORACLE.match(self.token):
+                raise ValueError("oracle token must be <name>.oraclecloud.com/<site>")
+        elif not _TOKEN.match(self.token):
             raise ValueError("ats token may contain only letters, digits, '.', '_' and '-'")
-        return v
+        return self
 
 
 class PublicPage(BaseModel):

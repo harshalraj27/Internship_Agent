@@ -1,6 +1,7 @@
-"""Public job-board APIs (Greenhouse, Lever, Ashby): fetch, snapshot, normalize.
+"""Public job-board APIs (Greenhouse, Lever, Ashby, Oracle Recruiting, Amazon): fetch, snapshot,
+normalize. Oracle's list has no description, so `detail` reads it for the postings that are kept.
 
-All three are unauthenticated, read-only JSON endpoints that the companies publish for their
+All are unauthenticated, read-only JSON endpoints that the companies publish for their
 own careers pages. Only the board token goes out. Each fetch is saved gzipped under
 data/raw/boards/ so a run can be re-checked later without fetching again.
 """
@@ -10,7 +11,7 @@ from __future__ import annotations
 import gzip
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,19 +20,31 @@ from sqlalchemy.orm import Session
 
 from ia.core.hashing import sha256_hex
 from ia.core.models import BoardFetch, utcnow
-from ia.opportunities import roles
+from ia.opportunities import dates, roles
 from ia.opportunities.web import html_to_text
 
 URLS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true",
     "lever": "https://api.lever.co/v0/postings/{token}?mode=json",
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{token}",
-}
+    # token "<host>/<site>", e.g. "jpmc.fa.oraclecloud.com/CX_1001"
+    "oracle": "https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+              "?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;"
+              "siteNumber={site},limit=200,offset={offset},keyword=%22intern%22,"
+              "sortBy=POSTING_DATES_DESC",
+    # token: country code, e.g. "IND"
+    "amazon": "https://www.amazon.jobs/en/search.json?base_query=intern"
+              "&normalized_country_code%5B%5D={token}&result_limit=100&sort=recent",
+}  # fmt: skip
+ORACLE_DETAIL = ("https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails"
+                 "?expand=all&onlyData=true&finder=ById;Id=%22{id}%22,siteNumber={site}")
+ORACLE_JOB = "https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{id}"
+ORACLE_PAGES = 5  # 200 postings each; "intern" also matches "international"
 
 
 @dataclass
 class Posting:
-    source: str  # greenhouse | lever | ashby
+    source: str  # greenhouse | lever | ashby | oracle | amazon
     external_id: str
     title: str
     location: str
@@ -39,6 +52,8 @@ class Posting:
     employment_type: str = ""
     text: str = ""  # plain-text JD
     extra_locations: list[str] = field(default_factory=list)
+    posted_on: date | None = None
+    deadline: date | None = None
 
     @property
     def all_locations(self) -> str:
@@ -75,6 +90,8 @@ def _greenhouse(data: dict[str, Any]) -> list[Posting]:
                 extra_locations=[
                     o.get("name", "") for o in j.get("offices") or [] if o.get("name")
                 ],
+                posted_on=dates.parse(j.get("first_published")),
+                deadline=dates.parse(j.get("application_deadline")),
             )
         )
     return out
@@ -99,6 +116,7 @@ def _lever(data: list[dict[str, Any]]) -> list[Posting]:
                 employment_type=cats.get("commitment") or "",
                 text="\n\n".join(p.strip() for p in parts if p and p.strip()),
                 extra_locations=[x for x in cats.get("allLocations") or [] if x],
+                posted_on=dates.parse(j.get("createdAt")),
             )
         )
     return out
@@ -121,12 +139,56 @@ def _ashby(data: dict[str, Any]) -> list[Posting]:
                 extra_locations=[
                     s.get("location", "") for s in j.get("secondaryLocations") or [] if s
                 ],
+                posted_on=dates.parse(j.get("publishedAt")),
             )
         )
     return out
 
 
-NORMALIZE = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby}
+def _oracle(data: dict[str, Any]) -> list[Posting]:
+    host, site = data["host"], data["site"]
+    out = []
+    for j in data["jobs"]:
+        jid = str(j["Id"])
+        out.append(
+            Posting(
+                source="oracle",
+                external_id=f"{host}/{jid}",  # requisition numbers repeat between companies
+                title=(j.get("Title") or "").strip(),
+                location=(j.get("PrimaryLocation") or "").strip(),
+                url=ORACLE_JOB.format(host=host, site=site, id=jid),
+                extra_locations=[
+                    x["Name"] for x in j.get("secondaryLocations") or [] if x.get("Name")
+                ],
+                posted_on=dates.parse(j.get("PostedDate")),
+                deadline=dates.parse(j.get("PostingEndDate")),
+            )
+        )
+    return out
+
+
+def _amazon(data: dict[str, Any]) -> list[Posting]:
+    out = []
+    for j in data["jobs"]:
+        parts = [("", j.get("description")),
+                 ("Basic qualifications", j.get("basic_qualifications")),
+                 ("Preferred qualifications", j.get("preferred_qualifications"))]  # fmt: skip
+        out.append(
+            Posting(
+                source="amazon",
+                external_id=str(j["id_icims"]),
+                title=(j.get("title") or "").strip(),
+                location=(j.get("normalized_location") or "").strip(),
+                url="https://www.amazon.jobs" + j["job_path"],
+                text="\n\n".join(f"{h}\n{html_to_text(t)[0]}".strip() for h, t in parts if t),
+                posted_on=dates.parse(j.get("posted_date")),
+            )
+        )
+    return out
+
+
+NORMALIZE = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby, "oracle": _oracle,
+             "amazon": _amazon}  # fmt: skip
 
 
 def normalize(kind: str, data: Any) -> list[Posting]:
@@ -140,14 +202,73 @@ def normalize(kind: str, data: Any) -> list[Posting]:
 class FetchResult:
     kind: str
     token: str
-    status: str  # ok | http_error | error
+    status: str  # ok | partial (list cut off) | http_error | error
     http_status: int | None
     raw: bytes | None
     postings: list[Posting]
     error: str | None = None
 
 
+def _fetch_oracle(token: str, client: httpx.Client) -> FetchResult:
+    host, site = token.split("/", 1)
+    jobs: list[dict[str, Any]] = []
+    try:
+        for page in range(ORACLE_PAGES):
+            r = client.get(URLS["oracle"].format(host=host, site=site, offset=page * 200))
+            if r.status_code != 200:
+                return FetchResult("oracle", token, "http_error", r.status_code, None, [],
+                                   f"HTTP {r.status_code}")  # fmt: skip
+            item = r.json()["items"][0]
+            jobs += item["requisitionList"]
+            if len(jobs) >= item["TotalJobsCount"] or not item["requisitionList"]:
+                break
+        else:
+            # A cut-off list must not close the jobs after the cut (scout.close_missing).
+            return FetchResult("oracle", token, "partial", 200, *_oracle_raw(host, site, jobs),
+                               f"read {len(jobs)} of {item['TotalJobsCount']}")  # fmt: skip
+        return FetchResult("oracle", token, "ok", 200, *_oracle_raw(host, site, jobs))
+    except httpx.HTTPError as e:
+        return FetchResult("oracle", token, "error", None, None, [], type(e).__name__)
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
+        return FetchResult("oracle", token, "error", 200, None, [], f"bad payload: {e!r}")
+
+
+def _oracle_raw(host: str, site: str, jobs: list[dict[str, Any]]) -> tuple[bytes, list[Posting]]:
+    data = {"host": host, "site": site, "jobs": jobs}
+    return json.dumps(data).encode(), _oracle(data)
+
+
+def oracle_gone(external_id: str, url: str, client: httpx.Client) -> bool:
+    """True only when the board answers and no longer has this posting."""
+    host, jid = external_id.rsplit("/", 1)
+    site = url.split("/sites/")[1].split("/")[0]
+    try:
+        r = client.get(ORACLE_DETAIL.format(host=host, site=site, id=jid))
+        return r.status_code == 200 and not r.json().get("items")
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
+def detail(p: Posting, client: httpx.Client) -> Posting:
+    """The posting with its description, when the board's list has none. Unchanged on failure."""
+    if p.text or p.source != "oracle" or not p.url:
+        return p
+    host, jid = p.external_id.rsplit("/", 1)
+    site = p.url.split("/sites/")[1].split("/")[0]
+    try:
+        r = client.get(ORACLE_DETAIL.format(host=host, site=site, id=jid))
+        j = r.json()["items"][0] if r.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError):
+        return p
+    parts = [j.get(k) for k in ("ExternalDescriptionStr", "ExternalResponsibilitiesStr",
+                                "ExternalQualificationsStr")]  # fmt: skip
+    p.text = "\n\n".join(html_to_text(x)[0] for x in parts if x)
+    return p
+
+
 def fetch(kind: str, token: str, client: httpx.Client) -> FetchResult:
+    if kind == "oracle":
+        return _fetch_oracle(token, client)
     url = URLS[kind].format(token=token)
     try:
         r = client.get(url, follow_redirects=True)
@@ -184,7 +305,7 @@ def summarize(postings: list[Posting]) -> dict[str, Any]:
 def snapshot(raw: bytes, boards_dir: Path, kind: str, token: str, at: datetime) -> tuple[str, str]:
     """Write the raw response gzipped; returns (path, sha256 of the raw bytes)."""
     boards_dir.mkdir(parents=True, exist_ok=True)
-    path = boards_dir / f"{kind}-{token}-{at.strftime('%Y%m%dT%H%M%SZ')}.json.gz"
+    path = boards_dir / f"{kind}-{token.replace('/', '_')}-{at.strftime('%Y%m%dT%H%M%SZ')}.json.gz"
     path.write_bytes(gzip.compress(raw))
     return str(path), sha256_hex(raw)
 
@@ -193,10 +314,12 @@ def load_snapshot(path: str | Path, kind: str) -> list[Posting]:
     return normalize(kind, json.loads(gzip.decompress(Path(path).read_bytes())))
 
 
-def record(session: Session, company_id: str, res: FetchResult, boards_dir: Path) -> BoardFetch:
+def record(session: Session, company_id: str, res: FetchResult, boards_dir: Path, *,
+           keep_raw: bool = True) -> BoardFetch:  # fmt: skip
+    """`keep_raw=False`: don't store the raw response (hundreds of boards a day add up)."""
     now = utcnow()
     path = digest = None
-    if res.raw is not None and res.status == "ok":
+    if keep_raw and res.raw is not None and res.status == "ok":
         path, digest = snapshot(res.raw, boards_dir, res.kind, res.token, now)
     row = BoardFetch(
         company_id=company_id,

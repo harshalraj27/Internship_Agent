@@ -79,12 +79,28 @@ OUTREACH: dict[str, set[str]] = {
     "CANCELLED": set(),
 }
 
+# Applications (decision 032). Only the owner approves (READY -> APPROVED). SUBMITTED comes from
+# the owner, or from the company's own "we received your application" email.
+APPLICATION: dict[str, set[str]] = {
+    "PREPARING": {"READY", "SUBMITTED", "SKIPPED", "EXPIRED"},
+    "READY": {"PREPARING", "APPROVED", "SUBMITTED", "SKIPPED", "EXPIRED"},
+    "APPROVED": {"READY", "SUBMITTED", "SKIPPED", "EXPIRED"},
+    "SUBMITTED": {"INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN"},
+    "INTERVIEW": {"OFFER", "REJECTED", "WITHDRAWN"},
+    "OFFER": {"REJECTED", "WITHDRAWN"},
+    "REJECTED": {"INTERVIEW"},  # a later email says otherwise
+    "WITHDRAWN": set(),
+    "SKIPPED": {"PREPARING"},
+    "EXPIRED": {"PREPARING"},  # the posting came back
+}
+
 MACHINES: dict[str, dict[str, set[str]]] = {
     "batch": BATCH,
     "batch_item": BATCH_ITEM,
     "claim": CLAIM,
     "opportunity": OPPORTUNITY,
     "outreach": OUTREACH,
+    "application": APPLICATION,
 }
 
 

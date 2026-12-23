@@ -8,6 +8,7 @@ Phase 3: contacts, outreach, email_drafts, approvals, email_events (follow-ups a
 of kind `followup` with a parent; decision 015).
 Phase 4: discovered_companies, discovery_fetches, hn_posts, contact_evidence, x_posts,
 daily_runs, approval_requests.
+Decision 032: applications, application_answers, application_events.
 
 Schema changes go through Alembic migrations in backend/migrations; keep these in sync.
 """
@@ -358,6 +359,11 @@ class Opportunity(Base):
     status: Mapped[str] = mapped_column(String(16), index=True)  # see core/states.py OPPORTUNITY
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    posted_on: Mapped[date | None] = mapped_column(Date)  # as the source states it
+    deadline: Mapped[date | None] = mapped_column(Date)  # stated by the source or the JD
+    deadline_quote: Mapped[str | None] = mapped_column(Text)  # the JD sentence, if from the JD
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # JD text changed
+    reposted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # after CLOSED
 
 
 class OpportunitySource(Base):
@@ -776,3 +782,65 @@ class ManualOutreach(Base):
     outcome: Mapped[str | None] = mapped_column(String(24))
     outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------- applications (decision 032)
+
+
+class Application(Base):
+    """One application to one opportunity. The tool prepares it; the owner approves it and clicks
+    Submit. State machine: core/states.py APPLICATION."""
+
+    __tablename__ = "applications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    opportunity_id: Mapped[int] = mapped_column(ForeignKey("opportunities.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    portal_url: Mapped[str | None] = mapped_column(Text)
+    portal_kind: Mapped[str] = mapped_column(String(16))  # sources.portal_kind(url)
+    variant_id: Mapped[str | None] = mapped_column(String(64))
+    outreach_id: Mapped[int | None] = mapped_column(ForeignKey("outreach.id"))
+    notes_json: Mapped[str] = mapped_column(Text, default="[]")  # what could not be prepared
+    resume_path: Mapped[str | None] = mapped_column(Text)  # the exact PDF the owner approved
+    resume_sha256: Mapped[str | None] = mapped_column(String(64))
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    interview_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ApplicationAnswer(Base):
+    """One question of an application form. `kind`: fact (copied from the owner's profile),
+    written (from confirmed claims), sensitive (only the owner answers), unknown (no data)."""
+
+    __tablename__ = "application_answers"
+    __table_args__ = (UniqueConstraint("application_id", "question"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))
+    required: Mapped[bool] = mapped_column(Boolean, default=False)
+    options_json: Mapped[str] = mapped_column(Text, default="[]")
+    answer: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str | None] = mapped_column(Text)  # where the answer comes from
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ApplicationEvent(Base):
+    """An email about an application, or something the owner recorded. `application_id` is empty
+    while the tool cannot tell which application the email is about. Never the email's body."""
+
+    __tablename__ = "application_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))  # apply/mail.py KINDS
+    gmail_message_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    gmail_thread_id: Mapped[str | None] = mapped_column(String(64))
+    sender: Mapped[str | None] = mapped_column(Text)
+    subject: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)  # the words that decided the kind
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

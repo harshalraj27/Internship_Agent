@@ -19,6 +19,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -42,7 +43,18 @@ from ia.core.models import (
     OpportunitySource,
     utcnow,
 )
-from ia.opportunities import boards, companies, eligibility, pages, roles, scoring, targets, web
+from ia.opportunities import (
+    boards,
+    companies,
+    dates,
+    eligibility,
+    pages,
+    roles,
+    scoring,
+    sources,
+    targets,
+    web,
+)
 
 # Sites the tool must never automate (CLAUDE.md rule 8): paste the JD text instead.
 BLOCKED_HOSTS = ("linkedin.com", "unstop.com", "internshala.com", "claude.ai", "x.com",
@@ -118,7 +130,10 @@ def upsert(
     url: str | None,
     text: str,
     raw_path: str | None = None,
+    posted_on: date | None = None,
+    deadline: date | None = None,
 ) -> Upsert:
+    """`text=""` means the description could not be read this time: a stored one is kept."""
     now = utcnow()
     jd_path, jd_hash = store_jd(cfg, text)
     curl = canonical_url(url)
@@ -133,8 +148,17 @@ def upsert(
         src.fetched_at, src.raw_path = now, raw_path or src.raw_path
         opp.title, opp.location, opp.url = title, location, url or opp.url
         opp.role_family = roles.classify(title)
-        opp.jd_path, opp.jd_hash, opp.last_seen_at = jd_path, jd_hash, now
+        opp.last_seen_at = now
+        if text.strip() and opp.jd_hash != jd_hash:
+            if stored_text(opp):  # the first description of a listing is not a change
+                opp.changed_at = now
+                audit.record(session, actor="system", action="opportunity_change",
+                             entity_type="opportunity", entity_id=str(opp.id),
+                             before=opp.jd_hash, after=jd_hash)  # fmt: skip
+            opp.jd_path, opp.jd_hash = jd_path, jd_hash
+        _set_dates(opp, posted_on, deadline)
         if opp.status == "CLOSED":
+            opp.reposted_at = now
             states.transition(session, "opportunity", opp, str(opp.id), "NEW",
                               actor="system", details={"reason": "seen again"})  # fmt: skip
         return Upsert(opp, "same_source")
@@ -170,9 +194,13 @@ def upsert(
                      details={"source": source, "external_id": external_id})  # fmt: skip
     else:
         opp.last_seen_at = now
+        if text.strip() and not stored_text(opp):
+            opp.jd_path, opp.jd_hash = jd_path, jd_hash
         if opp.status == "CLOSED":
+            opp.reposted_at = now
             states.transition(session, "opportunity", opp, str(opp.id), "NEW",
                               actor="system", details={"reason": f"seen via {source}"})  # fmt: skip
+    _set_dates(opp, posted_on, deadline)
     session.add(
         OpportunitySource(
             opportunity_id=opp.id,
@@ -185,6 +213,20 @@ def upsert(
     )
     session.flush()
     return Upsert(opp, how)
+
+
+def stored_text(opp: Opportunity) -> str:
+    p = Path(opp.jd_path)
+    return p.read_text(encoding="utf-8").strip() if p.exists() else ""
+
+
+def _set_dates(opp: Opportunity, posted_on: date | None, deadline: date | None) -> None:
+    """The source's own dates win; otherwise a deadline the description states."""
+    opp.posted_on = posted_on or opp.posted_on
+    if deadline:
+        opp.deadline, opp.deadline_quote = deadline, None
+    elif found := dates.deadline_in(stored_text(opp)):
+        opp.deadline, opp.deadline_quote = found
 
 
 def close_missing(session: Session, company_id: str, source: str, seen: set[str]) -> list[int]:
@@ -344,13 +386,23 @@ def scout(
                 continue
             if e.mode != "auto" or e.ats is None:
                 continue
+            if not only and not sources.due(session, e.id):
+                rep.skipped["board resting after failures"] += 1
+                continue
             session.commit()  # the company list, or the previous board and its jobs
             res = boards.fetch(e.ats.kind, e.ats.token, http)
-            row = boards.record(session, e.id, res, cfg.raw_dir / "boards")
+            kept = [p for p in res.postings if prefilter(p) is None]
+            new = {p.external_id for p in kept if not _has_text(session, p)}
+            for p in kept:
+                if p.external_id in new:
+                    boards.detail(p, http)  # no write yet: the lock is not held here
+            gone = _gone(session, e.id, res, http)
+            row = boards.record(session, e.id, res, cfg.raw_dir / "boards",
+                                keep_raw=e.origin == "owner" or bool(kept))  # fmt: skip
             info = {"company": e.id, "ats": e.ats.kind, "status": res.status,
                     "jobs": len(res.postings), "kept": 0}  # fmt: skip
             rep.boards.append(info)
-            if res.status != "ok":
+            if res.status not in ("ok", "partial"):
                 info["error"] = res.error
                 continue  # a failed fetch never closes anything
             seen: set[str] = set()
@@ -363,9 +415,12 @@ def scout(
                 u = upsert(session, cfg, source=p.source, external_id=p.external_id,
                            company_id=e.id, company_name=e.name, title=p.title,
                            location=p.all_locations, url=p.url, text=p.text,
-                           raw_path=row.snapshot_path)  # fmt: skip
+                           raw_path=row.snapshot_path, posted_on=p.posted_on,
+                           deadline=p.deadline)  # fmt: skip
                 rep.upserts[u.how] += 1
                 info["kept"] += 1
+            if res.status == "partial":
+                seen |= _open_ids(session, e.id, e.ats.kind) - gone
             rep.closed += close_missing(session, e.id, e.ats.kind, seen)
         session.commit()
         rep.pages = pages.sync_yaml_pages(session, entries, http)
@@ -378,6 +433,36 @@ def scout(
     return rep
 
 
+def _has_text(session: Session, p: boards.Posting) -> bool:
+    """The description is stored already (only Oracle needs a request per job)."""
+    if p.source != "oracle":
+        return False
+    opp = session.scalar(select(Opportunity).join(
+        OpportunitySource, OpportunitySource.opportunity_id == Opportunity.id).where(
+        OpportunitySource.source == p.source,
+        OpportunitySource.external_id == p.external_id))  # fmt: skip
+    return opp is not None and bool(stored_text(opp))
+
+
+def _open_ids(session: Session, company_id: str, source: str) -> set[str]:
+    return set(session.scalars(select(OpportunitySource.external_id).join(
+        Opportunity, Opportunity.id == OpportunitySource.opportunity_id).where(
+        Opportunity.company_id == company_id, Opportunity.status != "CLOSED",
+        OpportunitySource.source == source)))  # fmt: skip
+
+
+def _gone(session: Session, company_id: str, res: boards.FetchResult,
+          http: httpx.Client) -> set[str]:  # fmt: skip
+    """On a list that was cut off, ask the board about each open job that is not in it."""
+    if res.status != "partial":
+        return set()
+    listed = {p.external_id for p in res.postings}
+    ids = _open_ids(session, company_id, res.kind) - listed
+    _, site = res.token.split("/", 1)
+    return {i for i in ids if boards.oracle_gone(
+        i, boards.ORACLE_JOB.format(host=i.rsplit("/", 1)[0], site=site, id=""), http)}
+
+
 def process_all(
     session: Session,
     cfg: Config,
@@ -388,7 +473,10 @@ def process_all(
 ) -> None:
     prof = scoring.load_profile(session, cfg)
     settings = scoring.load_settings(cfg)
-    for opp in session.scalars(select(Opportunity).where(Opportunity.status != "CLOSED")).all():
+    opps = session.scalars(select(Opportunity).where(Opportunity.status != "CLOSED")).all()
+    # The free API has a daily budget: India first, then the newest postings.
+    for opp in sorted(opps, key=lambda o: (not roles.is_india(o.location),
+                                           -(o.posted_on or o.first_seen_at.date()).toordinal())):
         r = process(session, cfg, opp, prof, settings, backends=backends, client=client)
         rep.extraction[r.extraction] += 1
         rep.verdicts[r.verdict] += 1
