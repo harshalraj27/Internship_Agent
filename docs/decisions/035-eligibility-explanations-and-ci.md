@@ -54,6 +54,8 @@ actions pinned to a commit.
 
 - **Backend on Windows**, because the app imports `msvcrt`. The runner also has Edge, which the form
   tests need. **Frontend on Linux**, which is cheaper.
+- Each test used to run every migration, which took over 28 minutes on the runner. The tests now migrate one
+  database per run and copy it. Migrations still run for real there and in `tests/test_migrations.py`.
 - Tectonic is not installed there, so the one test that builds a real PDF is skipped. It is listed in
   the log. Run it locally.
 - In a private repository Windows minutes count double against the free monthly allowance.
