@@ -6,7 +6,7 @@ Proposal, rehearsed on 2026-12-24 in a throwaway clone (redesign `a774101`). Not
 
 | File | Autopilot | Redesign | Resolution |
 |---|---|---|---|
-| `docs/PROJECT_STATE.md` | CI exists, Phase 5 rows | dashboard row, `npm test` | Keep both rows; one debt line that names CI and `npm test` |
+| `docs/PROJECT_STATE.md` | CI exists, Phase 5 rows | dashboard row, `npm test` | Two spots. One debt line naming CI and `npm test`; keep both test records and both rows |
 | `frontend/app/applications/page.tsx` (both added it) | Real application records: approve, submit, link emails | Board of all roles and messages by stage | Board stays at `/applications`. Autopilot's list moves to `/applications/queue`, tab "Approve and submit". The board reads the real applications too |
 | `frontend/app/health/page.tsx` (deleted / changed) | "Job sources" table | Page removed; checks went to Settings | Stay deleted. The sources table replaces the simpler one in Automation Centre and keeps its open-role count |
 | `frontend/app/opportunities/[id]/view.tsx` | "Why this decision", Prepare application | Thin wrapper around `JobView` | Take the wrapper. Both parts go into `components/job.tsx` |
