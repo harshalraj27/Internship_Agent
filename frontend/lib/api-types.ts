@@ -2094,6 +2094,18 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** Decision */
+        Decision: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "not_checked" | "rejected" | "held_back" | "not_prepared" | "uncertain" | "clear" | "started";
+            /** Summary */
+            summary: string;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+        };
         /** DiffOp */
         DiffOp: {
             /**
@@ -2343,6 +2355,33 @@ export interface components {
             output: {
                 [key: string]: unknown;
             };
+        };
+        /** Finding */
+        Finding: {
+            /** Rule */
+            rule: string;
+            /** Requirement */
+            requirement: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "confirmed" | "failed" | "unknown" | "not_a_requirement";
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "rejected" | "held_back" | "not_prepared" | "uncertain" | "downgraded" | "none";
+            /** Reason */
+            reason: string;
+            /** Evidence */
+            evidence: string[];
+            /** Evidence Note */
+            evidence_note: string | null;
+            /** Action */
+            action: string | null;
+            /** Points */
+            points?: number | null;
         };
         /** FitOut */
         FitOut: {
@@ -2806,6 +2845,7 @@ export interface components {
             explanation: string | null;
             /** Weights Version */
             weights_version: string | null;
+            decision: components["schemas"]["Decision"];
         };
         /** OpportunityRow */
         OpportunityRow: {

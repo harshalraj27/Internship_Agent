@@ -67,25 +67,35 @@ def note(app: Application, key: str, text: str | None) -> None:
 # --------------------------------------------------------------------------------- picking
 
 
-def why_not(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> str | None:
-    """What keeps a job from being prepared without the owner asking: an unknown that decides
-    everything. The job stays in the list with its Prepare button. A shortlisted job is held back
-    only by a condition its posting names, which the owner may not have seen when choosing it."""
+CONDITIONS = ("enrolment", "graduation_window")  # uncertain, but named by the posting itself
+
+
+def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> list[
+        tuple[str, str]]:  # fmt: skip
+    """Every (rule, reason) that keeps a job from being prepared without the owner asking: an
+    unknown that decides everything. The job stays in the list with its Prepare button. A
+    shortlisted job is held back only by a condition its posting names, which the owner may not
+    have seen when choosing it."""
     unsure = {r["rule"] for r in json.loads(el.reasons_json) if r["verdict"] == "UNCERTAIN"}
-    if unsure & {"enrolment", "graduation_window"}:
-        return "the posting names a condition you may not meet"
+    out = []
+    if unsure.intersection(CONDITIONS):
+        out.append(("condition", "the posting names a condition you may not meet"))
     if o.status == "SHORTLISTED":
-        return None
+        return out
     if m.score < cfg.apply.min_score:
-        return f"scores {m.score:g}, below {cfg.apply.min_score:g}"
+        out.append(("min_score", f"scores {m.score:g}, below {cfg.apply.min_score:g}"))
     if el.is_research:
-        return "a research internship (excluded in your preferences)"
+        out.append(("research", "a research internship (excluded in your preferences)"))
     if not json.loads(m.matched_json):
-        return "no skill you have was found in the posting"
+        out.append(("no_skills", "no skill you have was found in the posting"))
     if not (cfg.apply.abroad or roles.is_india(o.location) or "visa_offered" in unsure
             or roles.is_remote_unspecified(o.location)):  # fmt: skip
-        return "outside India, and the posting does not offer visa sponsorship"
-    return None
+        out.append(("abroad", "outside India, and the posting does not offer visa sponsorship"))
+    return out
+
+
+def why_not(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> str | None:
+    return next((why for _, why in holds(cfg, o, m, el)), None)
 
 
 def candidates(session: Session, cfg: Config) -> list[Opportunity]:

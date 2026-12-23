@@ -55,6 +55,8 @@ export const confirmGroup = () =>
 // ---- Phase 2: opportunities, companies (speculative targets), pages
 export type OpportunityRow = S["OpportunityRow"];
 export type OpportunityDetail = S["OpportunityDetail"];
+export type Decision = S["Decision"];
+export type Finding = S["Finding"];
 export type CompanyRow = S["CompanyRow"];
 export type CompanyDetail = S["CompanyDetail"];
 export type AddJob = S["AddIn"];

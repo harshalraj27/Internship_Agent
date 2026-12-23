@@ -101,7 +101,8 @@ Steps are in the README. A downgrade deletes the application tables, so later on
 
 ## 8. Tests
 
-`uv run pytest` in 4 parallel groups: **612 passed**, 3 deselected (`live`). ruff, tsc, eslint and
+`uv run pytest` in 4 parallel groups: **612 passed**, 3 deselected (`live`) at the review. Later
+results are in [PHASE_5](PHASE_5.md). ruff, tsc, eslint and
 `next build` pass, and the generated API files match the backend.
 
 ## 9. Other branches
@@ -113,7 +114,7 @@ Steps are in the README. A downgrade deletes the application tables, so later on
   `opportunities/[id]/view.tsx`, `app-shell.tsx`, `PROJECT_STATE.md`. Both use decision number 032. It
   changes no backend file.
 - When it merges: its board and this branch's preparation page both need a place under Applications,
-  the Sources list moves to its Automation or Settings page, and its decision gets number 035. Its
+  the Sources list moves to its Automation or Settings page, and its decision gets number 036. Its
   notes that deadlines and submitted forms are not tracked are then out of date.
 
 ## Blockers

@@ -22,7 +22,7 @@ describe 2026-12-19.
 | Contacts, email batches, validation, Gmail drafts, approval, sending, sync, follow-ups | done and in real use | [PHASE_3](phases/PHASE_3.md), tests |
 | Discovery, contact proposals, daily run, approval by email, X DM drafts | done | [PHASE_4](phases/PHASE_4.md), tests |
 | Optional tailored resume for one job (CLI only; branch `feature/resume-tailoring`, not merged) | built, tested, tried on one real job in an isolated copy | [decision 031](decisions/031-tailored-resumes.md), `tests/test_tailor.py` |
-| Applications: wider discovery, fit reports, form answers, form filling, tracking from Gmail, daily summary (branch `feature/autopilot`, not merged, needs migration `0011`) | built and tested; tried on 3 real jobs in a copy; no real form filled | [PHASE_5](phases/PHASE_5.md), decisions 032 to 034, [review](phases/PHASE_5_REVIEW.md) |
+| Applications: wider discovery, fit reports, form answers, form filling, tracking from Gmail, daily summary (branch `feature/autopilot`, not merged, needs migration `0011`) | built and tested; tried on 3 real jobs in a copy; no real form filled | [PHASE_5](phases/PHASE_5.md), decisions 032 to 035, [review](phases/PHASE_5_REVIEW.md) |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
 
@@ -68,7 +68,8 @@ Known limits, accepted by design or not solved:
 
 ## Technical debt
 
-- **No CI**, and no automated frontend tests. Lint, type check and build are the only frontend gates.
+- No automated frontend tests. Lint, type check and build are the only frontend gates. CI runs them and
+  the backend tests on pull requests (decision 035).
 - `IA_TEST_SENDER` is in `.env.example` and `core/config.py`, but nothing uses it.
 - `config/discovery.yaml` is committed with values specific to the current owner (a claim ID,
   project IDs, variant IDs, a subject suffix).
@@ -102,7 +103,7 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
 tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
 
-On branch `feature/autopilot` (2026-12-23): **612 passed**, 3 deselected, ruff, tsc and build pass. The form
+On branch `feature/autopilot` (2026-12-23): **NNN passed**, 3 deselected, ruff, tsc and build pass. The form
 tests use the installed Edge and are skipped without it.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier

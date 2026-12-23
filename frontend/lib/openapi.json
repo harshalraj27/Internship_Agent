@@ -5780,6 +5780,41 @@
         ],
         "title": "DailyOut"
       },
+      "Decision": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "not_checked",
+              "rejected",
+              "held_back",
+              "not_prepared",
+              "uncertain",
+              "clear",
+              "started"
+            ],
+            "title": "Outcome"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "summary",
+          "findings"
+        ],
+        "title": "Decision"
+      },
       "DiffOp": {
         "properties": {
           "op": {
@@ -6598,6 +6633,96 @@
           "output"
         ],
         "title": "ExtractionOut"
+      },
+      "Finding": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "failed",
+              "unknown",
+              "not_a_requirement"
+            ],
+            "title": "State"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "rejected",
+              "held_back",
+              "not_prepared",
+              "uncertain",
+              "downgraded",
+              "none"
+            ],
+            "title": "Effect"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "evidence_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Note"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "requirement",
+          "state",
+          "effect",
+          "reason",
+          "evidence",
+          "evidence_note",
+          "action"
+        ],
+        "title": "Finding"
       },
       "FitOut": {
         "properties": {
@@ -8062,6 +8187,9 @@
               }
             ],
             "title": "Weights Version"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
           }
         },
         "type": "object",
@@ -8092,7 +8220,8 @@
           "missing",
           "top_claims",
           "explanation",
-          "weights_version"
+          "weights_version",
+          "decision"
         ],
         "title": "OpportunityDetail"
       },

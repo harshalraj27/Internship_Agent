@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ia.apply import explain
 from ia.core import states
 from ia.core.config import Config
 from ia.core.db import session_scope
@@ -120,6 +121,7 @@ class OpportunityDetail(OpportunityRow):
     top_claims: list[TopClaim]
     explanation: str | None
     weights_version: str | None
+    decision: explain.Decision  # why it was rejected, held back, not prepared or scored lower
 
 
 class Signal(BaseModel):
@@ -294,6 +296,7 @@ def make_router(cfg: Config) -> APIRouter:
             top_claims=[TopClaim(**t) for t in json.loads(m.top_claims_json)] if m else [],
             explanation=m.explanation if m else None,
             weights_version=m.weights_version if m else None,
+            decision=explain.decision(s, cfg, o),
         )
 
     def _company_row(s: Session, c: Company) -> CompanyRow:
