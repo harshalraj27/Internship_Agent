@@ -5,7 +5,8 @@ owner   -> tells Claude Code "process batch <id>", which writes outputs.jsonl
 import  -> every row is parsed, schema-validated and semantic-checked against the trusted
            input copy in the DB (not the file on disk). Valid rows go to the AI cache.
 
-The app never launches `claude` and never automates claude.ai or Claude in Chrome.
+With `[apply] run_claude` the app processes them itself (claude_run.py, decision 033; off by
+default). It never automates claude.ai or Claude in Chrome.
 Item retry rule: 1st invalid -> INVALID, 2nd invalid -> NEEDS_HUMAN_EDIT.
 """
 

@@ -209,7 +209,9 @@ export default function ApplicationView({ params }: { params: Promise<{ id: stri
           <>
             <iframe key={sha} title="Resume PDF" src={resumeUrl(d.id, sha)} className="h-[70dvh] w-full rounded-md border" />
             <p className="text-xs text-muted-foreground">
-              Approving covers exactly this PDF ({sha.slice(0, 8)}). Nothing is submitted: you click Submit on the form.
+              Approving covers exactly this PDF ({sha.slice(0, 8)}).{" "}
+              <a href={resumeUrl(d.id, sha)} target="_blank" rel="noopener noreferrer" className="underline">Open it in a new tab</a>. Nothing is
+              submitted: you click Submit on the form. Some job sites upload the resume as soon as it is attached to the form.
             </p>
           </>
         )}

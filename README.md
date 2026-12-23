@@ -23,7 +23,8 @@ autonomous agent, and it uses no paid service beyond the owner's Claude plan.
 
 - **Profile:** a ledger of claims about the candidate, each with a source and an exact quote;
   resume variants in LaTeX; detection of conflicts between sources.
-- **Open roles:** reads public Greenhouse, Lever and Ashby boards, removes duplicates, extracts
+- **Open roles:** finds companies hiring interns, reads their public Greenhouse, Lever, Ashby,
+  Oracle and Amazon boards, removes duplicates, extracts
   requirements, checks eligibility and ranks the rest. Jobs can also be added by hand.
 - **Companies without a posting:** discovers startups (YC directory, Hacker News "Who is hiring?",
   investor portfolio pages, CSV) and ranks them by fit and hiring signals.
@@ -33,6 +34,8 @@ autonomous agent, and it uses no paid service beyond the owner's Claude plan.
 - **Approval and sending:** in the dashboard, by replying to an email, or in the CLI, with undo, a
   send window and a daily cap.
 - **Tracking:** replies, bounces, one follow-up per email, results by channel, a weekly summary.
+- **Applications:** prepares the best new jobs (fit report, tailored resume, form answers), fills
+  the form in a visible browser after approval, and follows the result in Gmail. The owner submits.
 - **X (Twitter):** drafts short DMs that the owner sends by hand. The tool never opens X.
 
 ## Architecture
@@ -333,6 +336,24 @@ emails. Any failed check blocks approval. A changed PDF, resume, job description
 cancels it. Rules: [SPEC.md](docs/SPEC.md) §4.5; reasons:
 [decision 031](docs/decisions/031-tailored-resumes.md).
 
+### Applications
+
+`ia daily` prepares them. In the dashboard, open **Applications**, approve the resume, then choose
+**Open and fill the form**. The tool never clicks Submit and never answers legal, work permit or
+personal questions. The same steps exist as `ia apply list|show|start|prepare|approve|fill|status`.
+
+Details that your resume does not state go in `data/candidate/application.toml`:
+
+```toml
+phone = "..."
+[answers]
+"how did you hear" = "Company careers page"
+```
+
+By default you process each batch in Claude Code. Set `run_claude = true` under `[apply]` in
+`config/settings.toml` to let the daily run do it
+([decision 033](docs/decisions/033-headless-claude-runner.md)).
+
 ## The email generation pipeline
 
 ```
@@ -551,6 +572,7 @@ After changing an API model, run `npm run gen:api` in `frontend/` to regenerate
 - Free-tier quotas and model names change without notice.
 - The Gmail token must be renewed about weekly while the Google app is in Testing mode.
 - Company text can be thin or marketing-heavy, which weakens domain fit and scores.
-- Automated application forms (spec Phase 5) and calendar events are not built.
+- Workday, SmartRecruiters, SAP and LinkedIn jobs cannot be read automatically: add them by hand.
+- Calendar events are not built.
 
 [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) has the current list, with evidence.

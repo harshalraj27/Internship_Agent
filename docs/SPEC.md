@@ -231,7 +231,7 @@ One interface: `run_task(task_type, input) -> validated output` (Pydantic in and
 - The app writes `data/batches/<id>/`: `INSTRUCTIONS.md`, `tasks.jsonl`, `schema.json`. Batch size default 10.
 - The dashboard shows pending batches with the exact sentence to paste into Claude Code: `process batch <id>`.
 - Claude Code (per CLAUDE.md) writes `outputs.jsonl`, then runs `uv run ia batch import <id>`, which validates every row (schema + §4.3 validator) and reports pass/fail per task.
-- The app never launches `claude` itself and never automates claude.ai or Claude in Chrome.
+- By default the owner starts each batch. With `[apply] run_claude = true` the daily run calls `claude -p` without tools (decision 033). The app never automates claude.ai or Claude in Chrome.
 - Items waiting on a batch sit in `AWAITING_AI`; state machines must allow this.
 
 ### 5.3 `rules`
@@ -346,6 +346,7 @@ Rules carried over: zero cost; free APIs see only public job/company text; never
 - [ ] Task Scheduler entries installed by the owner (`ia schedule install`)
 
 ### Phase 5 — ATS assist (3–4 days)
+As built: [PHASE_5](phases/PHASE_5.md), decisions 032 and 033. It also covers wider job discovery, automatic preparation, application tracking from Gmail and the daily summary.
 Playwright, **headed**, for Greenhouse/Lever/Ashby: open the verified URL, fill known fields from confirmed profile data, upload the chosen variant, prepare free-text answers (Claude Code batch, same validator), highlight unknown and sensitive questions (work authorization, demographics, legal declarations: always left for the owner), then **stop**. The owner reviews in the visible browser and clicks Submit; the dashboard asks the owner to confirm submission and records it. No CAPTCHA or login automation.
 - [ ] Field mapping tested against saved form HTML for each ATS
 - [ ] Sensitive questions are never filled
@@ -359,7 +360,7 @@ Phase 1: `claims`, `claim_skills`, `resume_variants`, `resume_versions`, `varian
 Phase 2: `companies` (mirror of `companies.yaml`, entry hash), `board_fetches` (company, ATS, fetched_at, status, job count, snapshot path), `opportunities` (`dedupe_key` UNIQUE, `status`), `opportunity_sources` (source, external_id, url, fetched_at, raw_path), `jd_extractions`, `eligibility_results`, `match_assessments` (dimension scores, weights version, variant_id), `company_targets` (signals, score, weights version, computed_at), `company_pages` (url, fetched_at, content_hash, text; quotable in Phase 3), `jd_labels` (owner relevance + eligibility-correct, verdict/score at labelling), `company_profiles` (employees, stage, each with URL + quote; proposed/approved/rejected).
 Phase 3: `contacts` (name, email, role, company_id, source, source_note), `opportunity_contacts`, `outreach` (UNIQUE opportunity/contact/kind), `email_drafts` (versions, validator report, gmail_draft_id), `approvals` (content_hash, approved_at, consumed_at), `email_events`.
 Phase 3 as built: `contacts` (name, email UNIQUE nullable, role, company_id, company_name, greet_as, source, source_url, found_on, relevance_note, status), `outreach` (kind, opportunity_id or company_id, contact_id, parent_id for follow-ups, status, batch/task, Gmail message/thread IDs, send_attempted_at, sent_at, replied_at), `email_drafts`, `approvals`, `email_events`. No `opportunity_contacts` table: the outreach row links them.
-Phase 4: follow-ups are `outreach` rows with `parent_id` (decision 015); as built (decision 018): `discovered_companies`, `discovery_fetches`, `hn_posts`, `contact_evidence`, `x_posts`, `daily_runs`, `approval_requests`; contacts gain `origin`, `priority` and status `proposed`; `email_events` gain `auto_reply`. `calendar_events` deferred. Phase 5: `applications`, `application_fields`.
+Phase 4: follow-ups are `outreach` rows with `parent_id` (decision 015); as built (decision 018): `discovered_companies`, `discovery_fetches`, `hn_posts`, `contact_evidence`, `x_posts`, `daily_runs`, `approval_requests`; contacts gain `origin`, `priority` and status `proposed`; `email_events` gain `auto_reply`. `calendar_events` deferred. Phase 5: `applications`, `application_answers`, `application_events`.
 
 State transitions go through one function per entity with an allowed-transition table; every transition writes `audit_log`.
 
@@ -381,7 +382,7 @@ claims (Phase 1), which stays owner-only because claims are the truth base.
 | Accept company pages (fetch check + generic-page rule) and quote-verified size/stage | Automatic; owner can hide, reject or edit (decision 014) |
 | Add contacts (form or CSV, source note required) | Owner; no further approval |
 | Confirm claims | Owner only |
-| Use a tailored resume (§4.5) | Owner approves that exact PDF in the CLI; never attached automatically |
+| Use a tailored resume (§4.5) | Owner approves that exact PDF in the dashboard or CLI; attached only to that application's form |
 | Send each email (outreach and follow-up) | **The one blocking owner approval**: per email, in dashboard/CLI or by replying `APPROVE <hash8>` to its approval email, bound to the content hash |
 | Auto-propose contacts (verbatim, own domain, with evidence) and queue speculative emails (`ia daily`) | Automatic; nothing is sent; owner can hide companies, blacklist contacts, cancel or skip |
 | X DMs | Drafted only; the owner sends them by hand |

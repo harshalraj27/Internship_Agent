@@ -1,6 +1,8 @@
 # Project state
 
-**Snapshot: 2026-12-19, evening**, `main` at `fee2bb5` (pull requests 2 and 3 merged).
+**Snapshot: 2026-12-23**, branch `feature/autopilot` (built on `feature/resume-tailoring`, neither
+merged). The live app still runs the main checkout without them. Sections not marked with this branch
+describe 2026-12-19.
 
 - This file records what was found by reading the code and running the checks named here. It is not
   a roadmap.
@@ -20,6 +22,7 @@
 | Contacts, email batches, validation, Gmail drafts, approval, sending, sync, follow-ups | done and in real use | [PHASE_3](phases/PHASE_3.md), tests |
 | Discovery, contact proposals, daily run, approval by email, X DM drafts | done | [PHASE_4](phases/PHASE_4.md), tests |
 | Optional tailored resume for one job (CLI only; branch `feature/resume-tailoring`, not merged) | built, tested, tried on one real job in an isolated copy | [decision 031](decisions/031-tailored-resumes.md), `tests/test_tailor.py` |
+| Applications: wider discovery, fit reports, form answers, form filling, tracking from Gmail, daily summary (branch `feature/autopilot`, not merged, needs migration `0011`) | built and tested; tried on 3 real jobs in a copy; no real form filled | [PHASE_5](phases/PHASE_5.md), decisions 032 and 033 |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
 
@@ -36,17 +39,16 @@
 
 In the spec, with no code in the repository:
 
-- Phase 5: assisted application forms (Playwright). There is no Playwright dependency.
 - Google Calendar events.
 - The analytics "Overview" described in the spec. The Results and Wrapped pages cover part of it.
 
 ## Known bugs
 
-None of these is fixed. All were found by reading the code.
+All were found by reading the code.
 
 | # | Problem | Effect | What to do now |
 |---|---|---|---|
-| 1 | A crashed daily run leaves `daily_runs.status = 'running'` | later runs that day report "already done" | check that none is active, then `uv run ia daily --force` |
+| 1 | A crashed daily run leaves `daily_runs.status = 'running'` | later runs that day report "already done" | fixed on `feature/autopilot`: a run older than 3 hours is continued. Elsewhere: `uv run ia daily --force` |
 | 2 | The help text of `ia schedule install` does not mention the dashboard-at-logon task | the owner may not expect it | `uv run ia schedule show` lists all three |
 | 3 | `.claude/launch.json` (`sandbox-api`) has a temporary path hard-coded from an old session | that entry fails elsewhere | edit the path before use |
 
@@ -100,6 +102,9 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
 tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
 
+On branch `feature/autopilot` (2026-12-23): **580 passed**, 3 deselected, ruff, tsc and build pass. The form
+tests use the installed Edge and are skipped without it.
+
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
 baseline of 364.
 
@@ -128,9 +133,10 @@ Only work that already exists in the repository or the spec. The order is not a 
 1. Check the first real sends with the code of decision 030. It was tested only against a fake Gmail.
    Nothing had been sent with it at this snapshot.
 2. Label 30 jobs so that `ia eval jds` can measure the scoring.
-3. Decide whether Phase 5 and calendar events are still wanted.
+3. Try the first real application form with the owner watching (Phase 5).
+4. Decide whether calendar events are still wanted.
 
 ## Uncommitted changes
 
-None at this snapshot, and no unmerged branches. Always check `git status`: anything uncommitted
+None at this snapshot. Unmerged: `feature/resume-tailoring`, `feature/autopilot`. Always check `git status`: anything uncommitted
 belongs to the owner, so do not discard it.

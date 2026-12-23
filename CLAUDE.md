@@ -95,6 +95,10 @@ uv run ia daily --dry-run [--top 10]    # candidates with reasons (skill + conta
 uv run ia domains [--limit N]           # classify companies' product domain (free API, public text, cached)
 uv run ia favicons [--limit N] [--company C]   # icons from each company's own site only -> data/favicons/
 uv run ia company snooze <id> --until YYYY-MM-DD --reason R [--pause-followups] | --wake   # skip a company until then
+uv run ia apply list|show <id>|start <job>|prepare|digest   # applications: prepare (never submits), what needs you
+uv run ia apply approve <id> | fill <id> | status <id> S | answer <qid> "T" | mail   # owner: approve the PDF, open the form, record
+uv run ia sources [--state unavailable]  # where jobs come from and which places are not read
+uv run ia batch run [<id>...]           # process batches with `claude -p` (owner's plan; decision 033)
 uv run ia schedule show|install|remove|status   # Task Scheduler (owner installs)
 uv run ia approvals poll|list           # approve by replying APPROVE <hash8> | SKIP | REVISE: notes
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000
