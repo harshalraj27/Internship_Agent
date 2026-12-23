@@ -3,6 +3,8 @@ short SYNTHETIC ones. The candidate studies in India and graduates in June 2028.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from ia.opportunities import eligibility
@@ -130,3 +132,148 @@ def test_explanation_shows_the_state_and_every_permission_sentence(acfg):  # noq
 def test_preferences_never_change_eligibility(acfg):  # noqa: F811
     d = explained(acfg, GRAD, score=5, matched=(), title="Research Intern")
     assert d.outcome == "not_prepared" and d.eligibility == "eligible"
+
+
+# ---- education conditions no rule can decide (e5). Before, all of these were "eligible".
+@pytest.mark.parametrize(("line", "why"), [
+    # the two sentences that showed the gap
+    ("This one is for people deep into their dissertation.", "dissertation"),
+    ("You study at TU Munich.", "named university"),
+    ("You will be writing your thesis with us.", "dissertation"),
+    ("Currently studying at University of Oxford, or University of Cambridge.", "named university"),
+    ("Open to students of Stanford University.", "named university"),
+    ("IIT Bombay students only.", "named university"),
+    ("Must attend Carnegie Mellon University.", "named university"),
+    ("PhD required.", "postgraduate"),
+    ("M.Tech./M.S./Ph.D. in AI/ML or related disciplines.", "postgraduate"),
+    ("We are looking for research-oriented M.S./Ph.D. scholars.", "postgraduate"),
+    ("Must be enrolled in a graduate program.", "postgraduate"),
+    ("Currently pursuing a graduate degree in Computer Science", "postgraduate"),
+    ("Internships are open to graduate-level candidates.", "postgraduate"),
+    ("Master's degree in Data Science or equivalent practical experience.", "postgraduate"),
+    ("A completed BS degree, with an MS or PhD in progress", "already completed"),
+    ("You hold a bachelor's degree.", "already completed"),
+    ("This role is for recent graduates.", "already completed"),
+    ("We take students in their final year of study.", "year of study"),
+    ("Currently in your junior year of an undergraduate program", "year of study"),
+    ("Current high school students.", "another kind"),
+    ("You must be enrolled in a co-op program.", "another kind"),
+    # degree names no rule knows
+    ("Currently pursuing a Laurea in Informatica.", "no rule recognises"),
+    ("Enrolled in a Kandidatuddannelse.", "no rule recognises"),
+    ("Candidates for the Staatsexamen.", "postgraduate"),
+    # a wish does not excuse the condition next to it
+    ("You study at TU Munich; German is a plus.", "named university"),
+    ("Nice to have: Rust\nRequirements:\nPhD required.", "postgraduate"),
+    ("Good English is a plus\nPhD required.", "postgraduate"),
+    ("Must be enrolled at TU Munich, German preferred.", "named university"),
+    # nor does talk of the team, of pay or of something else that is not needed
+    ("Our research team is looking for PhD students.", "postgraduate"),
+    ("You study at TU Munich and will join our team.", "named university"),
+    ("Apply if you are studying at TU Munich.", "named university"),
+    ("PhD students only, $60 per hour.", "postgraduate"),
+    ("PhD required, no work experience needed.", "postgraduate"),
+])  # fmt: skip
+def test_an_education_condition_no_rule_can_decide_is_unknown(line, why):
+    state, rules = check(f"{GRAD}\n{line}", "Pune, India")
+    r = rules["education_unclear"]
+    assert (state, r.verdict) == ("unknown", "UNCERTAIN")
+    assert why in r.reason and r.quote and r.quote in line
+
+
+@pytest.mark.parametrize("line", [
+    # met by a bachelor's student, or read by an existing rule
+    "Bachelor's degree required.",
+    "Currently enrolled students.",
+    "Currently pursuing a Bachelor's, Master's or PhD degree in Computer Science.",
+    "Pursuing or recently completed a degree in Computer Science or a related field",
+    "Currently pursuing a B.S. or higher in Computer Science",
+    "Must be enrolled in an accredited college or university program during the internship.",
+    "Students enrolled in undergraduate or masters programs are welcome to apply.",
+    "At least 1 year of university education, or equivalent work experience.",
+    "For final-year students of the class of 2028.",  # the graduation date answers this
+    # wishes and invitations
+    "Master's preferred.",
+    "Pursuing a degree in CS; a PhD is a plus.",
+    "PhD students are also encouraged to apply.",
+    "Nice to have:\n- Master's degree in Machine Learning\n- Experience writing a thesis",
+    # said to be unnecessary
+    "No particular degree is required.",
+    "A PhD is not required.",
+    # incidental mentions
+    "You will work with researchers from Stanford University.",
+    "Our founders met at MIT and hold PhDs.",
+    "Jane Doe (CTO & Co-founder): PhD in Computer Science from Harvard University.",
+    "Our customers are schools, colleges and universities.",
+    "We build tools that help students learn.",
+    "Read recent academic research and present it to the team.",
+    "Experience through coursework, a thesis, research or student teams.",
+    "Write your own SQL queries to test a hypothesis.",
+    # words that only look like degrees
+    "Astera is seeking an AMS Design Engineer Intern for mixed-signal systems.",
+    "Work with MS Office, master data and a Scrum Master.",
+    "Work with junior and senior engineers.",
+    "Working towards a proficiency in Python.",
+    "The rate is $57/hr for Bachelors.\nMaster's $61/hour",
+    "Grow while pursuing a career in robotics.",
+])  # fmt: skip
+def test_other_mentions_of_education_change_nothing(line):
+    state, rules = check(f"{GRAD}\n{line}", "Pune, India")
+    assert state == "eligible" and "education_unclear" not in rules
+
+
+def test_an_unread_condition_never_softens_a_stated_one():
+    unread = "You study at TU Munich."
+    for jd, loc, expected in [
+        ("Currently pursuing a Ph.D. in Computer Science.", "Pune, India", "ineligible"),
+        ("Must be a US Person.", "Austin, TX", "ineligible"),
+        ("You must be graduating in 2026.", "Pune, India", "ineligible"),
+        ("Must be authorized to work in the United States.", "Austin, TX", "likely_ineligible"),
+        # permission is no longer the only open question
+        ("We offer visa sponsorship for this internship.", "Austin, TX", "unknown"),
+    ]:
+        text = jd if "graduating" in jd else f"{GRAD}\n{jd}"
+        assert check(f"{text}\n{unread}", loc)[0] == expected, jd
+
+
+def test_a_degree_condition_with_another_route_is_unknown():
+    state, rules = check(f"{GRAD}\nPursuing a Master's degree or equivalent practical experience.",
+                         "Pune, India")  # fmt: skip
+    assert state == "unknown" and rules["degree_level"].verdict == "UNCERTAIN"
+    assert "another route" in rules["degree_level"].reason
+    state, _ = check(f"{GRAD}\nPursuing a Master's degree or an equivalent degree.", "Pune, India")
+    assert state == "ineligible"  # an equivalent degree is still a postgraduate one
+
+
+def test_conflicting_education_conditions_are_unknown():
+    state, rules = check(f"{GRAD}\nPursuing a Bachelor's degree.\nPhD required.", "Pune, India")
+    assert state == "unknown" and rules["education_unclear"].quote == "PhD required."
+
+
+def test_several_conditions_in_one_posting_are_each_reported():
+    state, rules = check("You graduate in 2028.\nMinimum CGPA of 8.\nPursuing a Bachelor's degree."
+                         "\nOpen only to final-year students.", "Pune, India")  # fmt: skip
+    assert state == "unknown"
+    assert rules["graduation_year"].verdict == "ELIGIBLE"
+    assert rules["cgpa"].verdict == rules["education_unclear"].verdict == "UNCERTAIN"
+
+
+def test_an_unread_education_condition_is_explained_and_not_prepared(acfg):  # noqa: F811
+    line = "This one is for people deep into their dissertation."
+    for status in ("NEW", "SHORTLISTED"):
+        d = explained(acfg, f"{GRAD}\n{line}", status=status)
+        f = of(d, "education_unclear")
+        assert d.outcome == "held_back" and (f.state, f.effect) == ("unknown", "held_back")
+        assert f.evidence == [line] and f.requirement == "Studies the posting asks for"
+        assert "ask the employer" in f.action
+
+
+@pytest.mark.parametrize("text", [
+    "You study " + "at the " * 3000 + "must (a, b) student of Aaa " * 2000,
+    "a" * 60_000 + "!",
+    "(" * 20_000 + " must be a student at Stanford University",
+])
+def test_a_hostile_posting_does_not_hang_the_check(text):
+    start = time.perf_counter()
+    eligibility.unread_studies(text)
+    assert time.perf_counter() - start < 20  # 2 s here; 80 s before the text was read in pieces

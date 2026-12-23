@@ -63,6 +63,9 @@ _RULES: dict[str, tuple[str, str]] = {
     "degree_level": ("Degree level", "Ask the employer which degree levels they accept."),
     "enrolment": ("University you study at",
                   "Ask the employer whether the other route they name is open to you."),
+    "education_unclear": ("Studies the posting asks for",
+                          "Read the sentence. If unsure, ask the employer whether a student of "
+                          "your degree and university can apply."),
     "location": ("Permission to work there",
                  "Ask the employer whether they sponsor a visa or work permit for interns."),
     "work_authorization": ("Permission to work there",

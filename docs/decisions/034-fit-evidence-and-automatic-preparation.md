@@ -88,10 +88,52 @@ Against e1, the rules of the live app on 2026-12-24, 22 of the 103 change. All w
 - Permission to work abroad, unclear or contradictory: "permission unconfirmed" when nothing else is open,
   "unknown" when something else is, such as the graduation date. The two are different answers: the first
   says that permission is the only open question.
-- Degree level or enrolment: no rule fires and nothing is flagged, so the job can still be "eligible".
+- Degree level or enrolment: "unknown" when the sentence has a form the e5 check knows (next section). A
+  form that neither knows is still not flagged, so the job can be "eligible".
 
 A US-only paragraph in a posting for another country can still be read as a rule. Start dates outside the
 summer are noticed only in the title.
+
+## Education conditions no rule can decide (version e5)
+
+**Context.** "This one is for people deep into their dissertation." and "You study at TU Munich." came out
+"eligible". The two education rules read a sentence only if it has a listed study word ("pursuing",
+"enrolled", "graduat…"), and act only if it also names a listed degree or a listed country. Any other
+sentence was dropped without a trace, and an accepted graduation date alone then made the job "eligible".
+"M.Tech./M.S./Ph.D. in AI/ML" and "Currently pursuing a graduate degree" were dropped the same way.
+
+**Choice.** When those rules find nothing, `unread_studies` looks for a condition put to the applicant: a
+dissertation or thesis, a named university, a postgraduate degree, a degree already completed, a year of
+study, another kind of student (high school, co-op programme), or "pursuing a …" with a word no rule knows.
+It adds one reason, `education_unclear`, with the sentence.
+
+- **It can only answer "unknown", never "ineligible".** "Not eligible" says that the posting states a
+  condition and the owner fails it. "Unknown" says that the posting asks for something and no rule can tell
+  whether the owner meets it. A pattern match is enough for the second and not for the first.
+- A stated failure still decides: "ineligible" and "likely not eligible" are not softened. "Permission
+  unconfirmed" becomes "unknown", because permission is no longer the only open question.
+- **Mandatory or preferred.** A wish is not a condition: "preferred", "a plus", "ideally", "also encouraged
+  to apply", or a line under a heading such as "Nice to have". The wish covers its own clause only, so "You
+  study at TU Munich; German is a plus" is still flagged.
+- Not a condition either: the education of founders or colleagues, universities as customers or partners,
+  research as a task, pay by degree, "a PhD is not required", and "bachelor's or master's".
+- "Bachelor's degree required" is met by a student of a bachelor's programme. "You hold a bachelor's degree"
+  is unknown.
+- A master's or PhD "or equivalent experience" is now UNCERTAIN; it was INELIGIBLE. The enrolment rule already
+  treated another route this way.
+- It counts as a condition the posting names, so the job is not prepared without the owner's click.
+
+**Result against e4.** On the 103 stored jobs no verdict and none of the five answers changes, and no job
+was "eligible" before or after. Seven jobs gain the reason. Two are shortlisted, Snowflake Berlin (year of
+study) and Bitmovin (diploma thesis): they stay shortlisted, but now wait for "Prepare application".
+
+As a wider test, 875 intern-like postings from 179 public boards were run as if each were in India and
+accepted a 2028 graduation: 86 of 596 "eligible" became "unknown". Most name a year of study ("rising
+senior"). The settings hold a graduation date and no year of study, so this is not guessed.
+
+**Limits.** These are patterns, so a condition in yet another form can still be missed, and a mention can be
+flagged by mistake; the second costs the owner one sentence to read. A minimum number of completed years ("at
+least 1 year of university") is not flagged.
 
 ## What is prepared without asking
 
@@ -102,5 +144,5 @@ eligibility. Work permission decides whether the tool spends effort by itself:
 - Any other job abroad: listed, not prepared, until the owner shortlists it. `[apply] abroad = true`
   turns this off.
 - Research internships, and jobs where no skill of the owner was found: not prepared unless shortlisted.
-- A posting that names a condition the owner may not meet (graduation window, enrolment): not
+- A posting that names a condition the owner may not meet (graduation window, enrolment, studies): not
   prepared even when shortlisted. The Prepare button still works.

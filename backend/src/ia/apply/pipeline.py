@@ -69,7 +69,7 @@ def note(app: Application, key: str, text: str | None) -> None:
 
 # uncertain, but named by the posting itself
 CONDITIONS = ("enrolment", "graduation_window", "graduation_inferred", "branch_only",
-              "degree_level")  # fmt: skip
+              "degree_level", "education_unclear")  # fmt: skip
 
 
 def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> list[
