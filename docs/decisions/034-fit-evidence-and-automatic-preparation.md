@@ -71,8 +71,16 @@ answers from the stored reasons, and `decision.eligibility` returns them:
 - "Ph.D." no longer ends a sentence, so "a Ph.D. or bachelor's degree" is read whole.
 - CGPA is always UNCERTAIN: yours is not in the settings. A posting for named branches only is held back.
 
-Result: 4 of 103 verdicts changed, all from INELIGIBLE to UNCERTAIN. No weight changed. None of the four is
-prepared automatically.
+Result against e3: 5 of 103 verdicts changed (two of them MongoDB Dublin), all from INELIGIBLE to
+UNCERTAIN. No weight changed. None of the five is prepared automatically.
+
+Against e1, the rules of the live app on 2026-12-24, 22 of the 103 change. All were read in the posting:
+
+- 7 rejections are lifted: the five above, Ramp ("graduating December 2027 or later") and Gecko Robotics
+  Pittsburgh (an "onsite" sentence read as a permit rule).
+- 15 become INELIGIBLE on a stated requirement: ten ask for a master's or PhD (two of them a PhD only, one
+  also a university in Canada), five for a university in Canada or Mexico. No bachelor's route is named in
+  any of the degree cases. 11 of the 15 are shortlisted; the shortlist itself is not changed.
 
 **Limits.** The wording is matched, not understood: an unusual sentence is shown as "unknown". A US-only
 paragraph in a posting for another country can still be read as a rule. Start dates outside the summer
