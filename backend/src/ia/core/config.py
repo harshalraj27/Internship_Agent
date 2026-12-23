@@ -54,6 +54,22 @@ class OutreachConfig(BaseModel):
     }
 
 
+class ApplyConfig(BaseModel):
+    """Preparing applications (decision 032). Nothing here ever submits one."""
+
+    enabled: bool = True
+    min_score: float = 60  # `ia daily` prepares jobs at or above this fit score
+    per_day: int = 3  # new applications started per run
+    max_waiting: int = 9  # stop starting new ones while this many wait for the owner
+    # True: the app runs `claude -p` (the owner's Claude plan, no tools) on its own batches.
+    # False: the owner tells Claude Code "process batch <id>".
+    run_claude: bool = False
+    claude_model: str | None = None  # None = the CLI's default
+    claude_timeout_s: int = 600  # per task
+    claude_tasks_per_run: int = 12
+    browser_channel: str = "msedge"  # installed browser used to fill forms: msedge | chrome
+
+
 class ProviderConfig(BaseModel):
     name: str
     base_url: str
@@ -102,6 +118,7 @@ class Config(BaseModel):
     batch: BatchConfig = BatchConfig()
     free_api: FreeApiConfig = FreeApiConfig()
     outreach: OutreachConfig = OutreachConfig()
+    apply: ApplyConfig = ApplyConfig()
 
     @property
     def config_dir(self) -> Path:
@@ -186,6 +203,7 @@ def load_config(root: Path | None = None) -> Config:
         batch=BatchConfig(**raw.get("batch", {})),
         free_api=FreeApiConfig(**raw.get("free_api", {})),
         outreach=OutreachConfig(**raw.get("outreach", {})),
+        apply=ApplyConfig(**raw.get("apply", {})),
     )
 
 
