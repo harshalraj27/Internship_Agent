@@ -22,7 +22,7 @@ describe 2026-12-19.
 | Contacts, email batches, validation, Gmail drafts, approval, sending, sync, follow-ups | done and in real use | [PHASE_3](phases/PHASE_3.md), tests |
 | Discovery, contact proposals, daily run, approval by email, X DM drafts | done | [PHASE_4](phases/PHASE_4.md), tests |
 | Optional tailored resume for one job (CLI only; branch `feature/resume-tailoring`, not merged) | built, tested, tried on one real job in an isolated copy | [decision 031](decisions/031-tailored-resumes.md), `tests/test_tailor.py` |
-| Applications: wider discovery, fit reports, form answers, form filling, tracking from Gmail, daily summary (branch `feature/autopilot`, not merged, needs migration `0011`) | built and tested; tried on 3 real jobs in a copy; no real form filled | [PHASE_5](phases/PHASE_5.md), decisions 032 and 033 |
+| Applications: wider discovery, fit reports, form answers, form filling, tracking from Gmail, daily summary (branch `feature/autopilot`, not merged, needs migration `0011`) | built and tested; tried on 3 real jobs in a copy; no real form filled | [PHASE_5](phases/PHASE_5.md), decisions 032 to 034, [review](phases/PHASE_5_REVIEW.md) |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
 
@@ -102,7 +102,7 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
 tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
 
-On branch `feature/autopilot` (2026-12-23): **580 passed**, 3 deselected, ruff, tsc and build pass. The form
+On branch `feature/autopilot` (2026-12-23): **612 passed**, 3 deselected, ruff, tsc and build pass. The form
 tests use the installed Edge and are skipped without it.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
@@ -133,10 +133,11 @@ Only work that already exists in the repository or the spec. The order is not a 
 1. Check the first real sends with the code of decision 030. It was tested only against a fake Gmail.
    Nothing had been sent with it at this snapshot.
 2. Label 30 jobs so that `ia eval jds` can measure the scoring.
-3. Try the first real application form with the owner watching (Phase 5).
+3. Go live with Phase 5: the blockers and the order are in [PHASE_5_REVIEW](phases/PHASE_5_REVIEW.md).
 4. Decide whether calendar events are still wanted.
 
 ## Uncommitted changes
 
-None at this snapshot. Unmerged: `feature/resume-tailoring`, `feature/autopilot`. Always check `git status`: anything uncommitted
+None at this snapshot. Unmerged: `feature/resume-tailoring`, `feature/autopilot`, `chore/repo-hygiene`, and
+`feature/ui-redesign`, whose work is uncommitted in its own worktree. Always check `git status`: anything uncommitted
 belongs to the owner, so do not discard it.

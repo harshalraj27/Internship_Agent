@@ -232,11 +232,56 @@ def test_eligibility_rules_synthetic(title, location, years, verdict, rule):
         degree_requirements=[], work_authorization=[], locations=[], work_mode="unknown",
         duration_text=None, is_research_role=False,
     )  # fmt: skip
-    el = eligibility.evaluate(title=title, location=location, jd_text="Graduating in 2026 or 2027.",
-                              ex=ex, grad_year=2028)  # fmt: skip
+    text = "Graduating in 2026 or 2027." if 2027 in years else ""
+    el = eligibility.evaluate(title=title, location=location, jd_text=text, ex=ex, grad_year=2028)
     assert el.verdict == verdict
     if rule:
         assert any(r.rule == rule and r.verdict == verdict for r in el.reasons)
+
+
+@pytest.mark.parametrize(
+    ("text", "rule", "verdict"),
+    [
+        # real sentences from open postings, 2026-12; the candidate graduates in June 2028
+        ("Must graduate before Summer 2028.", "graduation_window", "UNCERTAIN"),
+        ("Expected graduation date between December 2027 and May 2028.", "graduation_window",
+         "UNCERTAIN"),
+        ("You will graduate between fall 2027 and summer 2028.", "graduation_year", "ELIGIBLE"),
+        ("Graduating December 2027 or later.", "graduation_year", "ELIGIBLE"),
+        ("On track to graduate by June 2028.", "graduation_year", "ELIGIBLE"),
+        ("On track to graduate in May 2027 with a degree in CS.", "graduation_year", "INELIGIBLE"),
+        ("2027 graduates of Circuital branches only.", "graduation_year", "INELIGIBLE"),
+        # a level or a job date is not a graduation date
+        ("Open to graduate students for Summer 2027.", "graduation_year", "UNCERTAIN"),
+        ("Return to school or graduate after the Summer 2027 internship.", "graduation_year",
+         "UNCERTAIN"),
+        ("If you are graduating in 2027 please apply to the full time role.", "graduation_year",
+         "UNCERTAIN"),
+        ("Currently pursuing a Ph.D. in Computer Science.", "degree_level", "INELIGIBLE"),
+        ("Pursuing a Bachelor's, Master's or PhD degree in CS.", "degree_level", None),
+        ("Pursuing a degree in CS; a PhD is a plus.", "degree_level", None),
+        ("Have enrolled student status at an accredited college in the United States.",
+         "enrolment", "INELIGIBLE"),
+        ("Pursuing a degree from a university in Canada (required).", "enrolment", "INELIGIBLE"),
+        ("You’re currently enrolled at a Serbian university or you’re self-taught.", "enrolment",
+         "UNCERTAIN"),
+        ("Currently enrolled at a university.", "enrolment", None),
+        ("Enrolled at a university in India or Singapore.", "enrolment", None),
+        ("We offer visa sponsorship for this role.", "visa_offered", "UNCERTAIN"),
+        ("We do not offer visa sponsorship.", "visa_offered", None),
+    ],
+)
+def test_conditions_are_read_from_the_postings_own_words(text, rule, verdict):
+    el = eligibility.evaluate(title="Software Engineer Intern", location="New York", jd_text=text,
+                              ex=_ex(), grad_year=2028, grad_month=6)  # fmt: skip
+    got = {r.rule: r.verdict for r in el.reasons}
+    assert got.get(rule) == verdict, el.reasons
+
+
+def test_two_readings_that_disagree_are_left_to_the_owner():
+    el = eligibility.evaluate(title="Intern", location="Pune", jd_text="Graduating in 2027.",
+                              ex=_ex(graduation_years=[2027, 2028]), grad_year=2028)  # fmt: skip
+    assert el.verdict == "UNCERTAIN"
 
 
 # ------------------------------------------------------------------------------ scoring
@@ -285,6 +330,21 @@ def test_scoring_group_is_one_unit_mentioned_never_missing_and_deterministic(ses
     assert a.variant_id == "main"  # synthetic variants.yaml: main -> [sde]
     assert a.score == scoring.assess(**kw).score  # deterministic
     assert {"claim_id": "C-W-002", "project": "widget", "skills": ["sql"]} in a.top_claims
+
+
+def test_thin_evidence_scores_below_broad_evidence_and_never_rewards_a_miss(session, ocfg):
+    _claims(session)
+    prof = scoring.load_profile(session, ocfg)
+    settings = scoring.load_settings(ocfg)
+
+    def dim(*skills: str) -> float:
+        a = scoring.assess(ex=_ex(skills_required=list(skills)), title="SWE Intern", jd_text="",
+                           location="Pune", family="sde", prof=prof, settings=settings)  # fmt: skip
+        return a.dims["skill_overlap"]["score"]
+
+    assert dim("python") == 0.75 < dim("python", "sql") == 0.833 < 1
+    assert dim("cobol") == 0 and dim("python", "cobol") == 0.5  # a miss is not pulled up
+    assert dim("python", "sql") > dim("python", "sql", "cobol")
 
 
 def test_scoring_location_preference_order(session, ocfg):
@@ -380,5 +440,6 @@ def test_profile_skills_are_not_a_project(session, ocfg):
     a = scoring.assess(ex=_ex(skills_required=["Python"]), title="SWE Intern", location="Pune",
                        jd_text="", family="sde", prof=prof,
                        settings=scoring.load_settings(ocfg))  # fmt: skip
-    assert a.dims["skill_overlap"]["score"] == 1.0
+    assert a.dims["skill_overlap"]["note"] == "1/1 units"
+    assert a.dims["skill_overlap"]["score"] == 0.75  # one matched skill is thin evidence
     assert a.dims["project_relevance"]["score"] == 0.0

@@ -323,6 +323,7 @@ def process(
         jd_text=text,
         ex=ex,
         grad_year=int(cand["graduation_year"]),
+        grad_month=int(cand.get("graduation_month", 6)),
         home_country=cand.get("home_country", "India"),
     )
     er = session.get(EligibilityResult, opp.id) or EligibilityResult(opportunity_id=opp.id)

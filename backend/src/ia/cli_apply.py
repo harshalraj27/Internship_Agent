@@ -112,7 +112,8 @@ def approve(app_id: int) -> None:
             pipeline.approve(s, cfg, app_id, sha)
     except pipeline.ApplyError as e:
         return _fail(e)
-    console.print(f"approved. `ia apply fill {app_id}` opens the form; you click Submit.")
+    console.print(f"approved. `ia apply fill {app_id}` opens the form and attaches this resume "
+                  "(some portals upload it at once); you click Submit.")  # fmt: skip
 
 
 @apply_app.command()

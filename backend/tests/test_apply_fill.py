@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -36,6 +39,14 @@ FORM = """<!doctype html><title>Apply</title><form method=post action=/submitted
 LOGIN = "<label for=u>Email</label><input id=u><label for=p>Password</label>" \
         "<input id=p type=password>"  # fmt: skip
 
+# A form that sends itself on every change.
+EAGER = """<script>
+for (const e of document.querySelectorAll("input,select,textarea"))
+  for (const t of ["input", "change"])
+    e.addEventListener(t, () => {
+      document.forms[0].submit(); document.forms[0].requestSubmit(); });
+</script>"""
+
 
 @pytest.fixture
 def site():
@@ -43,7 +54,10 @@ def site():
 
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = (LOGIN if self.path.startswith("/login") else FORM).encode()
+            body = LOGIN if self.path.startswith("/login") else FORM
+            if self.path.startswith("/eager"):
+                body = body.replace(" required", "") + EAGER
+            body = body.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -112,6 +126,31 @@ def test_fills_facts_leaves_the_rest_and_never_submits(acfg, site):  # noqa: F81
         assert "Phone" in {a.question for a in s.query(ApplicationAnswer)}
 
 
+def test_a_form_that_sends_itself_is_stopped_until_the_owner_clicks(acfg, site):  # noqa: F811
+    url, posts = site
+    app_id = approved(acfg, url + "/eager/1")
+    before = []
+
+    def look(page, rep):
+        before.extend(posts)
+        page.click("button")  # the owner
+        page.wait_for_url("**/submitted")
+        return True
+
+    rep = open_form(acfg, app_id, look)
+    assert rep.resume and "First Name" in rep.filled
+    assert before == [] and posts == ["/submitted"]
+
+
+def test_the_filler_has_no_way_to_click_or_press_a_key():
+    """Every call it makes on a page element is one of these."""
+    source = inspect.getsource(fill)
+    assert set(re.findall(r"\bat\.(\w+)\(", source)) == {"set_input_files", "select_option", "fill"}
+    for word in ("click", "press", "check", "tap", "dispatch_event", "keyboard", "mouse",
+                 "type", "press_sequentially", "requestSubmit"):  # fmt: skip
+        assert not re.search(rf"\.{word}\b\(", source), word
+
+
 def test_nothing_is_typed_on_a_sign_in_page(acfg, site):  # noqa: F811
     app_id = approved(acfg, site[0] + "/login")
     seen = {}
@@ -124,12 +163,19 @@ def test_nothing_is_typed_on_a_sign_in_page(acfg, site):  # noqa: F811
 
 
 def test_only_the_jobs_own_portal():
-    plan = fill.Plan("https://jobs.acme.test/1", "other", None, "", answers.Facts(), {}, {})
+    plan = fill.Plan("https://jobs.acme.test/1", "other", b"", "", answers.Facts(), {}, {})
     assert fill.allowed("https://jobs.acme.test/2", plan)
     assert fill.allowed("https://boards.greenhouse.io/embed/job_app?token=1", plan)
     assert not fill.allowed("https://evil.test/jobs.acme.test", plan)
     assert not fill.allowed("https://greenhouse.io.evil.test/", plan)
     assert not fill.allowed("about:blank", plan)
+
+    # Greenhouse, Lever and Ashby host every employer on one site: only this job's page counts.
+    gh = fill.Plan("https://boards.greenhouse.io/acme/jobs/4012345", "greenhouse", b"", "",
+                   answers.Facts(), {}, {})  # fmt: skip
+    assert fill.allowed("https://job-boards.greenhouse.io/acme/jobs/4012345", gh)
+    assert fill.allowed("https://boards.greenhouse.io/embed/job_app?for=acme&token=4012345", gh)
+    assert not fill.allowed("https://boards.greenhouse.io/other/jobs/7654321", gh)
 
 
 def test_needs_an_approved_unchanged_resume(acfg, site):  # noqa: F811
@@ -138,3 +184,12 @@ def test_needs_an_approved_unchanged_resume(acfg, site):  # noqa: F811
         app_id = app_of(s).id
     with pytest.raises(pipeline.ApplyError, match="approve"):
         fill.run(acfg, app_id, headless=True)
+    approved(acfg, site[0])
+    with session_scope(acfg) as s:
+        path = Path(s.get(Application, app_id).resume_path)
+    good = path.read_bytes()
+    path.write_bytes(good + b"x")
+    with pytest.raises(pipeline.ApplyError, match="changed on disk"):
+        fill.run(acfg, app_id, headless=True)
+    path.write_bytes(good)
+    assert fill.load_plan(acfg, app_id).resume == good

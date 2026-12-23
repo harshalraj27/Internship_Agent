@@ -44,7 +44,7 @@ friend writing "you got an interview" is ignored.
 
 | Check | Result |
 |---|---|
-| `uv run pytest`, in 4 parallel groups | 580 passed, 3 deselected (`live`) |
+| `uv run pytest`, in 4 parallel groups | 612 passed, 3 deselected (`live`), after the [review](PHASE_5_REVIEW.md) |
 | `uv run ruff check src tests` | passes |
 | `npx tsc --noEmit`, `npx next build`, eslint on the source | pass |
 | New posting to interview through the real `ia daily`, fake Gmail and fake Claude | `tests/test_apply_e2e.py` |
@@ -63,7 +63,8 @@ HTML of each application system. Live forms were only read.
 
 ## Limits
 
-- All 3 jobs picked from the real data were outside India, with work authorisation unknown. Jobs in
-  India go first when they reach the minimum score.
-- The fit score comes mostly from skill words, so many jobs score 92. Label 30 jobs for `ia eval jds`.
+- All 3 jobs picked from the real data were outside India, from the owner's shortlist. The review found
+  that two of them name conditions the owner probably does not meet.
+- The fit score comes mostly from skill words. Jobs with one matched skill no longer reach 92
+  (decision 034), but only 30 labelled jobs (`ia eval jds`) can show whether the order is right.
 - None of the 3 companies had a public contact, so no email was prepared for them.

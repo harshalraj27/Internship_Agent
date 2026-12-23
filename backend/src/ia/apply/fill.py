@@ -2,6 +2,8 @@
 
 It types the facts and checked answers into empty text boxes and plain drop-downs, attaches the
 approved resume, and colours every field: green = filled, orange = needs you, red = sensitive.
+Many portals upload a file as soon as it is attached, so approving the resume and starting this
+command is the owner's consent to that upload; nothing is attached before both.
 It never clicks anything: no Submit, no Next, no consent box, no radio button. It types nothing on
 a page with a password box, and never on a site other than the job's portal. Sign-in, CAPTCHAs and
 the Submit button are the owner's. The browser is the installed Edge or Chrome with its own
@@ -16,7 +18,6 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,6 +29,8 @@ from ia.core.db import session_scope
 from ia.core.models import Application, ApplicationAnswer
 from ia.opportunities import sources
 
+SHARED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable")
+JOB_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{6,}", re.I)
 SKIPPED_TYPES = ("hidden", "submit", "button", "image", "reset", "password", "search")
 
 # Finds the controls not seen before and describes them. A control's question is its label, its
@@ -89,6 +92,18 @@ MARK = r"""([id, colour, note]) => {
     ? e.closest("fieldset,[role=group],[role=radiogroup],div") || e : e;
   if (box) { box.style.outline = `3px solid ${colour}`; box.title = note; }
 }"""
+# While a pass types, a page that submits itself on a change is stopped. The owner's own click comes
+# between passes.
+HOLD = r"""(on) => {
+  if (window.__iaHold === undefined) {
+    const stop = () => window.__iaHold && (window.__iaStopped = true);
+    window.addEventListener("submit", (e) => {
+      if (stop()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    const send = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () { if (!stop()) send.call(this); };
+  }
+  window.__iaHold = on;
+}"""
 GREEN, ORANGE, RED = "#16a34a", "#f59e0b", "#dc2626"
 
 
@@ -107,7 +122,7 @@ class Plan:
 
     url: str
     portal_kind: str
-    resume: Path
+    resume: bytes  # exactly the approved PDF
     resume_name: str
     facts: answers.Facts
     known: dict[str, tuple[str, str | None]]  # question -> (kind, answer) on this application
@@ -133,9 +148,12 @@ def allowed(frame_url: str, plan: Plan) -> bool:
     host, home = urlsplit(frame_url).netloc.lower(), urlsplit(plan.url).netloc.lower()
     if not host:
         return False
+    kind = sources.portal_kind(frame_url)
+    if kind in SHARED:  # one site for many employers: the address must name this job
+        ids = JOB_ID.findall(plan.url)
+        return not ids or ids[-1].lower() in frame_url.lower()
     if host == home:
         return True
-    kind = sources.portal_kind(frame_url)
     if kind not in ("other", "linkedin"):
         return True
     return plan.portal_kind == "other" and host.endswith("." + home.removeprefix("www."))
@@ -177,9 +195,13 @@ def fill_page(page: Any, plan: Plan, rep: FillReport) -> None:
         found = frame.evaluate(SCAN, list(SKIPPED_TYPES))
         if found["login"]:
             continue
-        for c in found["controls"]:
-            if c["label"]:
-                _control(frame, c, plan, rep)
+        frame.evaluate(HOLD, True)
+        try:
+            for c in found["controls"]:
+                if c["label"]:
+                    _control(frame, c, plan, rep)
+        finally:
+            frame.evaluate(HOLD, False)
 
 
 def _control(frame: Any, c: dict[str, Any], plan: Plan, rep: FillReport) -> None:
@@ -193,7 +215,7 @@ def _control(frame: Any, c: dict[str, Any], plan: Plan, rep: FillReport) -> None
         if re.search(r"resume|r[ée]sum[ée]|\bcv\b", q.text, re.I) and not re.search(
                 r"cover|transcript", q.text, re.I) and not rep.resume:  # fmt: skip
             at.set_input_files({"name": plan.resume_name, "mimeType": "application/pdf",
-                                "buffer": plan.resume.read_bytes()})  # fmt: skip
+                                "buffer": plan.resume})  # fmt: skip
             rep.resume = True
             return mark(GREEN, "Internship Agent: the resume you approved")
         rep.yours.append(q.text)

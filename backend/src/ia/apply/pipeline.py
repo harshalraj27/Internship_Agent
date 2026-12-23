@@ -67,9 +67,31 @@ def note(app: Application, key: str, text: str | None) -> None:
 # --------------------------------------------------------------------------------- picking
 
 
+def why_not(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> str | None:
+    """What keeps a job from being prepared without the owner asking: an unknown that decides
+    everything. The job stays in the list with its Prepare button. A shortlisted job is held back
+    only by a condition its posting names, which the owner may not have seen when choosing it."""
+    unsure = {r["rule"] for r in json.loads(el.reasons_json) if r["verdict"] == "UNCERTAIN"}
+    if unsure & {"enrolment", "graduation_window"}:
+        return "the posting names a condition you may not meet"
+    if o.status == "SHORTLISTED":
+        return None
+    if m.score < cfg.apply.min_score:
+        return f"scores {m.score:g}, below {cfg.apply.min_score:g}"
+    if el.is_research:
+        return "a research internship (excluded in your preferences)"
+    if not json.loads(m.matched_json):
+        return "no skill you have was found in the posting"
+    if not (cfg.apply.abroad or roles.is_india(o.location) or "visa_offered" in unsure
+            or roles.is_remote_unspecified(o.location)):  # fmt: skip
+        return "outside India, and the posting does not offer visa sponsorship"
+    return None
+
+
 def candidates(session: Session, cfg: Config) -> list[Opportunity]:
     """Jobs worth preparing, best first: the owner's shortlist, close deadlines, India, remote,
-    then score and freshness. INELIGIBLE jobs and jobs without a description are left out."""
+    then score and freshness. INELIGIBLE jobs and jobs without a description are left out, and
+    so are jobs that `why_not` holds back."""
     today = queue.local_day_start(cfg).date()
     rows = session.execute(select(Opportunity, MatchAssessment, EligibilityResult).join(
         MatchAssessment, MatchAssessment.opportunity_id == Opportunity.id).join(
@@ -78,10 +100,10 @@ def candidates(session: Session, cfg: Config) -> list[Opportunity]:
         EligibilityResult.verdict != "INELIGIBLE",
         Opportunity.id.not_in(select(Application.opportunity_id)))).all()  # fmt: skip
     keyed = []
-    for o, m, _ in rows:
+    for o, m, el in rows:
         if not roles.is_target(o.role_family) or (o.deadline and o.deadline < today):
             continue
-        if o.status != "SHORTLISTED" and m.score < cfg.apply.min_score:
+        if why_not(cfg, o, m, el):
             continue
         if not stored_text(o):
             continue
@@ -384,14 +406,16 @@ def approve(session: Session, cfg: Config, app_id: int, pdf_sha256: str) -> Appl
     return app
 
 
-def approved_resume(app: Application) -> Path:
-    """The approved PDF, if it is still byte for byte the approved one."""
+def approved_resume(app: Application) -> bytes:
+    """The approved PDF, if it is still byte for byte the approved one. The bytes that were
+    checked are returned, so a file that changes later cannot be the one attached."""
     if app.status != "APPROVED" or not app.resume_path:
         raise ApplyError("approve the application first")
     p = Path(app.resume_path)
-    if not p.exists() or sha256_hex(p.read_bytes()) != app.resume_sha256:
+    data = p.read_bytes() if p.exists() else b""
+    if sha256_hex(data) != app.resume_sha256:
         raise ApplyError("the approved resume changed on disk: approve it again")
-    return p
+    return data
 
 
 def owner_status(session: Session, app_id: int, status: str) -> Application:

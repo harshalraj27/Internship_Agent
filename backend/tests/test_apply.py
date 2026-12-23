@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -151,8 +152,8 @@ def acfg(tcfg, monkeypatch):  # noqa: F811
                                 is_research=False, reasons_json=json.dumps([
             {"rule": "graduation_year", "verdict": "UNCERTAIN", "reason": "not stated",
              "quote": None}])))  # fmt: skip
-        s.add(MatchAssessment(opportunity_id=JOB, score=80, dims_json="{}", matched_json="[]",
-                              missing_json="[]", variant_id="main", explanation="",
+        s.add(MatchAssessment(opportunity_id=JOB, score=80, dims_json="{}", missing_json="[]",
+                              matched_json='["python"]', variant_id="main", explanation="",
                               weights_version="w", top_claims_json=json.dumps(
             [{"claim_id": "W1", "project": "widget", "skills": ["fastapi"]}])))  # fmt: skip
         s.add(Contact(name="Pat Doe", email="pat@acme.test", company_id="acme",
@@ -225,7 +226,8 @@ def test_a_new_job_becomes_ready_and_reruns_change_nothing(acfg, monkeypatch):
             pipeline.approve(s, acfg, app.id, "0" * 64)
         pipeline.approve(s, acfg, app.id, sha256_hex(pdf.read_bytes()))
         assert app.status == "APPROVED"
-        used = pipeline.approved_resume(app)
+        assert pipeline.approved_resume(app) == pdf.read_bytes()
+        used = Path(app.resume_path)
         assert used.name.startswith("resume-")
         used.write_bytes(b"changed")
         with pytest.raises(pipeline.ApplyError, match="changed on disk"):
@@ -272,19 +274,59 @@ def test_runner_stops_on_a_plan_limit_and_keeps_finished_work(acfg):
     assert len(claude_run.pending(acfg)) == 1
 
 
-def test_runner_never_uses_an_api_key(acfg, monkeypatch):
-    seen = {}
+PLAN = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty",
+        "subscriptionType": "pro"}  # fmt: skip
 
-    def fake_run(cmd, **kw):
-        seen.update(kw, cmd=cmd)
-        return type("R", (), {"stdout": '{"structured_output": {"a": 1}}', "returncode": 0})()
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+def fake_cli(monkeypatch, status, answer='{"structured_output": {"a": 1}}'):
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        if cmd[1:3] != ["auth", "status"] and answer is None:
+            raise claude_run.subprocess.TimeoutExpired(cmd, 1)
+        out = json.dumps(status) if cmd[1:3] == ["auth", "status"] else answer
+        return type("R", (), {"stdout": out, "returncode": 0})()
+
     monkeypatch.setattr(claude_run.shutil, "which", lambda _: "claude")
-    monkeypatch.setattr(claude_run.subprocess, "run", fake_run)
+    monkeypatch.setattr(claude_run.subprocess, "run", run)
+    return calls
+
+
+def test_runner_never_uses_an_api_key(acfg, monkeypatch):
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_FOUNDRY_API_KEY", "CLAUDE_CODE_USE_BEDROCK"):
+        monkeypatch.setenv(k, "x")
+    calls = fake_cli(monkeypatch, PLAN)
     assert claude_run.ask(acfg)("p", {}) == {"a": 1}
-    assert "ANTHROPIC_API_KEY" not in seen["env"]
-    assert seen["cmd"][seen["cmd"].index("--tools") + 1] == ""
+    for _, kw in calls:  # the check sees the same environment as the run
+        assert not [k for k in kw["env"] if k.startswith(claude_run.PAID)]
+    cmd = calls[-1][0]
+    assert cmd[cmd.index("--tools") + 1] == "" and "--strict-mcp-config" in cmd
+
+
+@pytest.mark.parametrize("status", [
+    {"loggedIn": False}, {**PLAN, "authMethod": "api_key"}, {**PLAN, "apiProvider": "bedrock"},
+    {**PLAN, "subscriptionType": None}, {}])  # fmt: skip
+def test_runner_refuses_anything_but_the_plan(acfg, monkeypatch, status):
+    pipeline.advance(acfg, http())
+    calls = fake_cli(monkeypatch, status)
+    rep = claude_run.run(acfg)
+    assert rep.stopped and rep.tasks == 0 and len(calls) == 1  # only the check ran
+
+
+def test_runner_gives_up_after_two_timeouts_and_runs_once_at_a_time(acfg, monkeypatch):
+    pipeline.advance(acfg, http())
+    fake_cli(monkeypatch, PLAN, answer=None)
+    assert "timed out" in claude_run.run(acfg).stopped
+    assert len(claude_run.pending(acfg)) == 2  # nothing lost
+
+    def second(prompt, schema):
+        inner.append(claude_run.run(acfg, call=fake_claude).stopped)
+        return fake_claude(prompt, schema)
+
+    inner = []
+    assert claude_run.run(acfg, call=second).stopped is None
+    assert set(inner) == {"another run is processing batches"}
 
 
 def test_picking_and_expiry(acfg):
@@ -312,6 +354,30 @@ def test_picking_and_expiry(acfg):
         assert "could not be read" in app_of(s).notes_json  # the usual questions instead
     change(o__deadline=date.today() - timedelta(days=2))
     assert pipeline.advance(acfg, http()).expired
+
+
+def test_unknowns_that_decide_everything_wait_for_the_owner(acfg):
+    def held(status="NEW", loc="Bengaluru", research=False, matched='["python"]', rules=()):
+        with session_scope(acfg) as s:
+            o, m, e = (s.get(t, JOB) for t in (Opportunity, MatchAssessment, EligibilityResult))
+            o.status, o.location, m.score, m.matched_json = status, loc, 90, matched
+            unsure = [{"rule": r, "verdict": "UNCERTAIN"} for r in rules]
+            e.is_research, e.reasons_json = research, json.dumps(unsure)
+            s.flush()
+            why = pipeline.why_not(acfg, o, m, e)
+            assert (o in pipeline.candidates(s, acfg)) == (why is None)
+            return why
+
+    assert held() is None and held(loc="Remote") is None
+    assert "outside India" in held(loc="New York")
+    assert held(loc="New York", rules=["visa_offered"]) is None
+    assert held(status="SHORTLISTED", loc="New York") is None  # the owner chose it
+    assert "condition" in held(status="SHORTLISTED", rules=["graduation_window"])
+    assert "condition" in held(rules=["enrolment"])
+    assert "research" in held(research=True)
+    assert "no skill" in held(matched="[]")
+    acfg.apply.abroad = True
+    assert held(loc="New York") is None
 
 
 def test_owner_answers_are_reused_but_never_for_sensitive_questions(acfg):

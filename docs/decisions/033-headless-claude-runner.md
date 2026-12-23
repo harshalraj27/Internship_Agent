@@ -12,9 +12,11 @@ was the last manual step between a new job and a prepared application.
   tried once more with the errors, then left for the owner.
 - **No tools.** It runs with no tools, no MCP servers, no settings files and an empty temporary
   folder, so text in a job description cannot make it read or change anything.
-- **No paid API.** API key variables are removed from its environment, so it uses the signed-in plan.
-- **Limits.** At most 12 tasks per run. A usage limit stops the run and keeps finished work; the
-  next run continues.
+- **No paid API.** Every `ANTHROPIC_*` and `CLAUDE_CODE_USE_*` variable is removed from its environment,
+  and it refuses to start unless `claude auth status` shows a claude.ai subscription.
+- **Limits.** At most 12 tasks per run, one run at a time. A usage limit or a second timeout stops the
+  run and keeps finished work; the next run continues.
+- **Not visible to the app:** paid extra usage at claude.ai. The owner turns it off there.
 - claude.ai and Claude in Chrome are still never automated.
 
 **Evidence.** On 2026-12-23, on a copy of the live data: 3 resumes and 3 answer sets for real jobs,
