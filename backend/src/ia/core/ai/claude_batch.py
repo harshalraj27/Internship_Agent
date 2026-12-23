@@ -316,6 +316,10 @@ def _after_valid(
         from ia.outreach import compose
 
         compose.on_valid(session, cfg, item, result.output)
+    elif spec.name == "application_answers":
+        from ia.apply import answers
+
+        answers.on_valid(session, result.output)
 
 
 def _after_invalid(
