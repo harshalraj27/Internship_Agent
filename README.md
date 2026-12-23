@@ -215,7 +215,7 @@ resume variants and a required claim ID. Anyone else must change those values.
 `uv run ia outreach setup` shows which of these are missing.
 
 <a id="gmail"></a>**Reconnecting Gmail.** While the Google app is in "Testing" mode the token expires after
-about 7 days. The dashboard and `uv run ia gmail status` show how long is left. To reconnect, use
+about 7 days. The dashboard and `uv run ia doctor` show how long is left. To reconnect, use
 **Re-connect Gmail** in the dashboard, or run this from `backend/`:
 
 ```powershell

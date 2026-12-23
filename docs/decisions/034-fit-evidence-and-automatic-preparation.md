@@ -39,7 +39,7 @@ Read from the posting's own sentences, in addition to the extractor's fields:
 | Student of a university in another country | INELIGIBLE, or UNCERTAIN when another route is named |
 | Visa sponsorship offered | still UNCERTAIN, but recorded |
 
-On the 144 jobs: 15 more are INELIGIBLE and 1 wrong rejection is gone. Each changed job was read by hand.
+On the 144 jobs: 15 more are INELIGIBLE and 1 wrong rejection is gone. The deciding sentence of each changed job was read by hand.
 
 ## What is prepared without asking
 

@@ -107,8 +107,8 @@ Steps are in the README. A downgrade deletes the application tables, so later on
 ## 9. Other branches
 
 - **`chore/repo-hygiene`**: merges without conflict.
-- **`feature/ui-redesign`**: all its work is uncommitted (76 changed paths). Checked with a snapshot; its
-  folder was not touched. Six files conflict with this branch: `app/applications/page.tsx` (both
+- **`feature/ui-redesign`**: committed in its own worktree as `a774101` during this review. Checked against
+  that commit; its folder was not changed. Six files conflict with this branch: `app/applications/page.tsx` (both
   created it), `app/health/page.tsx` (deleted there, extended here), `app/page.tsx`,
   `opportunities/[id]/view.tsx`, `app-shell.tsx`, `PROJECT_STATE.md`. Both use decision number 032. It
   changes no backend file.
@@ -126,14 +126,13 @@ Steps are in the README. A downgrade deletes the application tables, so later on
 
 ## Recommended order
 
-1. Commit the UI redesign on its own branch, so its work is safe.
-2. Merge `chore/repo-hygiene`, then `feature/autopilot` (this includes tailoring).
-3. Pause the three `InternshipAgent` tasks in Task Scheduler and stop the dashboard.
-4. In the main folder: switch to `main`, back up, `uv sync`, `uv run alembic upgrade head`.
-5. Reconnect Gmail, run `uv run ia doctor`, start the dashboard, turn the tasks on again.
-6. Leave `run_claude = false` for the first week. Review the shortlist: most of it is abroad.
-7. Fill one real form together. Then merge `main` into the redesign and resolve the six files.
-8. Before switching the runner on: turn off paid extra usage at claude.ai and sign in again before
+1. Merge `chore/repo-hygiene`, then `feature/autopilot` (this includes tailoring).
+2. Pause the three `InternshipAgent` tasks in Task Scheduler and stop the dashboard.
+3. In the main folder: switch to `main`, back up, `uv sync`, `uv run alembic upgrade head`.
+4. Reconnect Gmail, run `uv run ia doctor`, start the dashboard, turn the tasks on again.
+5. Leave `run_claude = false` for the first week. Review the shortlist: most of it is abroad.
+6. Fill one real form together. Then merge `main` into the redesign and resolve the six files.
+7. Before switching the runner on: turn off paid extra usage at claude.ai and sign in again before
    2 January.
 
 **Going back:** return to the previous commit and restore the backup.

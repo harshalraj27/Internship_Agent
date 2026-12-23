@@ -138,6 +138,6 @@ Only work that already exists in the repository or the spec. The order is not a 
 
 ## Uncommitted changes
 
-None at this snapshot. Unmerged: `feature/resume-tailoring`, `feature/autopilot`, `chore/repo-hygiene`, and
-`feature/ui-redesign`, whose work is uncommitted in its own worktree. Always check `git status`: anything uncommitted
+None at this snapshot. Unmerged: `feature/resume-tailoring`, `feature/autopilot`, `chore/repo-hygiene`, `feature/ui-redesign`.
+Always check `git status`: anything uncommitted
 belongs to the owner, so do not discard it.
