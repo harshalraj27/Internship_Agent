@@ -2101,6 +2101,11 @@ export interface components {
              * @enum {string}
              */
             outcome: "not_checked" | "rejected" | "held_back" | "not_prepared" | "uncertain" | "clear" | "started";
+            /**
+             * Eligibility
+             * @enum {string}
+             */
+            eligibility: "eligible" | "ineligible" | "likely_ineligible" | "permission_unconfirmed" | "unknown";
             /** Summary */
             summary: string;
             /** Findings */

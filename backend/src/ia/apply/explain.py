@@ -51,6 +51,8 @@ class Finding(BaseModel):
 class Decision(BaseModel):
     outcome: Literal["not_checked", "rejected", "held_back", "not_prepared", "uncertain", "clear",
                      "started"]  # fmt: skip
+    eligibility: Literal["eligible", "ineligible", "likely_ineligible", "permission_unconfirmed",
+                         "unknown"]  # fmt: skip  (from the posting only, never from preferences)
     summary: str
     findings: list[Finding]  # the ones that decided the outcome first
 
@@ -63,13 +65,25 @@ _RULES: dict[str, tuple[str, str]] = {
                   "Ask the employer whether the other route they name is open to you."),
     "location": ("Permission to work there",
                  "Ask the employer whether they sponsor a visa or work permit for interns."),
-    "work_authorization": ("Permission to work there", "Ask the employer about work permits."),
+    "work_authorization": ("Permission to work there",
+                           "Ask the employer whether they sponsor a work permit for interns."),
+    "no_sponsorship": ("Permission to work there", ""),
+    "legal_status": ("Citizenship or residence", ""),
+    "applicant_location": ("Where applicants must be", ""),
+    "visa_possible": ("Permission to work there",
+                      "Ask the employer whether they sponsor a work permit for this internship."),
+    "permission_unclear": ("Permission to work there",
+                           "Ask the employer whether they sponsor a work permit for interns."),
     "visa_offered": ("Permission to work there",
                      "Ask the employer whether the sponsorship covers interns."),
     "graduation_year": ("Graduation date",
                         "Ask the employer which graduation dates they accept."),
     "graduation_window": ("Graduation date",
                           "Ask the employer whether they accept your graduation month."),
+    "graduation_inferred": ("Graduation date",
+                            "Ask the employer which graduation dates they accept."),
+    "branch_only": ("Field of study", "Ask the employer whether they accept your branch."),
+    "cgpa": ("CGPA", "Compare the minimum with your own CGPA."),
     "branch": ("Field of study", "Ask the employer whether they accept your field of study."),
     "export_control": ("Export-control clause",
                        "Ask the employer whether this clause applies to your nationality."),
@@ -78,7 +92,8 @@ _RULES: dict[str, tuple[str, str]] = {
 _MENTIONS = {
     "location": re.compile(r"\bvisas?\b|\bsponsorship\b|work authori[sz]ation|work permit|"
                            r"authori[sz]ed to work|right to work|eligib\w+ to work|"
-                           r"employment eligibility|\bcitizens?\b", re.I),
+                           r"employment eligibility|\bcitizenship\b|"
+                           r"\b(?:must|only|be an?)\b[^.;]{0,30}\bcitizens?\b", re.I),
     "graduation_year": eligibility._GRADUATE,
     "deadline": dates._CUE,
 }  # fmt: skip
@@ -109,6 +124,9 @@ def _eligibility(opp: Opportunity, r: dict[str, Any], jd: str) -> Finding:
     reason: str = r["reason"]
     if r["quote"]:
         evidence, missing = [r["quote"]], None
+        if requirement == "Permission to work there":  # one sentence rarely tells the whole story
+            evidence += [q for q in _evidence("location", jd)[0]
+                         if q not in r["quote"] and r["quote"] not in q]  # fmt: skip
     else:
         evidence, missing = _evidence(rule, jd)
         if rule == "location" and state == "confirmed":
@@ -129,7 +147,8 @@ def _eligibility(opp: Opportunity, r: dict[str, Any], jd: str) -> Finding:
         effect = "held_back" if rule in pipeline.CONDITIONS else "uncertain"
     return Finding(rule=rule, requirement=requirement, state=state, effect=effect, reason=reason,
                    evidence=evidence, evidence_note=missing,
-                   action=action if state == "unknown" else None)  # fmt: skip
+                   action=action if state == "unknown" or rule in eligibility.LIKELY
+                   else None)  # fmt: skip
 
 
 def _deadline(opp: Opportunity, jd: str, today: Any) -> Finding:
@@ -275,7 +294,7 @@ def decision(session: Session, cfg: Config, opp: Opportunity) -> Decision:
     el = session.get(EligibilityResult, opp.id)
     m = session.get(MatchAssessment, opp.id)
     if el is None:
-        return Decision(outcome="not_checked", findings=[],
+        return Decision(outcome="not_checked", eligibility="unknown", findings=[],
                         summary="Not checked yet. The next daily run checks it.")  # fmt: skip
     jd = stored_text(opp)
     found = [_eligibility(opp, r, jd) for r in json.loads(el.reasons_json)]
@@ -289,28 +308,32 @@ def decision(session: Session, cfg: Config, opp: Opportunity) -> Decision:
         return ", ".join(dict.fromkeys(f.requirement.lower() for f in found if f.effect == effect))
 
     top = found[0].effect
+    status = eligibility.status(el.verdict, json.loads(el.reasons_json))
     waits = (f"The daily run starts up to {cfg.apply.per_day} a day, best first, and none while "
              f"{cfg.apply.max_waiting} wait for you." if cfg.apply.enabled else
              "Automatic preparation is switched off in your settings.")  # fmt: skip
     if app is not None:
         open_ = names("rejected") or names("held_back")
-        return Decision(outcome="started", findings=found, summary=(
+        return Decision(outcome="started", eligibility=status, findings=found, summary=(
             f"Its application is {app.status.lower()}."
             + (f" Check first: {open_}." if open_ else "")))  # fmt: skip
     if top == "rejected":
-        return Decision(outcome="rejected", findings=found, summary=(
+        return Decision(outcome="rejected", eligibility=status, findings=found, summary=(
             f"Rejected: {names(top)}. If a sentence below was misread, mark the eligibility as "
-            "wrong."))  # fmt: skip
+            "wrong." if status == "ineligible" else
+            f"Probably ruled out: {names(top)}. The posting asks for it and does not say whether "
+            "there is another way, so only the employer can confirm it."))  # fmt: skip
     if top == "held_back":
-        return Decision(outcome="held_back", findings=found, summary=(
+        return Decision(outcome="held_back", eligibility=status, findings=found, summary=(
             f"Held back: the posting names a condition you may not meet ({names(top)}). It is not "
             "prepared unless you choose Prepare application."))  # fmt: skip
     if top == "not_prepared":
-        return Decision(outcome="not_prepared", findings=found,
+        return Decision(outcome="not_prepared", eligibility=status, findings=found,
                         summary=f"Not prepared automatically: {names(top)}.")  # fmt: skip
     if top == "uncertain":
-        return Decision(outcome="uncertain", findings=found, summary=(
+        return Decision(outcome="uncertain", eligibility=status, findings=found, summary=(
             f"Not certain: {names(top)}. "
             + ("You shortlisted it, so it can" if opp.status == "SHORTLISTED" else "It can")
             + f" still be prepared. {waits}"))  # fmt: skip
-    return Decision(outcome="clear", findings=found, summary=f"Nothing holds it back. {waits}")
+    return Decision(outcome="clear", eligibility=status, findings=found,
+                    summary=f"Nothing holds it back. {waits}")  # fmt: skip

@@ -43,7 +43,8 @@ def find_skills(text: str, skills: dict[str, list[str]]) -> list[str]:
 
 # Sentence end, but not after "U.S." / "e.g." / "i.e." (the Cloudflare export clause says
 # "U.S. Export Administration Regulations" and must stay one quote).
-_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)\s+")
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)"
+                           r"(?<!\bPh\.D\.)(?<!\b[BM]\.Tech\.)\s+")
 
 
 def _sentences(text: str) -> list[str]:

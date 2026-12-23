@@ -200,7 +200,8 @@ def test_work_authorization_counts_only_when_it_is_about_permission():
                                   jd_text=quote, ex=extracted(work_authorization=[quote]),
                                   grad_year=2028)  # fmt: skip
         return next(r for r in el.reasons if r.rule in (
-            "work_authorization", "location", "visa_offered"))  # fmt: skip
+            "work_authorization", "location", "visa_offered", "applicant_location", "legal_status",
+            "no_sponsorship"))  # fmt: skip
 
     # filed under work authorization by the extractor, seen live
     assert verdict("Ability to work onsite in Pittsburgh, Monday through Friday."

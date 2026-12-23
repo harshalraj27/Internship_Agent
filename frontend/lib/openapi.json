@@ -5795,6 +5795,17 @@
             ],
             "title": "Outcome"
           },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "ineligible",
+              "likely_ineligible",
+              "permission_unconfirmed",
+              "unknown"
+            ],
+            "title": "Eligibility"
+          },
           "summary": {
             "type": "string",
             "title": "Summary"
@@ -5810,6 +5821,7 @@
         "type": "object",
         "required": [
           "outcome",
+          "eligibility",
           "summary",
           "findings"
         ],

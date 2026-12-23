@@ -13,6 +13,11 @@ import { getOpportunity, type Decision, type Finding } from "@/lib/api";
 const OUTCOME: Record<Decision["outcome"], Tone> = {
   not_checked: "neutral", rejected: "danger", held_back: "warning", not_prepared: "warning", uncertain: "warning", clear: "success", started: "info",
 };
+// What the posting says about who may apply. Your own preferences never change it.
+const ELIGIBILITY: Record<Decision["eligibility"], [Tone, string]> = {
+  eligible: ["success", "Eligible"], ineligible: ["danger", "Not eligible"], likely_ineligible: ["danger", "Likely not eligible"],
+  permission_unconfirmed: ["warning", "Eligible if you can get permission to work there"], unknown: ["warning", "Eligibility unknown"],
+};
 const STATE: Record<Finding["state"], [Tone, string]> = {
   confirmed: ["success", "Confirmed"], failed: ["danger", "Failed"], unknown: ["warning", "Unknown"], not_a_requirement: ["neutral", "Not a requirement"],
 };
@@ -53,6 +58,7 @@ export function DecisionView({ decision: d }: { decision: Decision }) {
   return (
     <div className="text-sm">
       <p className="px-4 py-3 font-medium"><Dot tone={OUTCOME[d.outcome]} className="mr-2 inline-block" />{d.summary}</p>
+      {d.outcome !== "not_checked" && <p className="px-4 pb-3"><Pill tone={ELIGIBILITY[d.eligibility][0]}>{ELIGIBILITY[d.eligibility][1]}</Pill></p>}
       {group("What decided it", decided, true)}
       {group("What lowered the score", rest.filter((f) => f.effect === "downgraded"), false)}
       {group("Also checked", rest.filter((f) => f.effect === "none"), false)}

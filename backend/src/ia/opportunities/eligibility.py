@@ -2,7 +2,8 @@
 
 Every rule returns a verdict, a reason, and (when it fired on the JD) the exact JD quote.
 The overall verdict is the worst one: INELIGIBLE > UNCERTAIN > ELIGIBLE. Rules never guess:
-missing information is UNCERTAIN with what to check. Candidate facts come from
+missing information is UNCERTAIN with what to check. `status` splits the verdict into the five
+answers shown to the owner (decision 034, e4). Candidate facts come from
 config/scoring.yaml `candidate:` (graduation year, home country) - SPEC §2.2.
 """
 
@@ -15,11 +16,11 @@ from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
 from ia.opportunities import roles
 
-RULES_VERSION = "e3"
+RULES_VERSION = "e4"
 _ORDER = {"ELIGIBLE": 0, "UNCERTAIN": 1, "INELIGIBLE": 2}
 _BRANCH = re.compile(
     r"\b(computer science|computer engineering|software engineering|electrical|"
-    r"electronics|information technology|math\w*|statistics|cs|ece|eee)\b",
+    r"electronics|information technology|math\w*|statistics|cs|cse|ece|eee|circuital)\b",
     re.I,
 )
 _NON_SUMMER = re.compile(r"\b(winter|fall|autumn|spring)\b", re.I)
@@ -41,7 +42,7 @@ _GRADUATE = re.compile(
 _JOB_DATE = re.compile(r"\s*(?:\w+\s+)?(?:intern|program|start|cohort|season|full.time)", re.I)
 _STUDIES = re.compile(r"\b(pursuing|pursuit|enrolled|graduat\w*|working towards?)\b", re.I)
 _HIGHER = re.compile(r"\b(master'?s?|m\.?s\.?c?|ph\.?\s?d|doctoral|doctorate|mba)\b", re.I)
-_LOWER = re.compile(r"\b(bachelor'?s?|undergrad\w*|b\.?\s?s\.?c?|b\.?tech|b\.?a|ba/bs|"
+_LOWER = re.compile(r"\b(bachelor['’]?s?|undergrad\w*|b\.?\s?s\.?c?|b\.?tech|b\.e|b\.?a|ba/bs|"
                     r"associate'?s?|or higher|or above|(?:college|university) or)\b", re.I)
 _PLACES = {
     "the US": r"united states|u\.s\.a?|USA?|american", "Canada": r"canad(?:a|ian)",
@@ -51,6 +52,9 @@ _PLACES = {
     "Australia": r"australian?", "the Netherlands": r"netherlands|dutch",
     "Switzerland": r"switzerland|swiss", "Japan": r"japan(?:ese)?", "China": r"china|chinese",
     "Brazil": r"brazil(?:ian)?", "Mexico": r"mexic(?:o|an)", "Europe": r"europe(?:an)?|EU",
+    "Denmark": r"denmark|danish", "Sweden": r"sweden|swedish", "Austria": r"austrian?",
+    "Italy": r"ital(?:y|ian)", "Portugal": r"portugal|portuguese", "Romania": r"romanian?",
+    "Belgium": r"belgium|belgian", "Qatar": r"qatari?", "the UAE": r"UAE|emirat(?:es|i)",
 }  # fmt: skip
 _OPTIONAL = re.compile(r"\b(preferred|nice to have|is a plus|bonus|ideally)\b", re.I)
 _SCHOOL = r"(?:universit(?:y|ies)|colleges?|institutions?|schools?|degree program(?:me)?s?)"
@@ -64,9 +68,70 @@ _OFFERS_VISA = re.compile(
 # residence or status ("Ability to work onsite in Pittsburgh" was filed there and rejected the job).
 _PERMISSION = re.compile(
     r"authori[sz]|\bvisas?\b|permit|permission|citizen|resid(?:ent|en[ct])|national|sponsor|"
-    r"eligib|right to work|legal|\bbased\b|(?:US|U\.S\.) persons?|immigra|clearance|green card",
+    r"eligib|right to work|legal|(?:US|U\.S\.) persons?|immigra|clearance|green card",
     re.I)  # fmt: skip
 _NO = re.compile(r"\b(not|no|unable|cannot|can't|won't|without)\b", re.I)
+# What a posting says about permission to work (e4). Written against the permission sentences of
+# 179 public boards; the ones they misread at first are in tests/test_eligibility.py.
+_SPONSORS = r"(?:sponsorship|visas?|sponsor(?:ing)?\s+(?:applicants|candidates|this|an?y?|new|"\
+            r"work|employment|immigration|international))\b"  # fmt: skip
+_REFUSES = re.compile(
+    rf"\b(?:not|no|unable|cannot|can['’]t|won['’]t|never|ineligible|without)\b"
+    rf"[^.;]{{0,80}}\b{_SPONSORS}|"
+    r"\b(?:visa|immigration) sponsorship\b[^.;]{0,40}\b(?:not|unavailable)\b|"
+    r"\b(?:permanent|unrestricted|unlimited)\b[^.;]{0,30}\b(?:work )?authori[sz]ation\b|"
+    r"\bauthori\w+ to work\b[^.;]{0,60}\b(?:permanent basis|any employer)|"
+    r"\bauthority to work\b[^.;]{0,40}\bpermanent basis", re.I)
+# "we cannot sponsor every candidate" is not a refusal, and "if you need no visa" is no statement
+_NOT_A_REFUSAL = re.compile(
+    r"\bguarantee|\bevery\b|\ball (?:candidates|roles)|^if\b|\bwhether\b|\?|"
+    r"\bnot (?:a problem|an issue|limited)|\bregardless\b", re.I)  # fmt: skip
+_STATUS_WORD = r"(?:U\.?S\.?A?|United States) (?:persons?|citizens?(?:hip)?|nationals?)\b"
+_STATUS = re.compile(
+    rf"^{_STATUS_WORD}|"
+    rf"\b(?:must|only|requires?|required|restricted|limited|need)\b[^.;]{{0,60}}{_STATUS_WORD}|"
+    rf"{_STATUS_WORD}[^.;]{{0,80}}\b(?:only|required|requirement)\b|\bcitizens only\b|"
+    r"\b(?:must|required to) be an? (?!indian)[\w.]+ (?:citizen|national)\b", re.I)
+# "...or be able to obtain an export authorization" leaves a way open
+_OTHER_STATUS = re.compile(
+    r"\bnon-U|\bor (?:\(2\) )?(?:be |otherwise )*(?:eligible|able to|obtain)", re.I)
+_BASED_ONLY = re.compile(
+    r"\b(?:based|resident|located) (?:applicants|candidates|students) only\b", re.I)
+_REQUIRES = re.compile(
+    r"\b(?:authori[sz]ed|eligible|legal(?:ly)? able|permitted) to (?:legally )?work\b|"
+    r"\bwork authori[sz]ation\b|\bauthori[sz]ation to work\b|\b(?:legal )?right to work\b|"
+    r"\beligibility to work\b|\bauthority to work\b|\bemployment eligibility\b", re.I)
+# stated as a condition: "must", or a bullet that starts with it
+_MUST = re.compile(r"\b(?:must|required?|requires|need(?:ed)?|only)\b|"
+                   r"^\W*(?:legal(?:ly)? |full |existing |valid |current |you[’']re )*"
+                   r"(?:authori[sz](?:ed|ation)|right|eligib(?:le|ility)) to work (?:\w+ )?in\b",
+                   re.I)
+_SOME_ONLY = re.compile(  # said about some jobs or applicants, perhaps not this one
+    r"(?:if|for (?:those|candidates|applicants|roles|jobs|positions|U\.?S|UK))\b|"
+    r"(?:USA?|U\.S\.|UK)\s*:", re.I)
+# notices, forms and questions, not conditions; "able to obtain" leaves a way open
+_NOTICE = re.compile(r"e-?verify|\bI-9\b|poster|\?|\bcomply\b|\bprocess your\b|\bobtain|"
+                     r"disabilit|equal opportunity|regardless", re.I)  # fmt: skip
+_MAY_SPONSOR = re.compile(
+    r"\bsponsorship (?:may|might|can|could) be\b|\bguarantee\b[^.;]{0,20}\bvisa|"
+    r"\bwe sponsor (?:\w+ )?visas?|"
+    r"\b(?:support|assist|help)\w*\b[^.;]{0,40}\bvisas?\b|\bvisas? (?:application )?support|"
+    r"\b(?:happy|open|able|willing) to sponsor|"
+    r"\b(?:requir|need)\w* (?:a )?visa\w*[^.;]{0,20}\bwelcome|"
+    r"\bwelcome\b[^.;]{0,40}\bvisa|\b(?:get|secure)\b[^.;]{0,20}\bvisa\b|^visa sponsorship\W*$|"
+    r"\b(?:along with|as well as|and) visa sponsorship\b|\bsponsorship\b[^.;]{0,20}\bavailable\b|"
+    r"\b(?:offer|provide)s?\b[^.;]{0,30}\b(?:visa|immigration) (?:sponsorship|support)", re.I)
+_ELSEWHERE = re.compile(r"\b(?:must|only|required to|need to)\b[^.;]{0,40}\b(?:reside|residents?|"
+                        r"live|based|located)\b[^.;]{0,15}\b(?:in|of|within)\b", re.I)  # fmt: skip
+_CGPA = re.compile(r"\bc?\.?gpa\b(?=.*\d)|\d[^.;]{0,12}\bc?gpa\b", re.I)
+_BRANCH_ONLY = re.compile(r"\bbranch(?:es)?\s+only\b|\bonly\b[^.;]{0,40}\bbranch(?:es)?\b", re.I)
+_STARTS = re.compile(r"\bfull[- ]time (?:start|role|job|position)", re.I)
+_YEAR_CUE = re.compile(r"\b(graduat\w*|class of|batch|pass(?:ing)?[- ]?out)\b", re.I)
+
+# Rules whose reading is strong but not certain: the posting leaves a way out or was inferred from.
+LIKELY = frozenset({"work_authorization", "graduation_inferred", "branch_only"})
+# Rules about permission to work only: everything else can be met while these are open.
+PERMISSION = frozenset({"location", "visa_offered", "visa_possible", "permission_unclear"})
 
 
 @dataclass
@@ -87,10 +152,69 @@ class Eligibility:
         return [asdict(r) for r in self.reasons]
 
 
-def _grad_quote(jd_text: str, year: int) -> str | None:
-    for s in jd_rules._sentences(jd_text):
-        if str(year) in s:
-            return s
+def status(verdict: str, reasons: list[dict]) -> str:
+    """The five answers the stored reasons give. "ineligible" needs a stated condition that is
+    failed; one that is only read or inferred is "likely_ineligible"."""
+    failed = {r["rule"] for r in reasons if r["verdict"] == "INELIGIBLE"}
+    unsure = {r["rule"] for r in reasons if r["verdict"] == "UNCERTAIN"}
+    if failed - LIKELY:
+        return "ineligible"
+    if failed or unsure & LIKELY:
+        return "likely_ineligible"
+    if verdict == "ELIGIBLE":
+        return "eligible"
+    return "permission_unconfirmed" if unsure and unsure <= PERMISSION else "unknown"
+
+
+def _year_quote(jd_text: str, years: list[int], cue: re.Pattern[str]) -> str | None:
+    """The sentence that names one of these years together with the cue. A bare year is no
+    evidence: "Summer 2027 internship" once passed for a graduation year."""
+    return next((s for s in jd_rules._sentences(jd_text) if cue.search(s)
+                 and any(str(y) in s for y in years)
+                 and not re.search(r"\bapply (?:to|for)\b", s, re.I)), None)  # fmt: skip
+
+
+def permission(jd_text: str, filed: list[str]) -> Reason | None:
+    """What the posting says about permission to work outside the home country. `filed`: quotes the
+    extractor put under work authorization. None: it says nothing."""
+    own = [s for s in jd_rules._sentences(jd_text) if not jd_rules.EXPORT_CONTROL.search(s)]
+    filed = [q for q in filed if not jd_rules.EXPORT_CONTROL.search(q) and _PERMISSION.search(q)]
+    every = [*filed, *(s for s in own if not any(s in q for q in filed))]
+
+    def first(test, among=every) -> str | None:  # noqa: ANN001
+        return next((s for s in among if test(s)), None)
+
+    offer = visa_offer(jd_text)
+    refusals = [s for s in every if _REFUSES.search(s) and not _NOT_A_REFUSAL.search(s)
+                and not _SOME_ONLY.match(s)]
+    refusal = refusals[0] if refusals else None
+    maybe = next((s for s in own if _MAY_SPONSOR.search(s) and s not in refusals), None)
+    if refusal and (offer or maybe):
+        return Reason("permission_unclear", "UNCERTAIN", "one sentence rules out visa sponsorship "
+                      "and another offers it", refusal)  # fmt: skip
+    if refusal:
+        return Reason("no_sponsorship", "INELIGIBLE", "outside your home country, and it rules out "
+                      "applicants who need sponsorship", refusal)  # fmt: skip
+    if q := first(_BASED_ONLY.search):
+        return Reason("applicant_location", "INELIGIBLE", "takes only applicants based there", q)
+    if q := first(lambda s: _STATUS.search(s) and not _OTHER_STATUS.search(s)):
+        return Reason("legal_status", "INELIGIBLE", "asks for a citizenship or residence status "
+                      "that nothing on file shows", q)  # fmt: skip
+    if offer:
+        return Reason("visa_offered", "UNCERTAIN", "outside your home country, but it offers "
+                      "visa sponsorship: check that it covers interns", offer)  # fmt: skip
+    if maybe:
+        return Reason("visa_possible", "UNCERTAIN", "outside your home country; the posting "
+                      "speaks of sponsorship or visa help but promises nothing", maybe)  # fmt: skip
+    asks = [s for s in every if _REQUIRES.search(s) and not _NOTICE.search(s)]
+    q = first(lambda s: s in filed or _MUST.search(s) and not _SOME_ONLY.match(s), asks)
+    if q:
+        return Reason("work_authorization", "INELIGIBLE", "asks for permission to work outside "
+                      "your home country; nothing on file shows you have it, and the posting does "
+                      "not say whether it sponsors", q)  # fmt: skip
+    if filed:
+        return Reason("permission_unclear", "UNCERTAIN", "the posting speaks of permission to "
+                      "work, but states no clear condition", filed[0])  # fmt: skip
     return None
 
 
@@ -153,8 +277,11 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
             continue
         if "degree_level" not in out and _HIGHER.search(s) and not _LOWER.search(s) and re.search(
                 r"\b(degree|program|student|ph\.?\s?d|candidate|pursuing)\b", s, re.I):  # fmt: skip
-            out["degree_level"] = Reason("degree_level", "INELIGIBLE",
-                                         "names only postgraduate degrees", s)  # fmt: skip
+            also = any(_LOWER.search(x) and _STUDIES.search(x)
+                       for x in jd_rules._sentences(jd_text))
+            out["degree_level"] = Reason(
+                "degree_level", "UNCERTAIN" if also else "INELIGIBLE", "names only postgraduate "
+                "degrees" + (" here, but another sentence names a bachelor's" if also else ""), s)
         if "enrolment" in out or home_country.lower() in s.lower():
             continue
         for place, pat in _PLACES.items():
@@ -171,8 +298,10 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
 
 
 def visa_offer(jd_text: str) -> str | None:
-    return next((s for s in jd_rules._sentences(jd_text)
-                 if _OFFERS_VISA.search(s) and not _NO.search(s)), None)  # fmt: skip
+    """A plain offer: not "may be available", and not one made for full-time staff."""
+    return next((s for s in jd_rules._sentences(jd_text) if _OFFERS_VISA.search(s)
+                 and not _NO.search(s) and not re.search(r"full[- ]time|\bmay\b|\bmight\b", s,
+                                                         re.I)), None)  # fmt: skip
 
 
 def evaluate(
@@ -195,30 +324,21 @@ def evaluate(
 
     # 2. location + work authorization
     locs = " | ".join([location, *(ex.locations if ex else [])])
-    # An export-licence clause is not a work-authorization requirement, even if the extractor
-    # filed it there (seen live: Cloudflare 8245197). Rule 5 makes it UNCERTAIN instead. An offer
-    # of sponsorship is not a requirement either.
-    auth = [
-        q for q in (ex.work_authorization if ex else [])
-        if not jd_rules.EXPORT_CONTROL.search(q) and _PERMISSION.search(q) and not visa_offer(q)
-    ]
     in_home = roles.is_india(locs) if home_country == "India" else home_country in locs
+    remote = roles.is_remote_unspecified(locs)
+    where = [s for s in jd_rules._sentences(jd_text) if _ELSEWHERE.search(s)
+             and home_country.lower() not in s.lower()] if remote else []  # fmt: skip
     if in_home:
         add(Reason("location", "ELIGIBLE", f"located in {home_country}"))
-    elif auth:
-        add(
-            Reason(
-                "work_authorization",
-                "INELIGIBLE",
-                f"outside {home_country} and the JD requires work authorization",
-                auth[0],
-            )
-        )
-    elif offer := visa_offer(jd_text):
-        add(Reason("visa_offered", "UNCERTAIN", f"outside {home_country}, but the JD offers visa "
-                   "sponsorship - check that it covers interns", offer))  # fmt: skip
-    elif roles.is_remote_unspecified(locs):
-        add(Reason("location", "UNCERTAIN", "remote; check which countries can apply"))
+    elif abroad := remote and next((s for s in where if re.search(
+            rf"(?<!\w)(?:{'|'.join(_PLACES.values())})(?!\w)", s, re.I)), None):  # fmt: skip
+        add(Reason("applicant_location", "INELIGIBLE", "remote, but only from another country",
+                   abroad))  # fmt: skip
+    elif said := permission(jd_text, ex.work_authorization if ex else []):
+        add(said)
+    elif remote:
+        add(Reason("location", "UNCERTAIN", "remote; check which countries can apply",
+                   where[0] if where else None))  # fmt: skip
     else:
         add(
             Reason(
@@ -237,23 +357,26 @@ def evaluate(
         window.reason += f"; but {grad_year} was also read as accepted - check"
     if window:
         add(window)
-    elif years and grad_year not in years:
-        add(
-            Reason(
-                "graduation_year",
-                "INELIGIBLE",
-                f"JD accepts graduation years {years}, not {grad_year}",
-                _grad_quote(jd_text, years[0]),
-            )
-        )
-    elif years:
-        add(Reason("graduation_year", "ELIGIBLE", f"{grad_year} is accepted"))
-    else:
+    elif years and (q := _year_quote(jd_text, years, _YEAR_CUE)):
+        ok = grad_year in years
+        add(Reason("graduation_year", "ELIGIBLE" if ok else "INELIGIBLE", f"{grad_year} is accepted"
+                   if ok else f"accepts graduation years {years}, not {grad_year}", q))  # fmt: skip
+    elif years and grad_year not in years and (q := _year_quote(jd_text, years, _STARTS)):
+        add(Reason("graduation_inferred", "UNCERTAIN", f"no graduation date is stated, but this "
+                   f"suggests {years[0]}; you graduate in {grad_year}", q))  # fmt: skip
+    else:  # including years the extractor returned that no sentence supports
         add(Reason("graduation_year", "UNCERTAIN", "graduation year not stated - check"))
     out += studies(jd_text, home_country)
 
-    # 4. branch / degree restriction: never decided against the owner
-    for q in ex.degree_requirements if ex else []:
+    # 4. branch / degree restriction, CGPA: never decided against the owner
+    own = jd_rules._sentences(jd_text)
+    if q := next((s for s in own if _CGPA.search(s) and not _OPTIONAL.search(s)), None):
+        add(Reason("cgpa", "UNCERTAIN", "asks for a minimum CGPA; compare it with yours", q))
+    named_only = next((s for s in own if _BRANCH_ONLY.search(s)), None)
+    if named_only:
+        add(Reason("branch_only", "UNCERTAIN", "takes only named branches; yours is PIE",
+                   named_only))  # fmt: skip
+    for q in ex.degree_requirements if ex and not named_only else []:
         if _BRANCH.search(q):
             add(Reason("branch", "UNCERTAIN", "degree field named; owner's branch is PIE", q))
             break

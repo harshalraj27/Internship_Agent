@@ -232,7 +232,7 @@ def test_eligibility_rules_synthetic(title, location, years, verdict, rule):
         degree_requirements=[], work_authorization=[], locations=[], work_mode="unknown",
         duration_text=None, is_research_role=False,
     )  # fmt: skip
-    text = "Graduating in 2026 or 2027." if 2027 in years else ""
+    text = "Graduating in 2026 or 2027." if 2027 in years else "Class of 2028." if years else ""
     el = eligibility.evaluate(title=title, location=location, jd_text=text, ex=ex, grad_year=2028)
     assert el.verdict == verdict
     if rule:

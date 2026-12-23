@@ -67,7 +67,9 @@ def note(app: Application, key: str, text: str | None) -> None:
 # --------------------------------------------------------------------------------- picking
 
 
-CONDITIONS = ("enrolment", "graduation_window")  # uncertain, but named by the posting itself
+# uncertain, but named by the posting itself
+CONDITIONS = ("enrolment", "graduation_window", "graduation_inferred", "branch_only",
+              "degree_level")  # fmt: skip
 
 
 def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> list[
@@ -90,7 +92,7 @@ def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult
         out.append(("no_skills", "no skill you have was found in the posting"))
     if not (cfg.apply.abroad or roles.is_india(o.location) or "visa_offered" in unsure
             or roles.is_remote_unspecified(o.location)):  # fmt: skip
-        out.append(("abroad", "outside India, and the posting does not offer visa sponsorship"))
+        out.append(("abroad", "outside India, and the posting does not promise visa sponsorship"))
     return out
 
 

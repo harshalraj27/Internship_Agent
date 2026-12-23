@@ -41,6 +41,43 @@ Read from the posting's own sentences, in addition to the extractor's fields:
 
 On the 144 jobs: 15 more are INELIGIBLE and 1 wrong rejection is gone. The deciding sentence of each changed job was read by hand.
 
+## Eligibility rules (version e4): stated, inferred, or not said
+
+**Context.** The pre-merge audit read every rejection among 103 stored jobs, and 1,032 sentences about
+work permission from 179 public boards. Four rejections had no stated basis: MongoDB Dublin
+("sponsorship may be available"), Scale AI Doha (it supports the visa application), Snowflake Warsaw (the
+AI reader returned graduation year 2027, which no sentence says) and Datadog Paris (only a full-time start
+date). Two of Rubrik's stated conditions, CGPA 8 and "Circuital branches only", were not reported.
+
+The stored verdict keeps its three values, so there is no migration. `eligibility.status` derives five
+answers from the stored reasons, and `decision.eligibility` returns them:
+
+| Answer | When |
+|---|---|
+| eligible | every condition read is met, from the posting's words |
+| ineligible | a stated condition fails: sponsorship ruled out, citizens or US persons only, "US based applicants only", degree level, a university elsewhere, graduation date |
+| likely_ineligible | permission to work is asked for and sponsorship is not mentioned; or a date or branch rule that is only suggested |
+| permission_unconfirmed | permission to work is the only open question |
+| unknown | anything else is open, including a graduation date that is not stated |
+
+- **Permission is read from the posting itself**, with or without the AI reader. In order: sponsorship ruled
+  out, applicants' location, citizenship, sponsorship offered, sponsorship possible, permission asked for.
+  A sentence that offers and one that refuses give "unknown", with the refusal shown.
+- "Must be authorized to work in the US", with nothing about sponsorship, is still INELIGIBLE (SPEC §6), so it
+  is not prepared. It is shown as "Likely not eligible", with the question to ask.
+- "Based in San Francisco" is where the job is, not a permit rule. For a remote job, "must be based in the
+  US" is a rule about applicants.
+- **A graduation year from the AI reader needs a sentence that says so**, whether it accepts or rejects.
+- "Ph.D." no longer ends a sentence, so "a Ph.D. or bachelor's degree" is read whole.
+- CGPA is always UNCERTAIN: yours is not in the settings. A posting for named branches only is held back.
+
+Result: 4 of 103 verdicts changed, all from INELIGIBLE to UNCERTAIN. No weight changed. None of the four is
+prepared automatically.
+
+**Limits.** The wording is matched, not understood: an unusual sentence is shown as "unknown". A US-only
+paragraph in a posting for another country can still be read as a rule. Start dates outside the summer
+are noticed only in the title.
+
 ## What is prepared without asking
 
 Geography stays 10 points of the score, as the owner set. It is a preference, not proof of
