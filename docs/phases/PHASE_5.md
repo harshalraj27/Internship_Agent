@@ -28,7 +28,8 @@ Gmail then moves the application to submitted, interview, rejected or offer.
 | Daily summary | `apply/digest.py`, `outreach/batch_mail.py` |
 | Claude runner | `core/ai/claude_run.py` |
 | Dashboard | Applications pages, a line on Today, job sources on Health |
-| Migration `0011` | 3 new tables, 6 new columns on `opportunities` |
+| Why a job was rejected, held back or not prepared | `apply/explain.py`, `components/decision.tsx` |
+| Migration `0011` | 3 new tables, 5 new columns on `opportunities` |
 
 ## Patterns
 
@@ -44,7 +45,7 @@ friend writing "you got an interview" is ignored.
 
 | Check | Result |
 |---|---|
-| `uv run pytest`, in 4 parallel groups | 612 passed, 3 deselected (`live`), after the [review](PHASE_5_REVIEW.md) |
+| `uv run pytest`, in 4 parallel groups | NNN passed, 3 deselected (`live`), after the [review](PHASE_5_REVIEW.md) and [decision 035](../decisions/035-eligibility-explanations-and-ci.md) |
 | `uv run ruff check src tests` | passes |
 | `npx tsc --noEmit`, `npx next build`, eslint on the source | pass |
 | New posting to interview through the real `ia daily`, fake Gmail and fake Claude | `tests/test_apply_e2e.py` |
