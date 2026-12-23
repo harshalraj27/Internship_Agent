@@ -44,8 +44,7 @@ authorization, and the rule rejected the job. A quote now counts only if it spea
 residence or status, and an offer of sponsorship is not a requirement. On a copy of the live data this
 changed 1 of 76 open jobs, from ineligible to uncertain. Weights are unchanged.
 
-Left as it was, for the owner to judge: "Must be authorized to work in Ireland... Company sponsorship may be
-available" and "employment in Qatar requires certain permissions (visa and permits)" still reject a job.
+The Ireland and Qatar postings that this version still rejected are corrected in e4 (decision 034).
 
 ## CI
 
@@ -56,6 +55,7 @@ actions pinned to a commit.
   tests need. **Frontend on Linux**, which is cheaper.
 - Each test used to run every migration, which took over 28 minutes on the runner. The tests now migrate one
   database per run and copy it. Migrations still run for real there and in `tests/test_migrations.py`.
+  A passed test's folder is deleted, which needs its database connections closed first on Windows.
 - Tectonic is not installed there, so the one test that builds a real PDF is skipped. It is listed in
   the log. Run it locally.
 - In a private repository Windows minutes count double against the free monthly allowance.

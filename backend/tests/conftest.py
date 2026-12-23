@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from ia.core.config import Config, ProviderConfig, load_config
-from ia.core.db import session_scope, upgrade_to_head
+from ia.core.db import get_engine, session_scope, upgrade_to_head
 
 KEY_VARS = (
     "GROQ_API_KEY",
@@ -45,7 +45,7 @@ def migrated_db(tmp_path_factory) -> Path:
 
 
 @pytest.fixture
-def cfg(tmp_path, monkeypatch, migrated_db) -> Config:
+def cfg(tmp_path, monkeypatch, migrated_db) -> Iterator[Config]:
     for var in KEY_VARS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("IA_DATA_DIR", str(tmp_path / "data dir with space"))
@@ -70,7 +70,8 @@ def cfg(tmp_path, monkeypatch, migrated_db) -> Config:
     ]
     c.data_dir.mkdir(parents=True)
     shutil.copyfile(migrated_db, c.db_path)
-    return c
+    yield c
+    get_engine(c).dispose()  # an open connection keeps Windows from deleting the file
 
 
 @pytest.fixture(autouse=True)

@@ -31,6 +31,7 @@ module-name = "ia"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not live'"
+tmp_path_retention_policy = "failed"  # a passed test's folder and database are deleted
 markers = ["live: hits real free APIs; run only on demand with -m live"]
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 
