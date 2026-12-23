@@ -82,9 +82,16 @@ Against e1, the rules of the live app on 2026-12-24, 22 of the 103 change. All w
   also a university in Canada), five for a university in Canada or Mexico. No bachelor's route is named in
   any of the degree cases. 11 of the 15 are shortlisted; the shortlist itself is not changed.
 
-**Limits.** The wording is matched, not understood: an unusual sentence is shown as "unknown". A US-only
-paragraph in a posting for another country can still be read as a rule. Start dates outside the summer
-are noticed only in the title.
+**Limits.** The wording is matched, not understood. What an unusual sentence leads to depends on its subject:
+
+- Graduation date: not recognised, so the date counts as not stated and the answer is "unknown".
+- Permission to work abroad, unclear or contradictory: "permission unconfirmed" when nothing else is open,
+  "unknown" when something else is, such as the graduation date. The two are different answers: the first
+  says that permission is the only open question.
+- Degree level or enrolment: no rule fires and nothing is flagged, so the job can still be "eligible".
+
+A US-only paragraph in a posting for another country can still be read as a rule. Start dates outside the
+summer are noticed only in the title.
 
 ## What is prepared without asking
 
