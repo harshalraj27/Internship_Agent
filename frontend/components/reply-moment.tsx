@@ -22,7 +22,7 @@ function readIds(): string {
   return localStorage.getItem(KEY) ?? "[]";
 }
 
-function useReadIds(): number[] | null {
+export function useReadIds(): number[] | null {
   const raw = useSyncExternalStore(
     (cb) => {
       window.addEventListener("storage", cb);
@@ -78,12 +78,12 @@ function ReplyCard({ r }: { r: OutreachRow }) {
   return (
     <section
       aria-labelledby={`reply-${r.id}`}
-      className="reply-moment overflow-hidden rounded-lg border border-success/40 bg-card shadow-panel"
+      className="reply-moment overflow-hidden rounded-[14px] border border-success/40 bg-card"
     >
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b bg-success/[0.06] px-4 py-3">
         <MessageSquareReply aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
         <div className="min-w-0 flex-1 basis-56">
-          <h2 id={`reply-${r.id}`} className="text-sm font-semibold tracking-tight">
+          <h2 id={`reply-${r.id}`} className="text-[13px] font-semibold tracking-tight">
             {r.contact_name} replied
             <span className="font-normal text-muted-foreground">
               {" "}· <Link href={`/outreach/${r.id}`} className="hover:underline">{r.company_name}</Link>
@@ -114,7 +114,7 @@ function ReplyCard({ r }: { r: OutreachRow }) {
         </div>
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-muted-foreground">Next step</div>
-          <ul className="list-disc space-y-0.5 pl-4 text-sm">
+          <ul className="list-disc space-y-0.5 pl-4 text-[13px]">
             {steps.map((s) => (
               <li key={s}>{s}</li>
             ))}

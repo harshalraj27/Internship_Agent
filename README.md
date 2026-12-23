@@ -83,8 +83,9 @@ backend/
   migrations/        Alembic revisions 0001–0010
   tests/             pytest suite; fake_gmail.py replaces Gmail
 frontend/
-  app/               pages: Today (/), pipeline, results, wrapped, map, discover, opportunities,
-                     shortlist, x, contacts, profile, health, plus company/job/outreach details
+  app/               pages: Command Centre (/), opportunities, x, applications, map, discover,
+                     companies, pipeline (messages), contacts, results, wrapped, resume, profile
+                     (claims), automation, settings, plus company/job/outreach details
   components/, lib/  UI; lib/api-types.ts is generated from the API schema
   scripts/           screenshot helpers and sandbox_api.py
 config/              settings, scoring, discovery, skills, writing style, banned phrases
@@ -424,7 +425,7 @@ Without `--no-drafts`, importing an email batch also creates Gmail drafts if Gma
    drafts, reads each one back and stores a **content hash** of recipients, subject, body and
    attachments. This never sends.
 2. The owner approves that exact hash in one of three ways:
-   - **Dashboard:** Today, or full-screen review. Bulk approval accepts only emails that were opened.
+   - **Dashboard:** Command Centre, or full-screen review. Bulk approval accepts only emails that were opened.
    - **Email reply:** the app mails the owner one request per draft. Reply with `APPROVE <hash8>`,
      `SKIP` or `REVISE: <notes>` alone on the first line, within 48 hours.
    - **CLI:** `uv run ia outreach send <id>`, then type the first 8 characters of the hash.

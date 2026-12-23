@@ -7,7 +7,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
+import * as m from "motion/react-m";
 import { toast } from "sonner";
+import { switchTheme } from "@/components/motion";
 import { Building2, FileText, Play, Search as SearchIcon, Send, SunMoon, User, type LucideIcon } from "lucide-react";
 import { queueOutreach, search, type SearchHit } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -58,7 +60,7 @@ export function SearchDialog({ pages, open, setOpen }: { pages: PageLink[]; open
   return (
     <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg"
+          className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-2xl"
           showCloseButton={false}
           onEscapeKeyDown={(e) => {
             if (escRef.current?.()) e.preventDefault();
@@ -80,14 +82,14 @@ export function SearchTrigger({ onOpen, className, compact }: { onOpen: () => vo
       aria-label="Search (Ctrl K)"
       className={cn(
         "flex items-center gap-2 rounded-md text-[13px] text-muted-foreground transition-colors hover:text-foreground",
-        compact ? "size-9 justify-center" : "h-8 w-full border bg-card px-2.5 shadow-panel hover:bg-subtle",
+        compact ? "size-8 justify-center" : "h-8 border border-input px-2.5 hover:bg-muted",
         className,
       )}
     >
       <SearchIcon className={compact ? "size-4" : "size-3.5"} />
       {!compact && (
         <>
-          Search <kbd className="ml-auto rounded border bg-subtle px-1.5 font-mono text-[10px] leading-4">Ctrl K</kbd>
+          Search <kbd className="ml-auto text-[11px] font-sans text-faint">Ctrl K</kbd>
         </>
       )}
     </button>
@@ -114,8 +116,8 @@ function ConfirmQueue({ hit, back, close }: { hit: SearchHit; back: () => void; 
   return (
     <div className="space-y-4 p-4">
       <div className="space-y-1">
-        <p className="text-sm font-medium">Queue an email to {hit.label}?</p>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-[13px] font-medium">Queue an email to {hit.label}?</p>
+        <p className="text-[13px] text-muted-foreground">
           {hit.email} · {hit.company_name ?? "no company"} · speculative
         </p>
       </div>
@@ -125,7 +127,7 @@ function ConfirmQueue({ hit, back, close }: { hit: SearchHit; back: () => void; 
         <li>The queue&apos;s rules still apply (cool-down, daily cap), and it may refuse.</li>
       </ul>
       {m.error && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
           Not queued: {(m.error as Error).message}
         </p>
       )}
@@ -166,7 +168,7 @@ function Palette({ pages, close, escRef }: { pages: PageLink[]; close: () => voi
       {
         key: "a-theme",
         label: `Switch to ${resolvedTheme === "light" ? "dark" : "light"} theme`,
-        run: () => setTheme(resolvedTheme === "light" ? "dark" : "light"),
+        run: () => switchTheme(resolvedTheme === "light" ? "dark" : "light", setTheme),
         icon: SunMoon,
         group: "Actions",
       },
@@ -195,7 +197,7 @@ function Palette({ pages, close, escRef }: { pages: PageLink[]; close: () => voi
   let last = "";
   return (
     <div>
-      <div className="flex items-center gap-2 border-b px-3">
+      <div className="flex items-center gap-3 border-b px-5">
         <SearchIcon className="size-4 text-muted-foreground" />
         <input
           autoFocus
@@ -218,34 +220,35 @@ function Palette({ pages, close, escRef }: { pages: PageLink[]; close: () => voi
           }}
           placeholder="Company, person, email, #id or page…"
           aria-label="Search"
-          className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="h-14 w-full bg-transparent text-lg outline-none placeholder:text-muted-foreground"
         />
       </div>
-      <ul className="max-h-80 overflow-y-auto p-1.5" role="listbox" aria-label="Results">
+      <ul className="max-h-[26rem] overflow-y-auto p-1.5" role="listbox" aria-label="Results">
         {hits.length === 0 && (
-          <li className="px-3 py-6 text-center text-sm text-muted-foreground">{res.isFetching ? "Searching…" : "No match."}</li>
+          <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">{res.isFetching ? "Searching…" : "No match."}</li>
         )}
         {hits.map((h, i) => {
           const head = h.group !== last ? h.group : null;
           last = h.group;
           return (
             <li key={h.key} role="option" aria-selected={i === cur}>
-              {head && <p className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">{head}</p>}
+              {head && <p className="px-2 pb-1 pt-2 text-xs text-muted-foreground">{head}</p>}
               <button
                 type="button"
                 onMouseMove={() => setSel(i)}
                 onClick={() => go(h)}
-                className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm", i === cur && "bg-accent text-accent-foreground")}
+                className="relative flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm"
               >
-                <h.icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">{h.label}</span>
-                {h.sub && <span className="ml-auto truncate text-xs text-muted-foreground">{h.sub}</span>}
+                {i === cur && <m.span aria-hidden layoutId="found" initial={false} transition={{ duration: 0.12 }} className="absolute inset-0 rounded-lg bg-accent" />}
+                <h.icon className={cn("relative size-4 shrink-0", i === cur ? "text-signal" : "text-muted-foreground")} />
+                <span className="relative truncate">{h.label}</span>
+                {h.sub && <span className="relative ml-auto truncate text-xs text-muted-foreground">{h.sub}</span>}
               </button>
             </li>
           );
         })}
       </ul>
-      <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">↑↓ move · Enter open · Esc close · queueing asks first</p>
+      <p className="flex gap-4 border-t px-5 py-2.5 text-xs text-muted-foreground">{[["↑ ↓", "move"], ["Enter", "open"], ["Esc", "close"]].map(([k, l]) => <span key={k}><kbd className="font-medium text-foreground">{k}</kbd> {l}</span>)}</p>
     </div>
   );
 }

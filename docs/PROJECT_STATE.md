@@ -21,6 +21,7 @@
 | Discovery, contact proposals, daily run, approval by email, X DM drafts | done | [PHASE_4](phases/PHASE_4.md), tests |
 | Optional tailored resume for one job (CLI only; branch `feature/resume-tailoring`, not merged) | built, tested, tried on one real job in an isolated copy | [decision 031](decisions/031-tailored-resumes.md), `tests/test_tailor.py` |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
+| Dashboard redesign: eight sections, applications board, resume studio, automation centre (branch `feature/ui-redesign`, not merged) | built, checked in a browser on a copy of the database | [decision 032](decisions/032-dashboard-redesign.md) |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
 
 ## Partially implemented
@@ -66,7 +67,8 @@ Known limits, accepted by design or not solved:
 
 ## Technical debt
 
-- **No CI**, and no automated frontend tests. Lint, type check and build are the only frontend gates.
+- **No CI.** The only automated frontend test is `npm test` (`lib/stages.ts` and `lib/deadlines.ts`, on branch
+  `feature/ui-redesign`). Otherwise lint, type check and build are the frontend gates.
 - `IA_TEST_SENDER` is in `.env.example` and `core/config.py`, but nothing uses it.
 - `config/discovery.yaml` is committed with values specific to the current owner (a claim ID,
   project IDs, variant IDs, a subject suffix).
@@ -99,6 +101,9 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 
 On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
 tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
+
+On branch `feature/ui-redesign` (2026-12-23): `npx eslint app components lib`, `npx tsc --noEmit`, `npm run build`
+and `npm test` (7 tests) pass. No backend file changed, so the backend suite was not run.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
 baseline of 364.

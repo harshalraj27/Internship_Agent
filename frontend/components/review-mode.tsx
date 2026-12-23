@@ -126,7 +126,7 @@ export function ReviewMode({ rows, open, onOpenChange }: { rows: OutreachRow[]; 
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             <DialogTitle className="text-base font-semibold tracking-tight">
               Review{" "}
-              <span className="font-normal text-muted-foreground tabular-nums">
+              <span className="font-normal text-muted-foreground">
                 {finished ? `· ${total} of ${total}` : total ? `· ${i + 1} of ${total}` : ""}
               </span>
             </DialogTitle>
@@ -160,7 +160,7 @@ export function ReviewMode({ rows, open, onOpenChange }: { rows: OutreachRow[]; 
             aria-valuemax={total}
             aria-valuenow={Math.min(i, total)}
           >
-            <div className="h-0.5 bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
+            <div className="h-0.5 bg-signal transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -179,7 +179,7 @@ export function ReviewMode({ rows, open, onOpenChange }: { rows: OutreachRow[]; 
                         className={cn(
                           "block h-1.5 w-6 rounded-full transition-colors",
                           done[x.id] === "approved" ? "bg-success" : done[x.id] === "skipped" ? "bg-muted-foreground/40" : "bg-muted",
-                          k === i && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+                          k === i && "ring-2 ring-signal ring-offset-2 ring-offset-background",
                         )}
                       />
                     </li>

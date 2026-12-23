@@ -2,14 +2,22 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Theme (redesign, 2026-12-14): neutral surfaces, one accent (indigo), semantic status colours.
-   Surfaces are separated by spacing and hairline borders, not by stacked cards.
-   Status colours are used for small marks (dots, icons, bars); text stays in text colours. */
+/* Design system "Solstice".
+   Idea      It is winter and the goal is a summer internship. Cool is far away, warm is close: a role
+             warms up through --stage-1 (found) to --stage-6 (interview). Nothing else is decorated with
+             those colours, so warmth can be read.
+   Colour    Ink-blue surfaces under one low sun. --signal is the sun: what is selected, linked or
+             yours to do. success / warning / destructive mean state only.
+   Type      One family, Mona Sans, and its width is the voice: .display (narrow) states, normal text
+             reads, .figure (wide) counts. Its tabular digits are not used: they have slashed zeros.
+   Shape     controls 8px, panels 14px, floating layers 16px. A panel is lit from above, not outlined.
+   Motion    One curve. 140ms state, 240ms movement, one entrance per page. See components/motion.tsx.
+             prefers-reduced-motion switches it off. */
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --color-background: var(--background);
@@ -34,11 +42,18 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
+  --color-signal: var(--signal);
+  --color-ground: var(--ground);
+  --color-cool: var(--cool);
+  --color-solid: var(--card-solid);
+  --color-stage-1: var(--stage-1);
+  --color-stage-2: var(--stage-2);
+  --color-stage-3: var(--stage-3);
+  --color-stage-4: var(--stage-4);
+  --color-stage-5: var(--stage-5);
+  --color-stage-6: var(--stage-6);
+  --color-stage-7: var(--stage-7);
+  --color-faint: var(--faint);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -52,109 +67,118 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
-  --shadow-panel: 0 1px 2px 0 oklch(0 0 0 / 4%);
+  --shadow-lit: var(--lit);
+  --shadow-float: var(--float);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 :root {
-  --radius: 0.5rem;
-  --series-email: #257de0;
-  /* Activity heatmap: one hue (indigo), light to dark = less to more. */
-  --heat-1: oklch(0.89 0.05 274);
-  --heat-2: oklch(0.76 0.11 274);
-  --heat-3: oklch(0.6 0.17 274);
-  --heat-4: oklch(0.45 0.2 274);
-  /* Text on a heat cell (opportunity map counts). */
+  --radius: 0.625rem;
+  --ground: oklch(0.955 0.011 245);
+  --background: oklch(0.975 0.007 245);
+  --foreground: oklch(0.24 0.035 258);
+  --card: oklch(1 0 0 / 78%);
+  --card-solid: oklch(0.995 0.002 245);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.55 0.155 42);
+  --primary-foreground: oklch(0.99 0.008 70);
+  --signal: oklch(0.55 0.155 42);
+  --cool: oklch(0.5 0.105 248);
+  --secondary: oklch(0.93 0.012 245);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.93 0.012 245);
+  --muted-foreground: oklch(0.47 0.03 255);
+  --faint: oklch(0.54 0.025 255);
+  --subtle: oklch(0.45 0.05 250 / 5%);
+  --accent: oklch(0.75 0.13 55 / 16%);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.53 0.2 20);
+  --success: oklch(0.5 0.115 160);
+  --warning: oklch(0.56 0.115 85);
+  --info: var(--cool);
+  --border: oklch(0.4 0.05 250 / 13%);
+  --input: oklch(0.4 0.05 250 / 24%);
+  --ring: var(--signal);
+  --lit: inset 0 1px 0 oklch(1 0 0 / 90%), 0 0 0 1px oklch(0.4 0.05 250 / 9%), 0 1px 2px oklch(0.4 0.06 250 / 5%), 0 10px 28px -14px oklch(0.4 0.06 250 / 16%);
+  --float: 0 0 0 1px oklch(0.3 0.05 250 / 10%), 0 24px 56px -12px oklch(0.3 0.06 250 / 30%);
+  --sky: linear-gradient(180deg, oklch(0.9 0.035 245) 0%, oklch(0.945 0.025 235) 45%, oklch(0.965 0.032 65) 100%);
+  --sun: oklch(0.83 0.13 62 / 55%);
+  --stage-1: oklch(0.55 0.115 245);
+  --stage-2: oklch(0.55 0.085 270);
+  --stage-3: oklch(0.56 0.075 335);
+  --stage-4: oklch(0.58 0.115 25);
+  --stage-5: oklch(0.6 0.145 45);
+  --stage-6: oklch(0.62 0.175 42);
+  --stage-7: oklch(0.66 0.02 255);
+  /* Cool to warm = less to more (activity, company map). */
+  --heat-1: oklch(0.89 0.028 245);
+  --heat-2: oklch(0.85 0.065 60);
+  --heat-3: oklch(0.73 0.13 52);
+  --heat-4: oklch(0.52 0.15 42);
   --heat-ink-1: var(--foreground);
   --heat-ink-2: var(--foreground);
-  --heat-ink-3: oklch(1 0 0);
+  --heat-ink-3: oklch(0.2 0.04 45);
   --heat-ink-4: oklch(1 0 0);
-  --series-linkedin: #e0621f; /* light steps validated >= 3:1 on white (dataviz validator) */
-  --series-x: #00a383;
-  --background: oklch(0.99 0.0015 286);
-  --foreground: oklch(0.2 0.008 286);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.008 286);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.008 286);
-  --primary: oklch(0.51 0.21 274);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0.003 286);
-  --secondary-foreground: oklch(0.24 0.008 286);
-  --muted: oklch(0.965 0.003 286);
-  --muted-foreground: oklch(0.5 0.012 286);
-  --subtle: oklch(0.975 0.002 286);
-  --accent: oklch(0.955 0.012 274);
-  --accent-foreground: oklch(0.24 0.008 286);
-  --destructive: oklch(0.56 0.21 27);
-  --success: oklch(0.55 0.14 155);
-  --warning: oklch(0.66 0.16 65);
-  --info: oklch(0.55 0.13 240);
-  --border: oklch(0.925 0.004 286);
-  --input: oklch(0.89 0.006 286);
-  --ring: oklch(0.51 0.21 274);
-  --chart-1: oklch(0.51 0.21 274);
-  --chart-2: oklch(0.55 0.14 155);
-  --chart-3: oklch(0.66 0.16 65);
-  --chart-4: oklch(0.55 0.13 240);
-  --chart-5: oklch(0.56 0.21 27);
-  --sidebar: oklch(0.975 0.002 286);
-  --sidebar-foreground: oklch(0.32 0.01 286);
-  --sidebar-primary: oklch(0.51 0.21 274);
+  /* Channels in charts; each is at least 3:1 on its surface. */
+  --series-email: #257de0;
+  --series-linkedin: #c9541a;
+  --series-x: #008f74;
+  --sidebar: transparent;
+  --sidebar-foreground: oklch(0.4 0.03 255);
+  --sidebar-primary: var(--signal);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.935 0.006 286);
-  --sidebar-accent-foreground: oklch(0.2 0.008 286);
-  --sidebar-border: oklch(0.925 0.004 286);
-  --sidebar-ring: oklch(0.51 0.21 274);
+  --sidebar-accent: oklch(1 0 0 / 75%);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--signal);
 }
 
 .dark {
-  --series-email: #338ced;
-  /* Dark surface: dark to light = less to more. */
-  --heat-1: oklch(0.36 0.07 274);
-  --heat-2: oklch(0.48 0.12 274);
-  --heat-3: oklch(0.62 0.15 274);
-  --heat-4: oklch(0.79 0.11 274);
-  --heat-ink-1: var(--foreground);
-  --heat-ink-2: var(--foreground);
-  --heat-ink-3: oklch(0.145 0.004 286);
-  --heat-ink-4: oklch(0.145 0.004 286);
-  --series-linkedin: #e76624;
-  --series-x: #00a888;
-  --background: oklch(0.145 0.004 286);
-  --foreground: oklch(0.95 0.003 286);
-  --card: oklch(0.175 0.005 286);
-  --card-foreground: oklch(0.95 0.003 286);
-  --popover: oklch(0.2 0.006 286);
-  --popover-foreground: oklch(0.95 0.003 286);
-  --primary: oklch(0.68 0.16 274);
-  --primary-foreground: oklch(0.15 0.01 274);
-  --secondary: oklch(0.23 0.006 286);
-  --secondary-foreground: oklch(0.93 0.003 286);
-  --muted: oklch(0.22 0.006 286);
-  --muted-foreground: oklch(0.69 0.01 286);
-  --subtle: oklch(0.165 0.005 286);
-  --accent: oklch(0.25 0.03 274);
-  --accent-foreground: oklch(0.95 0.003 286);
-  --destructive: oklch(0.68 0.19 22);
-  --success: oklch(0.73 0.15 155);
-  --warning: oklch(0.8 0.14 75);
-  --info: oklch(0.73 0.12 240);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 13%);
-  --ring: oklch(0.68 0.16 274);
-  --chart-1: oklch(0.68 0.16 274);
-  --chart-2: oklch(0.73 0.15 155);
-  --chart-3: oklch(0.8 0.14 75);
-  --chart-4: oklch(0.73 0.12 240);
-  --chart-5: oklch(0.68 0.19 22);
-  --sidebar: oklch(0.13 0.004 286);
-  --sidebar-foreground: oklch(0.8 0.006 286);
-  --sidebar-primary: oklch(0.68 0.16 274);
-  --sidebar-primary-foreground: oklch(0.15 0.01 274);
-  --sidebar-accent: oklch(0.21 0.006 286);
-  --sidebar-accent-foreground: oklch(0.97 0.003 286);
-  --sidebar-border: oklch(1 0 0 / 7%);
-  --sidebar-ring: oklch(0.68 0.16 274);
+  --ground: oklch(0.165 0.024 258);
+  --background: oklch(0.185 0.025 258);
+  --foreground: oklch(0.95 0.012 245);
+  --card: oklch(0.75 0.06 250 / 6.5%);
+  --card-solid: oklch(0.222 0.027 257);
+  --popover: oklch(0.25 0.03 257);
+  --primary: oklch(0.83 0.115 62);
+  --primary-foreground: oklch(0.23 0.05 50);
+  --signal: oklch(0.83 0.115 62);
+  --cool: oklch(0.77 0.085 243);
+  --secondary: oklch(0.75 0.06 250 / 13%);
+  --muted: oklch(0.75 0.06 250 / 12%);
+  --muted-foreground: oklch(0.745 0.03 248);
+  --faint: oklch(0.65 0.03 250);
+  --subtle: oklch(0.8 0.06 250 / 5.5%);
+  --accent: oklch(0.83 0.115 62 / 13%);
+  --destructive: oklch(0.72 0.165 18);
+  --success: oklch(0.79 0.12 162);
+  --warning: oklch(0.86 0.13 95);
+  --border: oklch(0.85 0.05 250 / 11%);
+  --input: oklch(0.85 0.05 250 / 20%);
+  --lit: inset 0 1px 0 oklch(0.9 0.04 250 / 9%), 0 0 0 1px oklch(0.85 0.05 250 / 5%), 0 18px 40px -24px oklch(0.08 0.02 258 / 80%);
+  --float: inset 0 1px 0 oklch(0.95 0.03 250 / 10%), 0 0 0 1px oklch(0.85 0.05 250 / 12%), 0 28px 64px -12px oklch(0.06 0.02 258 / 75%);
+  --sky: linear-gradient(180deg, oklch(0.165 0.03 262) 0%, oklch(0.225 0.042 256) 55%, oklch(0.29 0.045 300 / 70%) 86%, oklch(0.36 0.06 45 / 60%) 100%);
+  --sun: oklch(0.76 0.14 55 / 42%);
+  --stage-1: oklch(0.74 0.1 243);
+  --stage-2: oklch(0.75 0.075 268);
+  --stage-3: oklch(0.76 0.06 335);
+  --stage-4: oklch(0.79 0.085 35);
+  --stage-5: oklch(0.81 0.115 55);
+  --stage-6: oklch(0.8 0.15 55);
+  --stage-7: oklch(0.52 0.025 255);
+  --heat-1: oklch(0.32 0.045 252);
+  --heat-2: oklch(0.45 0.055 40);
+  --heat-3: oklch(0.64 0.105 50);
+  --heat-4: oklch(0.84 0.115 65);
+  --heat-ink-3: oklch(0.17 0.03 45);
+  --heat-ink-4: oklch(0.2 0.04 45);
+  --series-email: #4a9bf0;
+  --series-linkedin: #ee7a3d;
+  --series-x: #1fb498;
+  --sidebar-foreground: oklch(0.77 0.028 248);
+  --sidebar-accent: oklch(0.85 0.06 250 / 10%);
 }
 
 @layer base {
@@ -162,13 +186,15 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground font-sans;
-    font-feature-settings: "ss01", "cv11";
+    @apply bg-ground text-foreground font-sans;
+    letter-spacing: -0.003em;
   }
-  /* Numbers in tables, tiles and charts line up. */
-  table,
-  .tabular {
-    font-variant-numeric: tabular-nums;
+  ::selection {
+    background: color-mix(in oklch, var(--signal) 32%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -189,18 +215,32 @@
   }
 }
 
-/* One look for every data table: quiet header, roomy rows, dividers between rows, edge padding
-   that lines up with the panel. Utilities on a cell still win (components layer < utilities). */
 @layer components {
+  /* Narrow and firm: headlines and titles. Wide: numbers that are the point. */
+  .display {
+    font-stretch: 84%;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+  }
+  .figure {
+    font-stretch: 116%;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
+  /* One look for every data table: quiet header, hairline rows, edges that line up with the panel.
+     Utilities on a cell still win (components layer < utilities). */
   .data-table {
     /* relative: keeps sr-only labels inside the table's scroll box on narrow screens */
-    @apply relative w-full text-sm;
+    @apply relative w-full text-[13px];
   }
   .data-table thead th {
-    @apply border-b px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted-foreground;
+    @apply h-10 border-b px-3 text-left text-xs font-normal whitespace-nowrap text-muted-foreground;
   }
   .data-table tbody td {
     @apply px-3 py-2.5 align-top;
+  }
+  .data-table tbody tr {
+    @apply transition-colors duration-100 hover:bg-subtle;
   }
   .data-table tbody tr + tr {
     @apply border-t;
@@ -212,6 +252,11 @@
   .data-table th:last-child,
   .data-table td:last-child {
     @apply pr-4;
+  }
+  /* Long lists: rows off screen are not laid out until they are near. */
+  .row-lazy {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
   }
 }
 
@@ -235,4 +280,109 @@
   animation:
     reply-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
     reply-ring 1400ms 300ms ease-out 2;
+}
+
+/* The light behind every page: a low sun beyond the top right corner. It drifts by a few pixels a
+   minute and is one composited layer. */
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -20;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--ground), var(--background) 40%);
+  pointer-events: none;
+}
+.atmosphere::before {
+  content: "";
+  position: absolute;
+  top: -38vmax;
+  right: -22vmax;
+  width: 70vmax;
+  height: 62vmax;
+  background: radial-gradient(closest-side, var(--sun), transparent);
+  opacity: 0.32;
+  animation: drift 60s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  to {
+    transform: translate3d(-6vmax, 3vmax, 0);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sheen {
+  to {
+    background-position: -120% 0;
+  }
+}
+@keyframes beat {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, currentColor 55%, transparent);
+  }
+  35%,
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+.page-in {
+  animation: settle 220ms var(--ease-out) backwards;
+}
+/* Entrance on first paint; --i staggers it. The last item starts within a third of a second. */
+.rise {
+  animation: rise 460ms var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 9) * 34ms);
+}
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 620ms var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 12) * 40ms);
+}
+.beat {
+  animation: beat 2.8s ease-out infinite;
+}
+[data-slot="skeleton"] {
+  background: linear-gradient(100deg, var(--muted) 40%, color-mix(in oklch, var(--muted), var(--foreground) 7%) 50%, var(--muted) 60%) 120% 0 / 220% 100%;
+  animation: sheen 1.5s ease-in-out infinite;
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--vx) var(--vy));
+  }
+  to {
+    clip-path: circle(150vmax at var(--vx) var(--vy));
+  }
+}
+/* Clicks go through to the page while the theme spreads. */
+::view-transition {
+  pointer-events: none;
+}
+:root[data-theming]::view-transition-old(root) {
+  animation: none;
+}
+:root[data-theming]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: reveal 340ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* No drift, no beat, no sheen: a loop cut to 0.01ms would flicker. */
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere::before,
+  .beat,
+  [data-slot="skeleton"] {
+    animation: none !important;
+  }
 }

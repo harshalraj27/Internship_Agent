@@ -1,12 +1,12 @@
 "use client";
-// Today's top half: the status strip, the approval queue (a list with a reading pane on wide
+// The approval queue (a list with a reading pane on wide
 // screens, rows that expand on small ones; reading the whole email records it as opened, and only
 // opened emails can be ticked for "Approve selected"), and the approved list with Undo.
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ChevronDown, ChevronRight, Clock, Inbox, Keyboard, KeyRound, MailCheck, MailOpen, RefreshCw, RotateCcw, Send } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Clock, Keyboard, KeyRound, MailCheck, MailOpen, RefreshCw, RotateCcw } from "lucide-react";
 
 import {
   AlertDialog,
@@ -22,41 +22,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApprovalCard, useApprove, type CardMode } from "@/components/outreach";
-import { Dot, Empty, Pill, type Tone } from "@/components/ui";
-import { SKIP_REASONS, approveBulk, cancelOutreach, reconnectGmail, type OutreachRow, type SkipReason, type Today } from "@/lib/api";
+import { Dot, Empty, Notice, Pill } from "@/components/ui";
+import { SKIP_REASONS, approveBulk, cancelOutreach, reconnectGmail, type OutreachRow, type SkipReason } from "@/lib/api";
+import { useWide } from "@/components/use-wide";
 import { cn } from "@/lib/utils";
 
-function Metric({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  tone,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: React.ReactNode;
-  sub?: React.ReactNode;
-  tone?: Tone;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0 bg-card px-4 py-3.5">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Icon aria-hidden className="size-3.5" />
-        <span className="truncate">{label}</span>
-        {tone && <Dot tone={tone} className="ml-auto" />}
-      </div>
-      <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
-      {sub && <div className="mt-0.5 truncate text-xs text-muted-foreground">{sub}</div>}
-      {children}
-    </div>
-  );
-}
-
 // Starts `ia gmail auth` on this PC: Google's consent page opens in your browser.
-function ReconnectGmail() {
+export function ReconnectGmail() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: reconnectGmail,
@@ -67,75 +39,22 @@ function ReconnectGmail() {
     onError: (e) => toast.error((e as Error).message),
   });
   return (
-    <Button size="xs" variant="link" className="h-auto p-0 text-xs" disabled={m.isPending} onClick={() => m.mutate()}>
-      <RefreshCw /> Re-connect
+    <Button size="sm" variant="outline" disabled={m.isPending} onClick={() => m.mutate()}>
+      <RefreshCw /> Reconnect Gmail
     </Button>
   );
 }
 
-// Gmail access in Testing mode lasts 7 days; warn in the strip at 3 days, with a banner at 2.
+// Gmail access in Testing mode lasts 7 days; the sidebar warns at 3 days, with a banner at 2.
 export const GMAIL_WARN_DAYS = 3;
 export const GMAIL_BANNER_DAYS = 2;
 
 export function GmailBanner({ days }: { days: number | null | undefined }) {
   if (days == null || days > GMAIL_BANNER_DAYS) return null;
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm">
-      <KeyRound aria-hidden className="size-4 text-warning" />
-      <span>
-        Gmail access runs out in <b>{days} day{days === 1 ? "" : "s"}</b>. Sending and syncing stop after that.
-      </span>
-      <span className="ml-auto">
-        <ReconnectGmail />
-      </span>
-    </div>
-  );
-}
-
-export function StatusStrip({ t, gmailDays }: { t: Today; gmailDays: number | null | undefined }) {
-  const pct = Math.min(100, Math.round((t.sent_today / Math.max(1, t.daily_cap)) * 100));
-  const [w0, w1] = t.send_window;
-  const low = gmailDays != null && gmailDays <= GMAIL_WARN_DAYS;
-  return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-panel lg:grid-cols-4">
-      <Metric icon={Send} label="Sent today" value={<>{t.sent_today}<span className="text-base font-normal text-muted-foreground"> / {t.daily_cap}</span></>}>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={t.sent_today} aria-valuemax={t.daily_cap} aria-label="Sent today">
-          <div className="h-1 rounded-full bg-primary" style={{ width: `${pct}%` }} />
-        </div>
-      </Metric>
-      <Metric icon={Inbox} label="Waiting for you" value={t.awaiting_approval.length} sub="drafts to review" tone={t.awaiting_approval.length ? "warning" : undefined} />
-      <Metric
-        icon={Clock}
-        label="Approved, not sent"
-        value={t.approved.length}
-        sub={t.approved.length ? `next: ${t.next_send}` : t.in_window ? `window open ${w0}–${w1}` : `window ${w0}–${w1} IST (closed now)`}
-      />
-      <Metric
-        icon={KeyRound}
-        label="Gmail access"
-        tone={low ? "warning" : gmailDays != null ? "success" : undefined}
-        value={gmailDays == null ? "—" : <>{gmailDays}<span className="text-base font-normal text-muted-foreground"> days</span></>}
-        sub={t.setup.gmail_account ?? "not connected"}
-      >
-        <div className="mt-1">
-          <ReconnectGmail />
-        </div>
-      </Metric>
-    </div>
-  );
-}
-
-// Wide screens (xl) show the queue as a list with a reading pane; smaller ones expand in place.
-const WIDE = "(min-width: 1280px)";
-function useWide() {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = window.matchMedia(WIDE);
-      m.addEventListener("change", cb);
-      return () => m.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
+    <Notice icon={<KeyRound />} title={days <= 0 ? "Gmail access has expired" : `Gmail access runs out in ${days} day${days === 1 ? "" : "s"}`} action={<ReconnectGmail />}>
+      Sending and syncing stop without it.
+    </Notice>
   );
 }
 
@@ -161,8 +80,11 @@ function QueueRow({
   onCheck: (v: boolean) => void;
 }) {
   const ref = useRef<HTMLLIElement>(null);
+  const was = useRef(focused);
   useEffect(() => {
-    if (focused) ref.current?.scrollIntoView({ block: "nearest" });
+    // Only when the selection moves: opening the page must not scroll past the briefing.
+    if (focused && !was.current) ref.current?.scrollIntoView({ block: "nearest" });
+    was.current = focused;
   }, [focused]);
   const dups = r.dup_warnings ?? [];
   return (
@@ -174,7 +96,7 @@ function QueueRow({
         open ? "bg-accent/60" : focused ? "bg-subtle" : "hover:bg-subtle",
       )}
     >
-      {focused && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-primary" />}
+      {focused && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-signal" />}
       <div className="flex items-start gap-3 px-4 py-3">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -192,8 +114,8 @@ function QueueRow({
         <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-start gap-3 text-left" aria-expanded={open}>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-sm font-medium">{r.company_name}</span>
-              <span className="text-sm text-muted-foreground">{r.contact_name}</span>
+              <span className="text-[13px] font-medium">{r.company_name}</span>
+              <span className="text-[13px] text-muted-foreground">{r.contact_name}</span>
               {r.opened && <Pill tone="success">opened</Pill>}
               {dups.length > 0 && (
                 <span title={dups.join("\n")}>
@@ -201,12 +123,12 @@ function QueueRow({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 truncate text-sm text-foreground/85">{r.subject}</div>
-            {!(open || split) && <div className="truncate text-sm text-muted-foreground">{r.preview}</div>}
+            <div className="mt-0.5 truncate text-[13px] text-foreground/85">{r.subject}</div>
+            {!(open || split) && <div className="truncate text-[13px] text-muted-foreground">{r.preview}</div>}
             {r.last_error && <div className="mt-1 text-xs text-destructive">Last send attempt: {r.last_error}</div>}
           </div>
           {split ? (
-            <ChevronRight aria-hidden className={cn("mt-1 size-4 shrink-0 text-muted-foreground", open && "text-primary")} />
+            <ChevronRight aria-hidden className={cn("mt-1 size-4 shrink-0 text-muted-foreground", open && "text-signal")} />
           ) : (
             <ChevronDown aria-hidden className={cn("mt-1 size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
           )}
@@ -374,7 +296,7 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 border-b px-4 py-2.5">
-        <label className={cn("flex items-center gap-2 text-sm", opened.length === 0 && "text-muted-foreground")}>
+        <label className={cn("flex items-center gap-2 text-[13px]", opened.length === 0 && "text-muted-foreground")}>
           <Checkbox
             checked={allOpenedChosen}
             disabled={opened.length === 0}
@@ -390,7 +312,7 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
         </Button>
       </div>
       {help && (
-        <div className="grid gap-x-6 gap-y-1 border-b bg-subtle px-4 py-3 text-sm sm:grid-cols-2">
+        <div className="grid gap-x-6 gap-y-1 border-b bg-subtle px-4 py-3 text-[13px] sm:grid-cols-2">
           {KEYS.map(([k, v]) => (
             <div key={k} className="flex gap-2">
               <kbd className="w-24 shrink-0 font-mono text-xs text-foreground">{k}</kbd>
@@ -406,7 +328,7 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
             {open !== null && rows.some((r) => r.id === open) ? (
               <ApprovalCard key={open} id={open} bare mode={mode} onMode={setMode} />
             ) : (
-              <div className="grid h-full min-h-64 place-items-center text-center text-sm text-muted-foreground">
+              <div className="grid h-full min-h-64 place-items-center text-center text-[13px] text-muted-foreground">
                 <div>
                   <MailOpen aria-hidden className="mx-auto mb-2 size-5 text-muted-foreground/70" />
                   Pick an email on the left to read it.
@@ -432,7 +354,7 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
               the daily cap. You can undo each one until it is sent.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="max-h-64 space-y-2 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
+          <ul className="max-h-64 space-y-2 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-[13px]">
             {chosen.map((r) => (
               <li key={r.id}>
                 <div className="flex justify-between gap-3">
@@ -465,13 +387,13 @@ export function ApprovedList({ rows }: { rows: OutreachRow[] }) {
   return (
     <ul className="divide-y">
       {rows.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[13px]">
           <Dot tone="accent" />
           <Link href={`/outreach/${r.id}`} className="font-medium hover:underline">
             {r.company_name}
           </Link>
           <span className="min-w-0 truncate text-muted-foreground">{r.contact_name}</span>
-          <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
             <Clock aria-hidden className="size-3.5" /> {r.send_label}
           </span>
           <Button size="sm" variant="ghost" disabled={undo.isPending} onClick={() => undo.mutate(r.id)}>

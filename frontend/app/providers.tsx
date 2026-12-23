@@ -8,6 +8,7 @@ import { ThemeProvider, useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
+import { MotionRoot } from "@/components/motion";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 function ThemeFromUrl() {
@@ -24,11 +25,11 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } }),
   );
   return (
-    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <ThemeFromUrl />
       <QueryClientProvider client={client}>
         <TooltipProvider delayDuration={200}>
-          {children}
+          <MotionRoot>{children}</MotionRoot>
           <Toaster position="bottom-right" richColors closeButton />
         </TooltipProvider>
       </QueryClientProvider>

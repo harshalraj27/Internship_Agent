@@ -8,7 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Check, ExternalLink, GraduationCap, Minus } from "lucide-react";
 import { getCompanyFit, setCompanyAlumni, type CompanyFit } from "@/lib/api";
-import { Pill, Section, type Tone } from "@/components/ui";
+import { Pill, Section, Meter, type Tone } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,17 +22,16 @@ export const ZONE: Record<string, { label: string; tone: Tone; hint: string }> =
 };
 
 const SIGNAL_LABEL: Record<string, string> = {
-  ft_roles_india: "FT roles in India",
+  ft_roles_india: "Full-time roles in India",
   india_presence: "India presence",
   intern_history: "Intern history",
   skill_overlap: "Skill overlap",
 };
 
 // Bar with its own label and value, so the number is never colour-only.
-function Meter({ label, value, max, text, faint }: { label: string; value: number; max: number; text: string; faint?: boolean }) {
-  const pct = max > 0 ? Math.round((Math.max(0, Math.min(value, max)) / max) * 100) : 0;
+function MeterRow({ label, value, max, text, faint }: { label: string; value: number; max: number; text: string; faint?: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 sm:grid-cols-[minmax(0,10rem)_auto_minmax(0,1fr)] text-[13px]">
       <span className={cn("truncate", faint && "text-muted-foreground")}>{label}</span>
       <div
         role="meter"
@@ -41,11 +40,11 @@ function Meter({ label, value, max, text, faint }: { label: string; value: numbe
         aria-valuemax={max}
         aria-valuenow={value}
         aria-valuetext={text}
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        className="flex"
       >
-        <div className={cn("h-full rounded-full", faint ? "bg-muted-foreground/45" : "bg-primary")} style={{ width: `${pct}%` }} />
+        <Meter value={max > 0 ? value / max : 0} tone={faint ? "muted" : "signal"} className="w-24" />
       </div>
-      <span className="text-xs text-muted-foreground tabular-nums">{text}</span>
+      <span className="text-xs text-muted-foreground max-sm:col-span-2 sm:text-right">{text}</span>
     </div>
   );
 }
@@ -55,7 +54,7 @@ function FitPanel({ f }: { f: CompanyFit }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-2xl font-semibold tracking-tight tabular-nums">
+        <p className="figure text-3xl">
           {f.fit}
           <span className="text-base font-normal text-muted-foreground"> / 4</span>
         </p>
@@ -65,13 +64,13 @@ function FitPanel({ f }: { f: CompanyFit }) {
         <span className="text-xs text-muted-foreground">1 for a target domain + matched skills, up to 3</span>
       </div>
       <div className="space-y-2.5">
-        <Meter
+        <MeterRow
           label="Target domain"
           value={f.domain_target ? 1 : 0}
           max={1}
           text={f.domain ? `${f.domain.replaceAll("_", " ")}${f.domain_target ? "" : " (not a target)"}` : "not classified"}
         />
-        <Meter label="Matched skills" value={skills} max={3} text={`${f.skills.length} of ${f.skills_found} found`} />
+        <MeterRow label="Matched skills" value={skills} max={3} text={`${f.skills.length} of ${f.skills_found} found`} />
       </div>
       {f.domain_quote && (
         <blockquote className="border-l-2 pl-3 text-xs text-muted-foreground">“{f.domain_quote}”</blockquote>
@@ -87,10 +86,10 @@ function FitPanel({ f }: { f: CompanyFit }) {
                     href={`/profile#project-${encodeURIComponent(s.projects[0])}`}
                     title={`Confirmed in: ${s.project_names.join(", ")}`}
                     aria-label={`${s.skill}, confirmed in ${s.project_names.join(", ")}`}
-                    className="inline-flex h-6 items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 text-xs font-medium hover:border-primary/60 hover:bg-primary/10"
+                    className="inline-flex h-6 items-center gap-1.5 rounded-md bg-accent px-2 text-xs font-medium hover:bg-signal/20"
                   >
                     {s.skill}
-                    <span className="max-w-48 truncate font-normal text-muted-foreground">· {s.project_names[0]}</span>
+                    <span className="max-w-48 truncate font-normal text-muted-foreground">{s.project_names[0]}</span>
                     {s.project_names.length > 1 && (
                       <span className="font-normal text-muted-foreground">+{s.project_names.length - 1}</span>
                     )}
@@ -98,7 +97,7 @@ function FitPanel({ f }: { f: CompanyFit }) {
                 ) : (
                   <span
                     title="Confirmed claim, not tied to a project"
-                    className="inline-flex h-6 items-center rounded-full border px-2.5 text-xs text-muted-foreground"
+                    className="inline-flex h-6 items-center rounded-md border px-2 text-xs text-muted-foreground"
                   >
                     {s.skill}
                   </span>
@@ -114,7 +113,7 @@ function FitPanel({ f }: { f: CompanyFit }) {
           {f.signals
             .filter((s) => s.key !== "skill_overlap")
             .map((s) => (
-              <Meter
+              <MeterRow
                 key={s.key}
                 faint
                 label={SIGNAL_LABEL[s.key] ?? s.key}
@@ -157,21 +156,21 @@ function Ladder({ f }: { f: CompanyFit }) {
           <li
             key={lvl}
             aria-current={here ? "step" : undefined}
-            className={cn("grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 rounded-md px-2 py-1.5", here && "bg-primary/7 ring-1 ring-primary/25")}
+            className={cn("grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 rounded-md px-2 py-1.5", here && "bg-signal/7 ring-1 ring-signal/25")}
           >
             <span
               aria-hidden
               className={cn(
-                "mt-0.5 grid size-5 place-items-center rounded-full border text-[11px] font-semibold tabular-nums",
-                reached ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
+                "mt-0.5 grid size-5 place-items-center rounded-full border text-[11px] font-semibold",
+                reached ? "border-signal bg-signal text-primary-foreground" : "text-muted-foreground",
               )}
             >
               {lvl}
             </span>
-            <div className="min-w-0 text-sm">
+            <div className="min-w-0 text-[13px]">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={cn(here ? "font-medium" : reached ? "" : "text-muted-foreground")}>{LEVEL_TEXT[lvl]}</span>
-                {here && <span className="text-xs text-primary">here</span>}
+                {here && <span className="text-xs text-signal">here</span>}
               </div>
               {ev.length > 0 && (
                 <ul className="mt-1 space-y-0.5">
@@ -275,10 +274,10 @@ function AlumniBadge({ id, f }: { id: string; f: CompanyFit }) {
 
 export function FitAndReach({ id }: { id: string }) {
   const q = useQuery({ queryKey: ["fit", id], queryFn: () => getCompanyFit(id) });
-  if (q.error) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
+  if (q.error) return <p className="text-[13px] text-destructive">{(q.error as Error).message}</p>;
   const f = q.data;
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2">
       <Section title="Why it fits">{f ? <FitPanel f={f} /> : <Skeleton className="h-40" />}</Section>
       <Section title="How you can reach them" action={f && <AlumniBadge id={id} f={f} />}>
         {f ? <Ladder f={f} /> : <Skeleton className="h-40" />}
