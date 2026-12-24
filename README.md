@@ -256,7 +256,8 @@ uv run python -c "import sqlite3; s = sqlite3.connect('../data/ia.db'); d = sqli
 | Discovery | `discovered_companies`, `discovery_fetches`, `hn_posts`, `contact_evidence`, `x_posts`, `daily_runs` | contact evidence stores the URL and exact quote where an address was found |
 
 **Upgrade order.** Stop the dashboard and pause the `InternshipAgent` tasks in Task Scheduler, back up,
-switch the code, `uv sync`, `uv run alembic upgrade head`, `uv run ia doctor`, then start them again.
+switch the code, `uv sync`, `uv run alembic upgrade head`, `npm ci` in `frontend/`, `uv run ia doctor`,
+then start them again.
 The tasks run whatever code is in this folder, so do not leave new code there without its migration.
 
 **Going back.** With everything stopped, switch to the old code, move `ia.db`, `ia.db-wal` and `ia.db-shm`
