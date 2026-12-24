@@ -301,11 +301,10 @@ def decision(session: Session, cfg: Config, opp: Opportunity) -> Decision:
                         summary="Not checked yet. The next daily run checks it.")  # fmt: skip
     jd = stored_text(opp)
     found = [_eligibility(opp, r, jd) for r in json.loads(el.reasons_json)]
-    asked = {q for f in found for q in f.evidence}
     found += [Finding(rule="education_note", requirement="Studies the posting mentions",
                       state="not_a_requirement", effect="none", reason=why, evidence=[s],
                       evidence_note=None, action=None)
-              for why, s in eligibility.education_notes(jd) if s not in asked]  # fmt: skip
+              for why, s in eligibility.education_notes(jd)]  # fmt: skip
     found.append(_deadline(opp, jd, queue.local_day_start(cfg).date()))
     found += _preparation(cfg, opp, m, el, jd, found)
     found += _lost(cfg, opp, m, jd) if m else []

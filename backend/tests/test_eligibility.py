@@ -421,3 +421,127 @@ def test_long_wishes_and_many_conditions_stay_bounded(text):
     assert len(eligibility.unread_studies(text)) <= 10
     assert len(eligibility.education_notes(text)) <= 10
     assert time.perf_counter() - start < 20
+
+
+# e7: a preference reaches no further than its own phrase, and another way in is shown as one
+
+
+@pytest.mark.parametrize("line", [
+    "Must be a rising senior, final-year students preferred",
+    "Currently pursuing a graduate degree, with PhD candidates preferred",
+    "Currently pursuing a graduate degree, with PhD candidates preferred, in electrical "
+    "engineering, power system engineering, or a related field.",
+    # other education levels and conditions
+    "Must be enrolled in a Master's program, PhD candidates preferred.",
+    "You must study at TU Munich, master's students preferred.",
+    "Must be writing your thesis, students from TU Munich preferred.",
+    "You must be a law student, candidates with Python preferred.",
+    "You are a rising senior, international students preferred.",
+    # other words of preference and other punctuation
+    "Must be a rising senior; final-year students preferred.",
+    "Must be a rising senior – final-year students are preferred.",
+    "Must be a rising senior - final-year students desired.",
+    "Must be a rising senior (final-year students preferred).",
+    "Must be a rising senior, final-year students are a plus.",
+    "Must be a rising senior, ideally a final-year student.",
+    "Must be a rising senior, preferred majors: physics.",
+    "Must be a rising senior, nice to have: Go.",
+    # the preference first
+    "Final-year students preferred, must be a rising senior.",
+    "PhD candidates preferred; must be a rising senior.",
+    "PhD candidates preferred, currently a rising senior.",
+    "Python is a plus, enrolled in a PhD program.",
+    # more than one of either
+    "Must be a rising senior and enrolled at ETH Zurich, PhD candidates preferred.",
+    "Must be a rising senior, final-year students preferred, PhD candidates a plus.",
+    "Must be enrolled in an engineering, math, or physics PhD program, Python preferred.",
+])  # fmt: skip
+def test_a_preference_never_hides_the_condition_beside_it(line):
+    status, reasons = check(f"{GRAD}\n{line}", "Pune, India")
+    assert status == "unknown"
+    # which of the two rules names it depends on whether only postgraduates are asked for
+    assert line in [reasons[r].quote for r in ("education_unclear", "degree_level")
+                    if r in reasons and reasons[r].verdict == "UNCERTAIN"]  # fmt: skip
+    assert all(line != s or "only a preference" in why or "another route" in why
+               for why, s in eligibility.education_notes(line))  # fmt: skip
+
+
+def test_all_conditions_of_a_mixed_sentence_are_kept():
+    line = "Must be a rising senior and enrolled at ETH Zurich, PhD candidates preferred."
+    (reason,) = eligibility.unread_studies(line)
+    assert "named university" in reason.reason and "year of study" in reason.reason
+    assert "postgraduate" not in reason.reason  # that is the preference
+
+
+def test_the_preference_in_a_mixed_sentence_is_named_by_its_own_words():
+    line = "Must be a rising senior, final-year students preferred"
+    assert eligibility.education_notes(line) == [
+        ("only a preference: “final-year students preferred”", line)]  # fmt: skip
+
+
+@pytest.mark.parametrize("line", [
+    "Master's, PhD candidates preferred.",
+    "Rising seniors, final-year students and PhD candidates preferred.",
+    "Master's students, PhD candidates and postdocs preferred.",
+    "A Master's in CS, statistics, or a related field preferred.",
+    "Must be enrolled in a bachelor's program, junior and senior standing preferred.",
+    "Must be enrolled in a bachelor's program, master's in CS, statistics, or a related field "
+    "preferred.",
+    "Currently enrolled in a bachelor's program, with PhD candidates preferred.",
+    "If you are pursuing a PhD, that is a plus.",
+    "Students currently pursuing a Master's degree are preferred.",
+    "Ideally, you are currently pursuing a PhD.",
+    "Ideally a CS major, pursuing a PhD.",
+    "A PhD is preferred, not required.",
+    "A PhD, preferred.",
+])  # fmt: skip
+def test_a_list_that_is_only_preferred_is_still_no_condition(line):
+    assert check(f"{GRAD}\n{line}", "Pune, India")[0] == "eligible"
+
+
+@pytest.mark.parametrize("jd, ways", [
+    ("Must be a rising senior, or equivalent experience.", ["or equivalent experience"]),
+    ("Must be a rising senior.\nOr equivalent experience.", ["Or equivalent experience"]),
+    ("Must be a rising senior.\nOr you have equivalent experience.",
+     ["Or you have equivalent experience"]),
+    ("Must be a rising senior; or you have equivalent experience.",
+     ["or you have equivalent experience"]),
+    ("You’re enrolled full time in Computer Science as a rising undergraduate senior or a "
+     "master’s student, or you have equivalent experience.",
+     ["or you have equivalent experience"]),
+    ("Must be a graduate student, or equivalent practical experience, or self-taught.",
+     ["or equivalent practical experience", "or self-taught"]),
+])  # fmt: skip
+def test_another_way_in_is_shown_apart_and_the_condition_stays(jd, ways):
+    status, reasons = check(f"{GRAD}\n{jd}", "Pune, India")
+    assert status == "unknown"  # the condition is not dropped
+    assert "it also names another route" in reasons["education_unclear"].reason
+    assert [why for why, _ in eligibility.education_notes(jd)] == [
+        f"another route the posting names: “{way}”" for way in ways]  # fmt: skip
+
+
+@pytest.mark.parametrize("jd", [
+    "Must hold a Master's degree or equivalent degree.",
+    "PhD, or foreign equivalent, is required.",
+    "Must be a graduate student with experience in Python or equivalent experience in R.",
+    "Must be a graduate student; 2 years of Python or equivalent experience.",
+    "Must be a graduate student and have equivalent experience.",
+    "Must be a graduate student, or equivalent experience preferred.",
+    "Must be a graduate student, or equivalent experience is not accepted.",
+    "Must be a graduate student.\n3 years of Go.\nOr equivalent experience.",
+    "Must be a graduate student; only applicants with a work permit will be considered.",
+    "Must be a graduate student, only applicants with a work permit will be considered.",
+])  # fmt: skip
+def test_wording_that_only_looks_like_another_way_in(jd):
+    (reason,) = eligibility.unread_studies(jd)
+    assert "another route" not in reason.reason
+    assert not [why for why, _ in eligibility.education_notes(jd) if "another route" in why]
+
+
+def test_only_a_real_way_in_softens_a_postgraduate_only_posting():
+    firm = "Currently pursuing a PhD in Computer Science"
+    assert check(f"{firm}.")[0] == "ineligible"
+    assert check(f"{firm}, or you have equivalent experience.")[0] == "unknown"
+    assert check(f"{firm}.\nOr you have equivalent experience.")[0] == "unknown"
+    limit = "only applicants with a permit will be considered."
+    assert check(f"{firm}; {limit}")[0] == "ineligible"

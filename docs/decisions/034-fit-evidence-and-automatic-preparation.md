@@ -94,7 +94,7 @@ Against e1, the rules of the live app on 2026-12-24, 22 of the 103 change. All w
 A US-only paragraph in a posting for another country can still be read as a rule. Start dates outside the
 summer are noticed only in the title.
 
-## Education conditions no rule can decide (versions e5 and e6)
+## Education conditions no rule can decide (versions e5 to e7)
 
 **Context.** "This one is for people deep into their dissertation." and "You study at TU Munich." came out
 "eligible". The two education rules read a sentence only if it has a listed study word ("pursuing",
@@ -154,6 +154,23 @@ flag goes: Bitmovin is no longer held back by it, and stays "unknown" for its lo
 On the public postings, 13 more are "unknown" (the 13 misses the audit had found) and Bitmovin is no longer
 flagged; the other 497 are unchanged. The wordings were written against these same postings, so this is not
 a measure of how many conditions are missed elsewhere.
+
+**What e7 fixes.** Two defects that a browser audit of e6 found.
+
+- **A preference reaches no further than its own phrase.** "Must be a rising senior, final-year students
+  preferred" lost its condition: e6 would not split a sentence when the preferred part held a word such as
+  "students" or "candidates", so all of it became the wish. Now the wish is the last phrase before the word
+  of preference, or the whole list that phrase ends ("statistics, or a related field"). It never reaches
+  over words that put a condition ("must", "pursuing", "enrolled", "you are"). Both parts are shown, the
+  preference by its own words.
+- **"Or you have equivalent experience" is another route**, also as a sentence of its own after the
+  condition. It is quoted under "Also checked" and the condition stays. "Or equivalent degree", equivalent
+  experience in a skill, and "only applicants with a permit will be considered" are not routes. An
+  equivalent-experience route turns "ineligible" for a postgraduate-only posting into "unknown", as before.
+
+**Result of e7 against e6.** No verdict and none of the five answers changes on the 103 stored jobs, the 875
+public postings or 2,100 other public job ads. One posting gains a condition (ISO New England, already
+"unknown"), one gains a route (Forward Networks), and three no longer call an equivalent degree a route.
 
 **Limits.** These are patterns, so a condition in yet another form can still be missed, and a mention can be
 flagged by mistake; the second costs the owner one sentence to read. A minimum number of completed years ("at

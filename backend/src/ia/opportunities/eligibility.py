@@ -17,7 +17,7 @@ from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
 from ia.opportunities import roles
 
-RULES_VERSION = "e6"
+RULES_VERSION = "e7"
 _ORDER = {"ELIGIBLE": 0, "UNCERTAIN": 1, "INELIGIBLE": 2}
 _BRANCH = re.compile(
     r"\b(computer science|computer engineering|software engineering|electrical|"
@@ -58,10 +58,16 @@ _PLACES = {
     "Belgium": r"belgium|belgian", "Qatar": r"qatari?", "the UAE": r"UAE|emirat(?:es|i)",
 }  # fmt: skip
 _OPTIONAL = re.compile(r"\b(preferred|nice to have|is a plus|bonus|ideally)\b", re.I)
-_OTHER_ROUTE = re.compile(r"\bor (?:\w+ )?(?:equivalent|comparable) (?:\w+ ){0,2}experience\b|"
-                          r"\bor\b[^.;]{0,20}\bself-taught\b", re.I)  # fmt: skip
+# "or equivalent experience", "or you have equivalent experience"; not "or equivalent degree", and
+# not "or equivalent experience is not accepted"
+_EXPERIENCE = (
+    r"\bor,? (?:alternatively,? )?(?:(?:you|candidates?|applicants?|those|who|can|have|has|hold|"
+    r"possess|bring|demonstrate|show|with|through|an?|the|your) ){0,5}(?:\w+ )?"
+    r"(?:equivalent|comparable) (?:\w+ ){0,5}(?:experience|expertise|background)\b"
+    r"(?! (?:(?:is|are|will|does|do|can|may) ?(?:not|n['’]t)|cannot|won['’]t|isn['’]t)\b)")
+_OTHER_ROUTE = re.compile(rf"{_EXPERIENCE}|\bor\b[^.;]{{0,20}}\bself-taught\b", re.I)
 _SCHOOL = r"(?:universit(?:y|ies)|colleges?|institutions?|schools?|degree program(?:me)?s?)"
-# Education conditions that `studies` cannot decide (e5, e6), the most restrictive
+# Education conditions that `studies` cannot decide (e5 to e7), the most restrictive
 # first. Each pattern is a condition put to the applicant, never a bare keyword: "work with
 # researchers from Stanford University" matches none.
 _POST = (r"\b(?:[Mm]aster['’]?s\b(?!\s+of\b)|Masters?['’]?\s+(?:degree|student)|M\.?\s?Tech\b|"
@@ -171,18 +177,33 @@ _WISH_IN_BRACKETS = re.compile(
     r"\(\s*(?:strongly |highly )?(?:preferred|optional|desired|ideally|nice to have|"
     r"a plus)\s*\)", re.I)  # fmt: skip
 _FORWARD = re.compile(r"ideally|preferabl[ey]", re.I)  # speaks of what follows it
-_JOINT = re.compile(r",|\b(?:and|with)\b|[–—]|\s-\s", re.I)
+# Words that put a condition to the applicant whatever follows; "students" alone may be part of a
+# list of people who are all only preferred.
+_STATES = re.compile(r"\b(?:must|required|requires?|only|pursuing|enrol?led|seeking|looking for|"
+                     r"studying|you are|you['’]re|currently|need to|have to|minimum|"
+                     r"at least)\b", re.I)  # fmt: skip
+_JOINT = re.compile(r"[,;]|\b(?:and|with)\b|[–—]|\s-\s", re.I)
 # where a condition starts again after a wish: "German is a plus, and a PhD is required"
-_AGAIN = re.compile(r"^(?=[^,]{0,30}\bmust\b)|(?:,|\band\b|[–—])(?=[^,]{0,60}\b(?:must|"
-                    r"required|only|have to|need to|currently|enrol?led at)\b)", re.I)  # fmt: skip
+_AGAIN_WORDS = r"must|required|only|have to|need to|currently|enrol?led at"
+_AGAIN = re.compile(rf"^(?=[^,]{{0,30}}\bmust\b)|(?:[,;]|\band\b|[–—]|\s-\s)"
+                    rf"(?=[^,;]{{0,60}}\b(?:{_AGAIN_WORDS}|pursuing|enrol?led|you are|"
+                    r"you['’]re|seeking|looking for|"
+                    r"minimum)\b)", re.I)  # fmt: skip
+# "Ideally a CS major, pursuing a PhD" goes on with the wish
+_AGAIN_FORWARD = re.compile(rf"^(?=[^,]{{0,30}}\bmust\b)|(?:[,;]|\band\b|[–—]|\s-\s)"
+                            rf"(?=[^,;]{{0,60}}\b(?:{_AGAIN_WORDS})\b)", re.I)
 # "Undergraduates need not apply" does not open the job to them.
 _BARRED = re.compile(r"\b(?:undergrad\w*|bachelor\S*(?: students?)?)\s+(?:students?\s+)?"
                      r"(?:(?:are|is|will|may|need)\s+)?(?:not|cannot|can['’]t|won['’]t)\b",
                      re.I)  # fmt: skip
 _ROUTE = re.compile(
-    r"\bor (?:an? )?(?:\w+ )?(?:equivalent|comparable)\b|\bself-taught\b|"
+    rf"{_EXPERIENCE}|\bor\b[^.;]{{0,20}}\bself-taught\b|"
     r"\bor recent(?:ly)? grad\w+|\b(?:will|may) (?:also )?(?:be )?consider(?:ed)?\b|"
     r"\b(?:undergrad\w*|BS|seniors?) welcome\b", re.I)  # fmt: skip
+_YEARS = re.compile(r"\b(?:juniors?|seniors?|sophomores?|undergrad\w*|graduates?)\b", re.I)
+# "experience in Python or equivalent experience in R" is about the skill, not about the degree
+_SKILL = re.compile(r"\b(?:experience|knowledge|proficien\w+|familiar\w*|skills?|expertise|"
+                    r"coursework)\b", re.I)  # fmt: skip
 # an invitation to more people, in a sentence of its own
 _INVITES = re.compile(
     r"\b(?:undergrad\w*|bachelor\S*|master['’]?s|ph\.?d|graduates?|seniors?)\b[^.;]{0,90}"
@@ -406,7 +427,9 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
     """Degree level and country of enrolment, when the JD limits them."""
     out: dict[str, Reason] = {}
     asked: dict[str, str] = {}
-    for clause, _, s in _asked(jd_text)[0]:
+    clauses = _asked(jd_text)[0]
+    routes = _other_routes(clauses)
+    for clause, _, s in clauses:
         asked[s] = f"{asked.get(s, '')} {clause}"
     for s in jd_rules._sentences(jd_text):
         wish = _OPTIONAL.search(s)  # then only what is left of the sentence, and never a rejection
@@ -418,7 +441,7 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
                                     text, re.I):  # fmt: skip
             also = any(_LOWER.search(x) and _STUDIES.search(x)
                        for x in jd_rules._sentences(jd_text))
-            other = _OTHER_ROUTE.search(s)
+            other = _OTHER_ROUTE.search(s) or any(map(_OTHER_ROUTE.search, routes.get(s, ())))
             out["degree_level"] = Reason(
                 "degree_level", "UNCERTAIN" if also or other or wish else "INELIGIBLE",
                 "names only postgraduate degrees"
@@ -431,7 +454,8 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
             in_place = (rf"\b{_SCHOOL}\b[^.;\n]{{0,25}}\b(?:in|within|across)\s+(?:the\s+)?"
                         rf"(?:{pat})(?!\w)|(?<!\w)(?:{pat})\s+(?:\w+\s+)?{_SCHOOL}\b")  # fmt: skip
             if re.search(in_place, text, re.I):
-                other = re.search(r"\bor\b[^.;]{0,20}\bself-taught\b|\bor equivalent\b", s, re.I)
+                other = (_OTHER_ROUTE.search(s) or re.search(r"\bor equivalent\b", s, re.I)
+                         or any(map(_OTHER_ROUTE.search, routes.get(s, ()))))  # fmt: skip
                 out["enrolment"] = Reason(
                     "enrolment", "UNCERTAIN" if other or wish else "INELIGIBLE",
                     f"asks for a student of a university in {place}"
@@ -440,28 +464,54 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
     return list(out.values())
 
 
+def _wish_start(before: str, after: str) -> int:
+    """Where the phrase that a wish speaks of begins, in the words before the wish. It is the last
+    phrase, or the whole list that phrase ends ("statistics, or a related field"), and never reaches
+    over a condition. 0: all of it is the wish."""
+    joints = list(_JOINT.finditer(before))
+    in_list = False
+    for i in range(len(joints) - 1, -1, -1):
+        j = joints[i]
+        head, tail = before[: j.start()], before[j.end() :]
+        left = before[joints[i - 1].end() if i else 0 : j.start()]
+        people = _FIRM.search(head)
+        if not re.search(r"\w", tail):  # "Must be a senior, preferred majors: physics"
+            if people and re.match(r"\W*(?!but\b|not\b|for\b)\w", after, re.I):
+                return j.end()
+            continue
+        if re.fullmatch(r"\W*(?:that|this|it|which)(?:['’]s)?(?: would be)?\W*", tail, re.I):
+            continue  # "if you are pursuing a PhD, that is a plus"
+        if not re.match(r"[,;]|and|with", j[0], re.I):
+            return j.end()  # a dash
+        if re.match(r"and|with", j[0], re.I) or re.match(r"\s*(?:and|or)\b", tail, re.I):
+            if not re.search(r"\w", left):
+                continue  # ", with": the comma decides
+            closed = re.match(r"\s*(?:and|or)\b", left, re.I) and _STATES.search(head)
+            if _STATES.search(left) or closed:
+                return j.end()
+            in_list = True
+        elif _STATES.search(left if in_list else head) or (
+                people and not in_list and not _FIRM.search(tail)):  # fmt: skip
+            return j.end()
+    return 0
+
+
 def _part_wishes(clause: str) -> tuple[list[str], list[str]]:
-    """(what a clause asks for, what it only wishes for). "Ideally" speaks of what follows it, "a
-    plus" and "preferred" of what stands before, back to the last thing that is asked for."""
+    """(what a clause asks for, what it only wishes for, wish word included). "Ideally" speaks of
+    what follows it, "a plus" and "preferred" of the phrase before them."""
     m = _WISH.search(clause)
     if not m:
         return [clause], []
     before, after = clause[: m.start()], clause[m.end() :]
-    again = _AGAIN.search(after)
-    rest = after[again.end() :] if again else ""
-    after = after[: again.start()] if again else after
-    kept = ""
-    if _FORWARD.match(m[0]) and re.search(r"\w", after):
-        kept, before = before, ""
-    else:
-        for j in _JOINT.finditer(before):
-            head, tail = before[: j.start()], before[j.end() :]
-            if re.search(r"\w", tail) and not _FIRM.search(tail) and (
-                    _FIRM.search(head) or not re.match(r",|and|with", j[0], re.I)):  # fmt: skip
-                kept, before = head, tail
-                break
-    more, wished = _part_wishes(rest) if rest else ([], [])
-    return [x for x in (kept, *more) if x.strip()], [f"{before} {after}".strip(" ,"), *wished]
+    forward = bool(_FORWARD.match(m[0]) and re.search(r"\w", after))
+    skip = len(after) - len(after.lstrip(" ,")) if forward else 0  # "Ideally, you are ..."
+    again = (_AGAIN_FORWARD if forward else _AGAIN).search(after[skip:])
+    end = m.end() + skip + again.start() if again else len(clause)
+    start = m.start() if forward else _wish_start(before, after)
+    kept = clause[:start]
+    more, wished = _part_wishes(clause[m.end() + skip + again.end() :]) if again else ([], [])
+    return ([x for x in (kept, *more) if re.search(r"\w", x)],
+            [clause[start:end].strip(" ,;.–—-"), *wished])  # fmt: skip
 
 
 def _asked(jd_text: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
@@ -482,7 +532,7 @@ def _asked(jd_text: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, st
                 optional.append((s[:600], s))
                 continue
             # in pieces: the patterns take minutes on one line of 60,000 characters
-            for part in (w for x in s.split(";") for w in textwrap.wrap(x, 600)):
+            for part in (w for x in re.split(r";(?!\s*or\b)", s) for w in textwrap.wrap(x, 600)):
                 plain = _WISH_IN_BRACKETS.sub(" preferred", part)
                 split = [_part_wishes(c) for c in re.split(r"\bbut\b|\(|\)", plain) if c.strip()]
                 left = " ".join(c for kept, _ in split for c in kept)
@@ -521,36 +571,83 @@ def _kinds(clause: str, part: str) -> list[int]:
     return found
 
 
+def _routes(part: str) -> list[str]:
+    """The other ways in that one part of a sentence names, in its own words."""
+    out = []
+    for m in _ROUTE.finditer(part):
+        before, end = part[: m.start()], re.search(r"[,;.]|$", part[m.end() :]).start()
+        start = before.rfind(";") + 1
+        if re.match(r"or\b", m[0], re.I):
+            if _SKILL.search(before[max(before.rfind(",") + 1, start) :]):
+                continue
+            start = m.start()
+        way = " ".join(part[start : m.end() + end].split())
+        if start != m.start() and (re.search(r"\b(?:only|not|no|must)\b", way, re.I) or not (
+                _HIGHER.search(way) or _LOWER.search(way) or _YEARS.search(way))):  # fmt: skip
+            continue  # "only applicants with a work permit will be considered"
+        out.append(re.sub(r" (?:from|of|in|with|to)$", "", way))
+    return out
+
+
+def _other_routes(asked: list[tuple[str, str, str]]) -> dict[str, dict[str, str]]:
+    """sentence that speaks of studies -> {other way in: the sentence naming it}. That is the same
+    sentence, or the next one when it goes on with "Or ..."."""
+    out: dict[str, dict[str, str]] = {}
+    last = current = None  # the sentence before, if it speaks of studies; the present one
+    studied = False
+    for clause, left, s in asked:
+        if s != current:
+            last, current, studied = (current if studied else None), s, False
+        own = _HIGHER.search(left) or _LOWER.search(left) or _kinds(clause, left)
+        studied = studied or bool(own)
+        to = s if own else last if last and re.match(r"\W*or\b", s, re.I) else None
+        if to:
+            for way in _routes(left):
+                out.setdefault(to, {})[way] = s
+    return out
+
+
 def unread_studies(jd_text: str) -> list[Reason]:
     """Every education condition that `studies` could not decide, the most restrictive first. Always
     UNCERTAIN: it says that the posting asks for something, not that the candidate lacks it."""
     found: dict[str, set[int]] = {}
-    for clause, part, s in _asked(jd_text)[0]:
+    asked = _asked(jd_text)[0]
+    routes = _other_routes(asked)
+    for clause, part, s in asked:
         if (kinds := _kinds(clause, part)) and not _BIOGRAPHY.search(s):
             found.setdefault(s, set()).update(kinds)
     names = [why for _, why in _UNREAD] + ["names studies no rule recognises"]
 
     def strict(s: str) -> tuple:
         phd = re.search(r"\bph\.?\s?d\b|\bdoctor", s, re.I) and not re.search(r"\bmaster", s, re.I)
-        return min(found[s]), bool(_ROUTE.search(s)) or len(found[s]) > 1, not phd
+        return min(found[s]), s in routes or len(found[s]) > 1, not phd
 
     # shortcut: ten sentences at most; a real posting has three or four
     return [Reason("education_unclear", "UNCERTAIN",
                    " and ".join(names[i] for i in sorted(found[s]))
-                   + ("; it also names another route" if _ROUTE.search(s) else "")
+                   + ("; it also names another route" if s in routes else "")
                    + "; no rule can tell whether you qualify", s)
             for s in sorted(found, key=strict)[:10]]  # fmt: skip
 
 
 def education_notes(jd_text: str) -> list[tuple[str, str]]:
     """(what it is, sentence) for what the posting says about studies without asking for it. Shown
-    beside the conditions, and never part of the verdict."""
-    out = {s: "another route the posting names" for s in jd_rules._sentences(jd_text)
-           if _INVITES.search(s[:600])}  # fmt: skip
-    for clause, s in _asked(jd_text)[1]:
-        if s not in out and any(pat.search(clause) for pat, _ in _UNREAD):
-            out[s] = "states a preference about studies, which is not a requirement"
-    return [(why, s) for s, why in out.items()][:10]
+    beside the conditions, and never part of the verdict. A sentence that also holds a condition is
+    named by the words that are the preference or the other route."""
+    asked, optional = _asked(jd_text)
+    out = [("another route the posting names", s) for s in jd_rules._sentences(jd_text)
+           if _INVITES.search(s[:600])]  # fmt: skip
+    invited = {s for _, s in out}
+    for ways in _other_routes(asked).values():
+        out += [(f"another route the posting names: “{way}”", s) for way, s in ways.items()]
+    for phrase, s in optional:
+        about = any(pat.search(phrase) for pat, _ in _UNREAD) or (
+            _YEARS.search(phrase) and any(pat.search(s) for pat, _ in _UNREAD))  # fmt: skip
+        if s not in invited and about:
+            whole = len(phrase) >= len(s.strip(" .")) or phrase not in s
+            out.append(("states a preference about studies, which is not a requirement" if whole
+                        else f"only a preference: “{phrase}”", s))  # fmt: skip
+    return list(dict.fromkeys(out))[:10]
 
 
 def visa_offer(jd_text: str) -> str | None:
