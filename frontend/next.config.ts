@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   distDir: process.env.IA_NEXT_DIST ?? ".next",
   // The dev badge sits bottom-right so it does not cover the sidebar's Health link.
   devIndicators: { position: "bottom-right" },
+  // Pages that moved in the redesign keep their old addresses.
+  redirects: async () => [
+    { source: "/shortlist", destination: "/applications", permanent: false },
+    { source: "/health", destination: "/settings", permanent: false },
+  ],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

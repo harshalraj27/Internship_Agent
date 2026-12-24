@@ -27,6 +27,10 @@ and sends emails the owner has approved. Do not stop it, restart it or assume th
 | `ia batch import` of an email batch | also pushes Gmail drafts (use `--no-drafts` to prevent it) |
 | `ia outreach resolve`, `reconcile`, `dm-sent`, `dm-reply`, `ia x-founders --sent` | change sent-message history |
 | `ia profile confirm`, `reject`, `edit`, `attest`, `caveat`, `retag --apply`, `conflict-*` | owner decisions about facts |
+| `ia resume approve`, `ia apply approve` | the owner approves one exact PDF |
+| `ia apply fill` | types the owner's details into a real job site and attaches the resume |
+| `ia apply status`, `answer`, `mail` | change or read the owner's applications and Gmail |
+| `ia batch run` | uses the owner's Claude plan |
 | `ia schedule install`, `remove` | change Windows Task Scheduler |
 | `alembic upgrade`, `alembic downgrade` | change the live schema |
 | `pytest -m live` | calls real APIs; can create a Gmail draft and, with `IA_LIVE_GMAIL_SEND=1`, send |
@@ -133,6 +137,22 @@ reformat or overwrite it. Do not commit, push, merge or rewrite history unless a
 - Free APIs may receive public job and company text only, never anything about the owner or contacts.
 - If you find an architectural weakness, document it and explain possible improvements. Do not
   start a rewrite.
+
+## G. Repository hygiene
+
+- Keep the repository root to the files already there. Do not add scripts, reports, PDFs or databases.
+- Put scratch scripts, trial output and database copies in a temporary folder outside the repository,
+  and remove your own when you finish. They can hold personal data.
+- Tests write only under pytest's `tmp_path` or `tmp_path_factory`, databases and PDFs included. Use
+  the `cfg` fixture and `make_profile_cfg`. Never write to the real `data/` or `config/`.
+- Reusable test inputs go in `backend/tests/fixtures/`, with their source noted in its README.
+- Runtime data stays in `data/`. Database backups go in `data/backups/`.
+- Run pytest from `backend/`, not from the root.
+- Before deleting or moving a file you did not create in this session, show the owner what it is and
+  wait for approval. Being untracked or ignored does not make a file disposable.
+- After adding an ignore rule, run `git ls-files -ci --exclude-standard`. It must list nothing.
+- Before finishing, run `git status --ignored` and account for every new file.
+- Keep cleanup separate from feature work.
 
 ## Project-specific checks
 

@@ -1,9 +1,9 @@
 """Phase 4 email defaults (config/discovery.yaml `compose`), all rules:
 
   subject   first emails: "<subject_prefix><hook><subject_suffix>", e.g.
-            "Summer 2027 intern: voice agents at Bolna (IIT Roorkee)". Follow-ups keep
+            "Any opportunities at Bolna?". Follow-ups keep
             "Re: <original subject>" (decision A); X DMs have no subject.
-  required  `required_claims` (e.g. the owner's availability claim) are cited in every first
+  required  `required_claims` (e.g. the owner's education claim) are cited in every first
             email when they are CONFIRMED.
   lead      the project to lead with: first `lead_project` rule whose terms appear in the
             company's tags, one-liner and description (directory data), else its approved pages.
@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from ia.core.config import Config
 from ia.core.models import CompanyPage, DiscoveredCompany, Project, ResumeVariant
+from ia.outreach import selection
 
 FIRST_KINDS = ("cold", "referral", "application", "speculative")
 
@@ -89,7 +90,13 @@ def for_input(session: Session, cfg: Config, kind: str, company_id: str | None) 
     sup = s.get("supporting") or {}
     sp = session.get(Project, sup["project"]) if sup.get("project") else None
     text = company_text(session, company_id)
+    extra: dict[str, Any] = {}
+    if kind == "speculative" and s.get("selection"):
+        sel = selection.choose(session, s, company_id)
+        if sel.lead_projects:
+            extra = {"selection": sel, "shape": selection.shape(s, sel)}
     return {
+        **extra,
         "restricted_project": sp.name if sp else None,
         "restricted_allowed": bool(sp and any(_has(text, t) for t in sup.get("terms", []))),
         "subject_prefix": s.get("subject_prefix"),

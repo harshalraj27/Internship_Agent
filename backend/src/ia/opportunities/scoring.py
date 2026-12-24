@@ -166,6 +166,14 @@ def assess(
     missing: list[str] = []
     every: set[str] = set()
 
+    # Thin evidence cannot prove a strong match: one matched skill is not five (decision 034).
+    # A result above neutral is pulled towards 0.5 by `evidence_prior` imaginary units; a result
+    # at or below neutral stays, so a missing skill never gains points.
+    k = float(s.get("evidence_prior", 0))
+
+    def weigh(raw: float, n: float) -> float:
+        return min(raw, (raw * n + 0.5 * k) / (n + k)) if n + k else raw
+
     # skill overlap
     if ex is not None:
         units, pref, every = _jd_units(ex, prof)
@@ -179,7 +187,8 @@ def assess(
         ment = dict.fromkeys(prof.canon(m) for m in ex.skills_mentioned)
         matched += [f"{m} (mentioned)" for m in ment if m in have]
         if total:
-            dims["skill_overlap"] = {"score": got / total, "note": f"{got:g}/{total:g} units"}
+            dims["skill_overlap"] = {"score": weigh(got / total, total),
+                                     "note": f"{got:g}/{total:g} units"}  # fmt: skip
         else:
             dims["skill_overlap"] = {"score": 0.5, "note": "no skills extracted"}
     else:
@@ -197,7 +206,7 @@ def assess(
         if frac > best:
             best_pid, best = pid, frac
     dims["project_relevance"] = {
-        "score": best if basis else 0.5,
+        "score": weigh(best, len(basis)) if basis else 0.5,
         "note": f"best: {best_pid} ({best:.0%})" if best_pid else "no project overlap",
     }
     top: list[dict[str, Any]] = []

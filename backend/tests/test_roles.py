@@ -54,6 +54,12 @@ def test_every_fixture_title_gets_its_expected_family():
         # "AI" alone does not make a non-engineering role ML
         ("AI Success Manager (US East Customer Hours)", "customer_facing"),
         ("AI Deployment Strategist", "other"),
+        # engineering that is not software
+        ("Mechanical Engineering Intern (Summer 2027)", "other_eng"),
+        ("FPGA Engineering Intern (Summer 2027)", "other_eng"),
+        ("Content Research Intern- Summer 2027", "other_eng"),
+        ("Robot Software Engineer Intern", "sde"),
+        ("Machine Learning Intern, Chemistry", "ml"),
         # target families
         ("Software Engineer Intern AI/ML - Warsaw (2027)", "ml"),
         ("Software Engineering Intern, Backend", "backend"),

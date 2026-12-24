@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ia.apply import explain
 from ia.core import states
 from ia.core.config import Config
 from ia.core.db import session_scope
@@ -33,6 +34,7 @@ from ia.core.models import (
     Opportunity,
     OpportunitySource,
 )
+from ia.opportunities import eligibility
 from ia.opportunities import labels as labels_mod
 from ia.opportunities import pages as pages_mod
 from ia.opportunities import profiles as profiles_mod
@@ -59,6 +61,7 @@ class OpportunityRow(BaseModel):
     status: str
     role_family: str
     verdict: Verdict | None
+    eligibility: eligibility.Status | None  # the job page's answer; None = not checked
     is_research: bool
     score: float | None
     variant_id: str | None
@@ -120,6 +123,7 @@ class OpportunityDetail(OpportunityRow):
     top_claims: list[TopClaim]
     explanation: str | None
     weights_version: str | None
+    decision: explain.Decision  # why it was rejected, held back, not prepared or scored lower
 
 
 class Signal(BaseModel):
@@ -247,7 +251,9 @@ def make_router(cfg: Config) -> APIRouter:
         return OpportunityRow(
             id=o.id, title=o.title, company_id=o.company_id, company_name=o.company_name,
             location=o.location, url=o.url, status=o.status, role_family=o.role_family,
-            verdict=e.verdict if e else None, is_research=bool(e and e.is_research),
+            verdict=e.verdict if e else None,
+            eligibility=eligibility.status(e.verdict, json.loads(e.reasons_json)) if e else None,
+            is_research=bool(e and e.is_research),
             score=m.score if m else None, variant_id=m.variant_id if m else None,
             sources=sorted(set(srcs)), first_seen_at=o.first_seen_at, last_seen_at=o.last_seen_at,
         )  # fmt: skip
@@ -294,6 +300,7 @@ def make_router(cfg: Config) -> APIRouter:
             top_claims=[TopClaim(**t) for t in json.loads(m.top_claims_json)] if m else [],
             explanation=m.explanation if m else None,
             weights_version=m.weights_version if m else None,
+            decision=explain.decision(s, cfg, o),
         )
 
     def _company_row(s: Session, c: Company) -> CompanyRow:

@@ -77,4 +77,7 @@ def create_app(cfg: Config | None = None, gmail_factory=None) -> FastAPI:  # noq
     from ia.api.reach import make_router as make_reach_router
 
     app.include_router(make_reach_router(cfg))
+    from ia.api.applications import make_router as make_applications_router
+
+    app.include_router(make_applications_router(cfg))
     return app

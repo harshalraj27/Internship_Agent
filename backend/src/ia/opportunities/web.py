@@ -4,9 +4,13 @@ requests carry only the URL and a generic User-Agent."""
 from __future__ import annotations
 
 import html
+import json
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from typing import Any
+from urllib.parse import urlsplit
+from urllib.robotparser import RobotFileParser
 
 import httpx
 
@@ -116,6 +120,90 @@ def fetch_page(url: str, client: httpx.Client) -> Page:
         )
     text, title, links = _parse(r.text, cell_sep=" ", tag_sep=" ")
     return Page(url, str(r.url), r.status_code, text, title, links=links)
+
+
+class Robots:
+    """robots.txt per host, read once per object. RFC 9309: 4xx means no rules, except 429;
+    no answer, 429 or 5xx means do not crawl."""
+
+    def __init__(self, client: httpx.Client) -> None:
+        self.client = client
+        self.hosts: dict[str, RobotFileParser | bool] = {}
+
+    def allowed(self, url: str) -> bool:
+        p = urlsplit(url)
+        base = f"{p.scheme}://{p.netloc}"
+        if base not in self.hosts:
+            self.hosts[base] = self._read(base)
+        rules = self.hosts[base]
+        return rules if isinstance(rules, bool) else rules.can_fetch(USER_AGENT, url)
+
+    def _read(self, base: str) -> RobotFileParser | bool:
+        try:
+            r = self.client.get(base + "/robots.txt", follow_redirects=True)
+        except httpx.HTTPError:
+            return False
+        if r.status_code == 429 or r.status_code >= 500:
+            return False
+        if r.status_code != 200 or "html" in r.headers.get("content-type", ""):
+            return True
+        # shortcut: urllib ignores `*` inside a path; upgrade if a host relies on such rules.
+        rp = RobotFileParser()
+        rp.parse(r.text.splitlines())
+        return rp
+
+
+@dataclass
+class JobPage:
+    status: str  # ok | blocked (challenge or login) | gone | no_text | error
+    url: str = ""  # after redirects
+    title: str | None = None
+    text: str = ""
+    posted: Any = None
+    deadline: Any = None
+
+
+_LD = re.compile(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", re.S | re.I)
+_POSTED = re.compile(r'itemprop="datePosted"[^>]*content="([^"]+)"', re.I)
+
+
+def _job_ld(markup: str) -> dict[str, Any] | None:
+    """The schema.org JobPosting a page publishes for search engines."""
+    for block in _LD.findall(markup):
+        try:
+            data = json.loads(block, strict=False)
+        except ValueError:
+            continue
+        items = data if isinstance(data, list) else data.get("@graph", [data]) \
+            if isinstance(data, dict) else []  # fmt: skip
+        for x in items:
+            if isinstance(x, dict) and x.get("@type") == "JobPosting" and x.get("description"):
+                return x
+    return None
+
+
+def fetch_job(url: str, client: httpx.Client) -> JobPage:
+    """One public job page as text. Never works around a login or a bot check: that is
+    `blocked`, and the owner opens the page."""
+    try:
+        r = client.get(url, follow_redirects=True)
+    except httpx.HTTPError as e:
+        return JobPage("error", url, text=type(e).__name__)
+    final = str(r.url)
+    if r.status_code in (404, 410):
+        return JobPage("gone", final)
+    if r.status_code in (401, 403, 429) or "cf_chl_opt" in r.text[:20000]:
+        return JobPage("blocked", final)
+    if r.status_code != 200 or "html" not in r.headers.get("content-type", ""):
+        return JobPage("error", final, text=f"HTTP {r.status_code}")
+    ld = _job_ld(r.text)
+    if ld:
+        text, _ = html_to_text(html.unescape(str(ld["description"])))
+        return JobPage("ok" if len(text) >= 200 else "no_text", final, ld.get("title"), text,
+                       ld.get("datePosted"), ld.get("validThrough"))  # fmt: skip
+    text, title, _ = _parse(r.text, cell_sep=" ", tag_sep=" ")
+    m = _POSTED.search(r.text)
+    return JobPage("ok" if len(text) >= 400 else "no_text", final, title, text, m and m[1])
 
 
 def client(timeout: float = 25) -> httpx.Client:

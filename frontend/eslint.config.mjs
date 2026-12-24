@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Other build folders: `ia up` and the sandbox-web preview (IA_NEXT_DIST).
+    ".next-prod/**",
+    ".next-sandbox/**",
   ]),
 ]);
 

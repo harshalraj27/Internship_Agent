@@ -12,8 +12,12 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApprovalCard, Sentences, StatusBadge } from "@/components/outreach";
+import { KIND } from "@/lib/stages";
 import { EditDiffSection } from "@/components/edit-diff";
 
+const words = (k: string) => k.charAt(0).toUpperCase() + k.slice(1).replaceAll("_", " ");
+const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
+const EVENT: Record<string, string> = { send_attempt: "Send started", reply: "Reply arrived", sent: "Sent", draft_saved: "Gmail draft saved" };
 const EDITABLE = new Set(["READY", "DRAFTED", "NEEDS_HUMAN_EDIT"]);
 
 function Editor({ d }: { d: OutreachDetail }) {
@@ -68,9 +72,9 @@ function Editor({ d }: { d: OutreachDetail }) {
         <Button disabled={m.isPending} onClick={() => m.mutate()}>
           {m.isPending ? "Saving…" : "Save and re-validate"}
         </Button>
-        {m.data && <span role="status" className="text-sm text-success">Saved: {m.data.status}</span>}
+        {m.data && <span role="status" className="text-[13px] text-success">Saved: {m.data.status}</span>}
       </div>
-      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
+      {m.error && <p className="text-[13px] text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -84,7 +88,7 @@ function Resolve({ id }: { id: number }) {
   });
   return (
     <Section title="Needs a manual check">
-      <p className="text-sm">
+      <p className="text-[13px]">
         The send may or may not have gone out. Look in Gmail → Sent, then record what you saw. This never resends.
       </p>
       <Input aria-label="Note" placeholder="Note (what you saw)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -92,8 +96,8 @@ function Resolve({ id }: { id: number }) {
         <Button variant="outline" disabled={m.isPending} onClick={() => m.mutate(true)}>It is in Sent</Button>
         <Button variant="outline" disabled={m.isPending} onClick={() => m.mutate(false)}>It is not in Sent</Button>
       </div>
-      {m.data && <p className="text-sm">{m.data.message}</p>}
-      {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
+      {m.data && <p className="text-[13px]">{m.data.message}</p>}
+      {m.error && <p className="text-[13px] text-destructive">{(m.error as Error).message}</p>}
     </Section>
   );
 }
@@ -120,27 +124,27 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
           / #{d.id}
         </p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+          <h1 className="display text-[2rem] leading-[1.05] text-balance sm:text-[2.5rem]">
             {d.company_id ? <CompanyLink id={d.company_id} name={d.company_name} /> : d.company_name}
           </h1>
           <StatusBadge value={d.status} />
         </div>
-        <p className="text-sm text-muted-foreground">
-          {d.kind} to {d.contact_name}
-          {d.role_title ? ` · ${d.role_title}` : ""}
+        <p className="text-[13px] text-muted-foreground">
+          {KIND[d.kind]} to {d.contact_name}
+          {d.role_title ? `, about ${d.role_title}` : ""}
         </p>
       </header>
       {d.status === "DRAFTED" ? (
         <ApprovalCard id={id} />
       ) : (
         d.draft && (
-          <Section title={<>Draft v{d.draft.version} <span className="font-normal text-muted-foreground">· {d.draft.origin}</span></>}>
-            <p className="text-sm">
+          <Section title={<>Draft v{d.draft.version} <span className="font-normal text-muted-foreground">{d.draft.origin === "claude_batch" ? "written in a Claude Code batch" : d.draft.origin.replaceAll("_", " ")}</span></>}>
+            <p className="text-[13px]">
               <span className="text-muted-foreground">Subject</span> {d.draft.subject}
             </p>
             <Sentences sentences={d.draft.sentences} />
             {d.draft.errors.length > 0 && (
-              <ul className="list-disc pl-5 text-sm text-destructive">
+              <ul className="list-disc pl-5 text-[13px] text-destructive">
                 {d.draft.errors.map((e, i) => (
                   <li key={i}>{e}</li>
                 ))}
@@ -152,7 +156,7 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
       {d.draft && <EditDiffSection id={id} version={d.draft.version} />}
       {d.last_errors.length > 0 && !d.draft && (
         <Section title="Last validator errors">
-          <ul className="list-disc pl-5 text-sm text-destructive">
+          <ul className="list-disc pl-5 text-[13px] text-destructive">
             {d.last_errors.map((e, i) => (
               <li key={i}>{e}</li>
             ))}
@@ -161,19 +165,23 @@ export default function View({ params }: { params: Promise<{ id: string }> }) {
       )}
       {d.draft && EDITABLE.has(d.status) && <Editor key={`${d.draft.version}`} d={d} />}
       {d.status === "NEEDS_MANUAL_CHECK" && <Resolve id={id} />}
-      <Section flush title="Events">
+      <Section flush title="History">
         {d.events.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-muted-foreground">None yet.</p>
+          <p className="px-4 py-3 text-[13px] text-muted-foreground">None yet.</p>
         ) : (
-          <ol className="divide-y text-sm">
+          <ol className="divide-y text-[13px]">
             {d.events.map((e, i) => (
               <li key={i} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
-                <time dateTime={e.at} className="text-xs text-muted-foreground tabular-nums sm:pt-0.5">
+                <time dateTime={e.at} className="text-xs text-muted-foreground sm:pt-0.5">
                   {fmtTime(e.at)}
                 </time>
                 <div className="min-w-0">
-                  <span className="font-medium">{e.kind}</span>
-                  <div className="mt-0.5 font-mono text-xs break-all text-muted-foreground/80">{JSON.stringify(e.details)}</div>
+                  <span className="font-medium">{EVENT[e.kind] ?? words(e.kind)}</span>
+                  <dl className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
+                    {Object.entries(e.details ?? {}).map(([k, v]) => (
+                      <div key={k} className="flex gap-2"><dt className="shrink-0">{words(k)}</dt><dd className="min-w-0 truncate text-foreground/80" title={show(v)}>{show(v)}</dd></div>
+                    ))}
+                  </dl>
                 </div>
               </li>
             ))}

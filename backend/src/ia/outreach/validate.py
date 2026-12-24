@@ -16,6 +16,10 @@ Rules, per sentence kind:
                    (https://github.com/<owner>/<repo> from projects.yaml) of a cited claim's
                    project; every cited claim is from that project; otherwise candidate_fact
                    rules on the text without the URL.
+Fixed shape (`shape` in the task, decision 038):
+  - the sentences and the subject are exactly the task's;
+  - the ask is in the first two sentences;
+  - a changed line says nothing about the company (an owner edit may still override).
 Whole email:
   - a cited result with an attached caveat bans comparison terms (config/comparison_terms.txt)
     everywhere, except a term that appears in a claim cited by that same sentence (e.g. the
@@ -31,6 +35,7 @@ from __future__ import annotations
 import re
 
 from ia.core.ai.schemas import X_DM_CHARS, EmailComposeInput, EmailComposeOutput, EmailSentence
+from ia.outreach.style import ASK
 from ia.profile import wording
 from ia.profile.validator import numbers, skill_mentioned, ws
 
@@ -86,6 +91,37 @@ def _check_restricted(inp: EmailComposeInput, out: EmailComposeOutput) -> list[s
             seen_other = True
     if uses > 1 and inp.restricted_allowed:
         errs.append(f"at most one sentence about {name}")
+    return errs
+
+
+# "no claims about the company": addressing them, or saying the work is like theirs.
+_ABOUT_THEM = re.compile(
+    r"\b(you|your|yours|you're)\b|\b(similar|relevant|related|relates|applies) to\b|"
+    r"\bsame (problem|kind|work)\b", re.I)  # fmt: skip
+
+
+def is_fixed(inp: EmailComposeInput, s: EmailSentence) -> bool:
+    """The sentence is one of the task's own fixed lines, unchanged."""
+    return any(w.text == s.text and w.kind == s.kind and w.claim_ids == s.claim_ids
+               for w in inp.shape)  # fmt: skip
+
+
+def _check_shape(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
+    errs: list[str] = []
+    subject = f"{inp.subject_prefix or ''}{inp.company}{inp.subject_suffix or ''}"
+    if out.subject != subject:
+        errs.append(f"subject must be exactly {subject!r}")
+    if not any(ASK.search(s.text) for s in out.sentences[:2]):
+        errs.append("the ask must be in the first two sentences")
+    if out.sentences != inp.shape:
+        errs.append("the sentences must be exactly the task's `shape` (text, order, claims)")
+    for i, s in enumerate(out.sentences):
+        if is_fixed(inp, s):
+            continue
+        # The name is matched with its capitals: "Evidence" is a company, "evidence" is a word.
+        if s.kind in ("company_fact", "opportunity_fact", "post_fact") or \
+                _ABOUT_THEM.search(s.text) or re.search(rf"\b{re.escape(inp.company)}\b", s.text):
+            errs.append(f"sentences[{i}]: says something about the company")
     return errs
 
 
@@ -232,7 +268,13 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     claims = {c.id: c for c in inp.claims}
     errors: list[str] = []
     for i, s in enumerate(out.sentences):
+        if is_fixed(inp, s):  # the app's own text: only its claims must still be confirmed
+            if gone := [c for c in s.claim_ids if c not in claims]:
+                errors.append(f"sentences[{i}]: claims not confirmed: {gone}")
+            continue
         errors += [f"sentences[{i}]: {e}" for e in check_sentence(inp, s)]
+    if inp.shape:
+        errors += _check_shape(inp, out)
     links = [s for s in out.sentences if s.kind == "link"]
     if len(links) > MAX_LINKS:
         errors.append(f"at most {MAX_LINKS} link sentences per email")
@@ -276,7 +318,7 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
     for rid in inp.required_claim_ids:
         if rid in have and rid not in cited_ids:
             errors.append(f"cite {rid} (required in every first email)")
-    extra = numbers(subj) - numbers(support)
+    extra = set() if inp.shape else numbers(subj) - numbers(support)
     if extra:
         errors.append(f"subject: numbers not in any cited claim or quote: {sorted(extra)}")
     if _URL.search(out.subject) or _EMAIL.search(out.subject):

@@ -29,8 +29,11 @@ def load_skills(path: Path) -> dict[str, list[str]]:
 
 def find_skills(text: str, skills: dict[str, list[str]]) -> list[str]:
     found = []
+    low = text.lower()
     for canonical, aliases in skills.items():
         for alias in aliases:
+            if alias.lower() not in low:  # much cheaper than the regex, which decides
+                continue
             # word-ish boundaries that also work for "c++" and "node.js"
             if re.search(rf"(?<![\w+#.]){re.escape(alias)}(?![\w+#])", text, re.IGNORECASE):
                 found.append(canonical)
@@ -40,7 +43,8 @@ def find_skills(text: str, skills: dict[str, list[str]]) -> list[str]:
 
 # Sentence end, but not after "U.S." / "e.g." / "i.e." (the Cloudflare export clause says
 # "U.S. Export Administration Regulations" and must stay one quote).
-_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)\s+")
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.[A-Z]\.)(?<!\be\.g\.)(?<!\bi\.e\.)"
+                           r"(?<!\bPh\.D\.)(?<!\b[BM]\.Tech\.)\s+")
 
 
 def _sentences(text: str) -> list[str]:

@@ -114,11 +114,11 @@ function Legend() {
 
 function Table({ days }: { days: Day[] }) {
   const rows = days.filter((d) => d.total > 0).reverse();
-  if (!rows.length) return <p className="text-sm text-muted-foreground">No outreach actions in this period.</p>;
+  if (!rows.length) return <p className="text-[13px] text-muted-foreground">No outreach actions in this period.</p>;
   return (
     <div className="max-h-72 overflow-auto rounded-md border">
       <table className="data-table">
-        <thead className="sticky top-0 bg-card">
+        <thead className="sticky top-0 bg-solid">
           <tr>
             <th>Day</th>
             <th className="text-right">Approved</th>
@@ -128,7 +128,7 @@ function Table({ days }: { days: Day[] }) {
             <th className="text-right">Total</th>
           </tr>
         </thead>
-        <tbody className="tabular-nums">
+        <tbody>
           {rows.map((d) => (
             <tr key={d.day}>
               <td className="whitespace-nowrap">{nice(d.day)}</td>
@@ -168,7 +168,7 @@ export function ActivitySection() {
       }
     >
       <div className="space-y-4">
-        <p className="flex items-center gap-2 text-sm">
+        <p className="flex items-center gap-2 text-[13px]">
           <Flame aria-hidden className={a.current ? "size-4 text-warning" : "size-4 text-muted-foreground"} />
           <span className="font-medium">{streakLine(a)}</span>
         </p>

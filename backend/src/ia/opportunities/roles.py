@@ -153,6 +153,18 @@ _FAMILIES: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 
+# Engineering that is not software: "Mechanical Engineering Intern" is not an SDE role.
+_NOT_SOFTWARE = _rx(
+    r"mechanical|electrical|manufactur\w*|supplier|hardware|fpga|asic|rf|civil|chemical|"
+    r"structural|industrial|thermal|materials|biomedical|simulation|avionics|propulsion|"
+    r"process engineer\w*|quality engineer\w*|"
+    r"social scien\w*|content research|clinical|biolog\w*|chemistry"
+)
+_SOFTWARE = _rx(
+    r"software|ml|ai|machine learning|deep learning|data|backend|full[- ]?stack|developer|"
+    r"computer|llms?|sde|swe|nlp|vision"
+)
+
 TARGET_FAMILIES = frozenset({"ml", "genai", "ml_systems", "data_science", "backend", "sde"})
 EXCLUDED_FAMILIES = frozenset({"customer_facing", "non_engineering", "recruiting_hr", "marketing"})
 
@@ -197,6 +209,8 @@ def classify(title: str) -> str:
                 return name
         if not _INTERN.search(title):
             return "other"
+    if _NOT_SOFTWARE.search(title) and not _SOFTWARE.search(title):
+        return "other_eng"
     for name, pat in _FAMILIES:
         if pat.search(title):
             return name

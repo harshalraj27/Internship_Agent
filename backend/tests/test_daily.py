@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from ia import schedule
 from ia.core.config import REPO_ROOT
+from ia.core.db import session_scope
 from ia.core.models import CompanyTarget, Contact, ContactEvidence, DailyRun, Outreach, utcnow
 from ia.discovery import contacts_auto as daily_contacts
 from ia.discovery import daily, registry
@@ -18,6 +19,7 @@ from ia.discovery import settings as dsettings
 from ia.outreach import queue
 
 from .profile_env import make_profile_cfg
+from .test_apply import acfg, app_of, http, tcfg  # noqa: F401  (fixtures)
 
 
 @pytest.fixture
@@ -159,7 +161,7 @@ def test_one_run_per_local_date_and_never_sends(dcfg, monkeypatch):
     r1 = daily.run(dcfg, gmail_ok=False, limit=0)
     assert r1["steps"]["sync"] == {"skipped": "Gmail not connected"}
     r2 = daily.run(dcfg, gmail_ok=False, limit=0)
-    assert r2["already"] in ("ok", "partial") and calls == ["scout", "discover"]
+    assert r2["already"] in ("ok", "partial") and calls == ["discover", "scout"]
     daily.run(dcfg, gmail_ok=False, limit=0, force=True)
     assert calls.count("scout") == 2
     from ia.core.db import session_scope
@@ -207,6 +209,29 @@ class _Mailbox:
         return {"id": "m1", "threadId": "t1"}
 
 
+def test_a_run_that_died_is_continued_but_a_live_one_is_not(dcfg, monkeypatch):
+    from datetime import timedelta
+
+    from ia.core.db import session_scope
+    from ia.core.models import utcnow
+    from ia.discovery import run as discover_mod
+    from ia.opportunities import scout
+
+    monkeypatch.setattr(scout, "scout", lambda *a, **k: type("R", (), {"boards": []})())
+    monkeypatch.setattr(discover_mod, "discover", lambda *a, **k: {"yc": {"sources": {}}})
+
+    def started(hours):
+        with session_scope(dcfg) as s:
+            row = s.scalar(select(DailyRun)) or DailyRun(run_date=daily.local_date(dcfg))
+            row.status, row.started_at = "running", utcnow() - timedelta(hours=hours)
+            s.add(row)
+
+    started(1)
+    assert daily.run(dcfg, gmail_ok=False, limit=0)["already"] == "running"
+    started(5)
+    assert "already" not in daily.run(dcfg, gmail_ok=False, limit=0)
+
+
 def test_batch_ready_email_to_owner_only(dcfg, session, monkeypatch):
     from email import policy
     from email.parser import BytesParser
@@ -228,3 +253,92 @@ def test_batch_ready_email_to_owner_only(dcfg, session, monkeypatch):
     assert m["X-IA-Approval"] == "status"
     body = m.get_content()
     assert "    process batch B1" in body and "jobs@uno.example" in body and "uno" in body.lower()
+
+def _settings(tmp_path, own: str | None):
+    """The real committed defaults, with the owner's settings.toml on top."""
+    from ia.core.config import load_config
+
+    folder = tmp_path / "root" / "config"
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy(REPO_ROOT / "config" / "settings.example.toml", folder)
+    if own is not None:
+        (folder / "settings.toml").write_text(own, encoding="utf-8")
+    return load_config(tmp_path / "root")
+
+
+def test_preparing_applications_is_opt_in(tmp_path):
+    from ia.core.config import ApplyConfig
+
+    assert ApplyConfig().enabled is False  # no [apply] anywhere
+    default = _settings(tmp_path, None)
+    assert default.apply.enabled is False
+    # an [apply] table that does not name it leaves it off, and changes only what it names
+    some = _settings(tmp_path, "[apply]\nmin_score = 75\n")
+    assert some.apply.enabled is False and some.apply.min_score == 75
+    on = _settings(tmp_path, "[apply]\nenabled = true\n[outreach]\ndaily_cap = 3\n")
+    assert on.apply.enabled is True and on.outreach.daily_cap == 3
+    off = _settings(tmp_path, "[apply]\nenabled = false\n")
+    assert off.apply == default.apply
+    # nothing else moved
+    same = {"outreach": {"daily_cap"}, "apply": {"enabled"}}
+    assert on.model_dump(exclude=same) == default.model_dump(exclude=same)
+    assert (default.apply.run_claude, default.apply.min_score, default.apply.per_day,
+            default.outreach.daily_cap) == (False, 60, 3, 5)  # fmt: skip
+
+
+def test_the_setting_does_not_switch_off_gmail_or_discovery(acfg, monkeypatch):  # noqa: F811
+    """It decides only who starts an application (decision 032)."""
+    from ia.discovery import run as discover_mod
+    from ia.opportunities import scout
+    from ia.outreach import gmail
+
+    from .fake_gmail import FakeGmail
+
+    ran = []
+    monkeypatch.setattr(scout, "scout",
+                        lambda *a, **k: ran.append("scout") or type("R", (), {"boards": []})())
+    monkeypatch.setattr(discover_mod, "discover",
+                        lambda *a, **k: ran.append("discover") or {"yc": {"sources": {}}})
+    monkeypatch.setenv("IA_OWNER_ADDRESS", "owner@example.com")
+    box = FakeGmail("owner@example.com")
+    monkeypatch.setattr(gmail, "Gmail", lambda *a, **k: box)
+    box.receive_mail("Acme <no-reply@us.greenhouse-mail.io>", "Thank you for applying to Acme",
+                     "We received your application.", 1_798_100_000_000)  # fmt: skip
+    acfg.apply.enabled = False
+    with http() as h:
+        steps = daily.run(acfg, gmail_ok=True, limit=0, force=True, http=h)["steps"]
+    assert ran == ["discover", "scout"] and len(box.opened) == 1
+    # the email alone put the application on record; nothing was prepared for it
+    assert steps["mail"]["kinds"] == {"acknowledgement": 1}
+    assert steps["applications"] == {"skipped": "off ([apply] enabled)"}
+    with session_scope(acfg) as s:
+        assert app_of(s).status == "SUBMITTED"
+
+
+def test_the_daily_run_starts_applications_only_when_enabled(acfg, monkeypatch):  # noqa: F811
+    from ia.apply import pipeline
+    from ia.discovery import run as discover_mod
+    from ia.opportunities import scout
+
+    monkeypatch.setattr(scout, "scout", lambda *a, **k: type("R", (), {"boards": []})())
+    monkeypatch.setattr(discover_mod, "discover", lambda *a, **k: {"yc": {"sources": {}}})
+
+    def step():
+        with http() as h:
+            r = daily.run(acfg, gmail_ok=False, limit=0, force=True, http=h)
+        with session_scope(acfg) as s:
+            return r["steps"]["applications"], app_of(s) and app_of(s).status
+
+    acfg.apply.enabled = False
+    assert step() == ({"skipped": "off ([apply] enabled)"}, None)
+    acfg.apply.enabled = True
+    ran, status = step()
+    assert len(ran["started"]) == 1 and status == "PREPARING"
+
+    # off again: the one that was begun still moves on, and no other is started
+    acfg.apply.enabled = False
+    seen = []
+    monkeypatch.setattr(pipeline, "advance",
+                        lambda cfg, h, **k: seen.append(k) or pipeline.Report())  # fmt: skip
+    step()
+    assert seen == [{"start_new": False}]

@@ -134,6 +134,25 @@ def compare_text(ours: str, owner: str) -> dict:
     }
 
 
+def run_tectonic(tex_path: Path, outdir: Path) -> tuple[Path | None, str]:
+    """Compile one .tex into outdir. Returns (pdf or None if it failed, log)."""
+    exe = tectonic_exe()
+    if exe is None:
+        raise VariantError("tectonic not found; see `ia doctor`")
+    outdir.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [exe, str(tex_path), "--outdir", str(outdir), "--keep-logs"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=300,
+    )
+    pdf = outdir / (tex_path.stem + ".pdf")
+    ok = proc.returncode == 0 and pdf.exists()
+    return (pdf if ok else None), (proc.stdout or "") + (proc.stderr or "")
+
+
 @dataclass
 class CompileResult:
     version: ResumeVersion
@@ -145,29 +164,15 @@ def compile_variant(session: Session, cfg: Config, v: VariantEntry) -> CompileRe
     tex_path = cfg.resumes_dir / v.file
     if not tex_path.exists():
         raise VariantError(f"{tex_path} not found")
-    exe = tectonic_exe()
-    if exe is None:
-        raise VariantError("tectonic not found; see `ia doctor`")
-    outdir = cfg.candidate_dir / "compiled" / v.id
-    outdir.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(
-        [exe, str(tex_path), "--outdir", str(outdir), "--keep-logs"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=300,
-    )
-    log = (proc.stdout or "") + (proc.stderr or "")
-    pdf = outdir / (tex_path.stem + ".pdf")
-    ok = proc.returncode == 0 and pdf.exists()
+    pdf, log = run_tectonic(tex_path, cfg.candidate_dir / "compiled" / v.id)
+    ok = pdf is not None
     version = ResumeVersion(
         variant_id=v.id,
         tex_hash=tex_hash(tex_path.read_text(encoding="utf-8")),
         compile_ok=ok,
         log_tail="\n".join(log.strip().splitlines()[-40:]),
     )
-    if ok:
+    if pdf is not None:
         pages, text = pdf_info(pdf)
         version.pdf_hash = sha256_hex(pdf.read_bytes().hex())
         version.pdf_path = str(pdf)
@@ -180,7 +185,7 @@ def compile_variant(session: Session, cfg: Config, v: VariantEntry) -> CompileRe
             version.comparison_json = json.dumps(compare_text(text, o_text))
     session.add(version)
     session.flush()
-    return CompileResult(version, pdf if ok else None, version.log_tail or "")
+    return CompileResult(version, pdf, version.log_tail or "")
 
 
 # ------------------------------------------------------------------------- bullets index

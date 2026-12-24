@@ -20,6 +20,7 @@ import {
 import { Badge, Bar, Count, Empty, LoadError, Page, Pill, Section, fmtDate, fmtTime } from "@/components/ui";
 import { CompanyTimeline, LogManualButton } from "@/components/inbox";
 import { FitAndReach } from "@/components/fit";
+import { Verdict } from "@/components/verdict";
 import { SnoozeButton } from "@/components/snooze";
 import { CompanyIcon } from "@/components/company-icon";
 import { CompanyContacts } from "@/components/contacts";
@@ -48,13 +49,13 @@ function Summary({ id, openInterns }: { id: string; openInterns: number }) {
   ];
   if (tl.isLoading || ct.isLoading) return <Skeleton className="h-[86px] rounded-lg" />;
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-panel lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] bg-border shadow-lit lg:grid-cols-4">
       {stats.map((s) => (
-        <div key={s.label} className="min-w-0 bg-card px-4 py-3.5">
+        <div key={s.label} className="min-w-0 bg-solid px-4 py-3.5">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <s.icon aria-hidden className="size-3.5" /> {s.label}
           </p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">{s.value}</p>
+          <p className="mt-1.5 figure text-3xl">{s.value}</p>
           <p className="truncate text-xs text-muted-foreground">{s.sub}</p>
         </div>
       ))}
@@ -118,11 +119,11 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
         <div className="flex min-w-0 items-start gap-3.5">
           <Initial id={id} name={c.name} />
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{c.name}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+            <h1 className="display text-[2rem] leading-[1.05] text-balance sm:text-[2.5rem]">{c.name}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted-foreground">
               <Badge value={c.flag} />
-              <span>mode {c.mode}</span>
-              {c.ats && <span>· board {c.ats}</span>}
+              <span>{c.mode === "auto" ? "Checked daily" : c.mode.replaceAll("_", " ")}</span>
+              {c.ats && <span>{c.ats.split(":")[0]} board</span>}
               {c.careers_url && (
                 <a
                   href={c.careers_url}
@@ -133,9 +134,9 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                   careers page <ExternalLink aria-hidden className="size-3" />
                 </a>
               )}
-              {c.computed_at && <span>· scored {fmtDate(c.computed_at)}</span>}
+              {c.computed_at && <span>Scored {fmtDate(c.computed_at)}</span>}
             </div>
-            {c.notes && <p className="mt-1.5 max-w-[70ch] text-sm text-muted-foreground">{c.notes}</p>}
+            {c.notes && <p className="mt-1.5 max-w-[70ch] text-[13px] text-muted-foreground">{c.notes}</p>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -148,22 +149,22 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
 
       <Tabs value={tab} onValueChange={choose} className="gap-6">
         <TabsList variant="line" className="w-full justify-start gap-4 border-b px-0 pb-px">
-          <TabsTrigger value="overview" className="flex-none px-0.5 after:bg-primary">
+          <TabsTrigger value="overview" className="flex-none px-0.5 after:bg-signal">
             Overview
           </TabsTrigger>
-          <TabsTrigger value="signal" className="flex-none px-0.5 after:bg-primary">
+          <TabsTrigger value="signal" className="flex-none px-0.5 after:bg-signal">
             Hiring signal
-            {c.score != null && <span className="text-xs font-normal text-muted-foreground tabular-nums">{c.score}</span>}
+            {c.score != null && <span className="text-xs font-normal text-muted-foreground">{c.score}</span>}
           </TabsTrigger>
-          <TabsTrigger value="sources" className="flex-none px-0.5 after:bg-primary">
+          <TabsTrigger value="sources" className="flex-none px-0.5 after:bg-signal">
             Sources
             {proposedPages > 0 && <Pill tone="info">{proposedPages} to review</Pill>}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-8">
+        <TabsContent value="overview" className="space-y-6">
           <FitAndReach id={id} />
-          <div className="grid gap-8 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
             <Section title="Contact history">
               <CompanyTimeline id={id} name={c.name} />
             </Section>
@@ -173,17 +174,17 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
           </div>
           <Section flush title={<>Open roles <Count n={c.opportunities.length} /></>}>
             {c.opportunities.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-muted-foreground">No postings found on its board.</p>
+              <p className="px-4 py-3 text-[13px] text-muted-foreground">No postings found on its board.</p>
             ) : (
-              <ul className="divide-y text-sm">
+              <ul className="divide-y text-[13px]">
                 {c.opportunities.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
                     <Link href={`/opportunities/${o.id}`} className="min-w-0 font-medium hover:underline">
                       {o.title}
                     </Link>
                     <span className="text-muted-foreground">{o.location}</span>
-                    <span className="ml-auto flex gap-1.5">
-                      <Badge value={o.verdict} /> <Badge value={o.status} />
+                    <span className="ml-auto flex items-center gap-4">
+                      <Verdict value={o.eligibility} className="text-xs" /> <Badge value={o.status} />
                     </span>
                   </li>
                 ))}
@@ -192,52 +193,52 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
           </Section>
         </TabsContent>
 
-        <TabsContent value="signal" className="space-y-8">
+        <TabsContent value="signal" className="space-y-6">
           <Section
             flush
             title="Hiring signal"
             action={
               <span className="text-xs text-muted-foreground">
-                score {c.score ?? "—"} · eligibility {c.eligibility ?? "—"} · {c.open_relevant_interns} open intern posting(s)
+                Score {c.score ?? "—"}, {c.open_relevant_interns} open intern posting(s)
               </span>
             }
           >
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="data-table min-w-[560px]">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="py-2.5 pr-3 pl-4 font-medium">Signal</th>
-                    <th className="px-3 py-2.5 font-medium">Strength</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Value</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Share</th>
-                    <th className="py-2.5 pr-4 pl-3 font-medium">Note</th>
+                  <tr>
+                    <th>Signal</th>
+                    <th>Strength</th>
+                    <th className="text-right">Value</th>
+                    <th className="text-right">Share</th>
+                    <th>Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {SIGNALS.map((k) => {
                     const s = c.signals[k];
                     return (
                       <tr key={k}>
-                        <td className="py-2.5 pr-3 pl-4 capitalize">{k.replaceAll("_", " ")}</td>
-                        <td className="px-3 py-2.5">
+                        <td className="capitalize">{k.replaceAll("_", " ")}</td>
+                        <td>
                           {s ? <Bar value={s.value} /> : <span className="text-xs text-muted-foreground/70">no data</span>}
                         </td>
-                        <td className="px-3 py-2.5 text-right">{s ? s.value.toFixed(2) : ""}</td>
-                        <td className="px-3 py-2.5 text-right">{s?.share != null ? `${Math.round(s.share * 100)}%` : ""}</td>
-                        <td className="py-2.5 pr-4 pl-3 text-muted-foreground">{s?.note}</td>
+                        <td className="text-right">{s ? s.value.toFixed(2) : ""}</td>
+                        <td className="text-right">{s?.share != null ? `${Math.round(s.share * 100)}%` : ""}</td>
+                        <td className="text-muted-foreground">{s?.note}</td>
                       </tr>
                     );
                   })}
                   <tr>
-                    <td className="py-2.5 pr-3 pl-4">Size / stage points</td>
-                    <td className="px-3 py-2.5" colSpan={3}>
+                    <td>Size / stage points</td>
+                    <td colSpan={3}>
                       {c.size_stage ? (
-                        <span className="tabular-nums">{`${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}`}</span>
+                        <span>{`${c.size_stage.value > 0 ? "+" : ""}${c.size_stage.value}`}</span>
                       ) : (
                         <span className="text-xs text-muted-foreground/70">no approved data</span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-4 pl-3 text-muted-foreground">{c.size_stage?.note ?? "added after the weighted score"}</td>
+                    <td className="text-muted-foreground">{c.size_stage?.note ?? "added after the weighted score"}</td>
                   </tr>
                 </tbody>
               </table>
@@ -251,13 +252,13 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
 
           <Section title="Size and stage">
             {(c.size || c.stage) && (
-              <p className="text-sm">
+              <p className="text-[13px]">
                 Your values (companies.yaml, these win): size {c.size ?? "—"} · stage {c.stage ?? "—"}
               </p>
             )}
-            {!c.profile && <p className="text-sm text-muted-foreground">No proposal.</p>}
+            {!c.profile && <p className="text-[13px] text-muted-foreground">No proposal.</p>}
             {c.profile && (
-              <div className="space-y-2 text-sm">
+              <div className="space-y-2 text-[13px]">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge value={c.profile.status} />
                   <span>
@@ -293,7 +294,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
           </Section>
         </TabsContent>
 
-        <TabsContent value="sources" className="space-y-8">
+        <TabsContent value="sources" className="space-y-6">
           <Section
             flush
             title={<>Public pages <Count n={c.pages.length} /></>}
@@ -308,11 +309,11 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             <p className="border-b px-4 py-2.5 text-xs text-muted-foreground">
               Pages are stored verbatim so emails can quote them exactly. Only approved pages are used.
             </p>
-            {decide.error && <p className="px-4 pt-3 text-sm text-destructive">{(decide.error as Error).message}</p>}
+            {decide.error && <p className="px-4 pt-3 text-[13px] text-destructive">{(decide.error as Error).message}</p>}
             {c.pages.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-muted-foreground">No pages stored.</p>
+              <p className="px-4 py-3 text-[13px] text-muted-foreground">No pages stored.</p>
             ) : (
-              <ul className="divide-y text-sm">
+              <ul className="divide-y text-[13px]">
                 {c.pages.map((p) => (
                   <li key={p.id} className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -358,29 +359,29 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-sm">
+                <table className="w-full min-w-[640px] text-[13px]">
                   <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="py-2.5 pr-3 pl-4 font-medium">Fetched</th>
-                      <th className="px-3 py-2.5 font-medium">Status</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Jobs</th>
-                      <th className="px-3 py-2.5 text-right font-medium">In India</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Relevant FT India</th>
-                      <th className="py-2.5 pr-4 pl-3 font-medium">Intern postings (any location)</th>
+                    <tr>
+                      <th>Fetched</th>
+                      <th>Status</th>
+                      <th className="text-right">Jobs</th>
+                      <th className="text-right">In India</th>
+                      <th className="text-right">Relevant FT India</th>
+                      <th>Intern postings (any location)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y">
+                  <tbody>
                     {c.board_fetches.map((f, i) => (
                       <tr key={i} className="align-top">
-                        <td className="py-2.5 pr-3 pl-4 whitespace-nowrap">{fmtTime(f.fetched_at)}</td>
-                        <td className="px-3 py-2.5">
+                        <td className="whitespace-nowrap">{fmtTime(f.fetched_at)}</td>
+                        <td>
                           {f.status}
                           {f.error && <span className="text-destructive"> ({f.error})</span>}
                         </td>
-                        <td className="px-3 py-2.5 text-right">{f.job_count}</td>
-                        <td className="px-3 py-2.5 text-right">{f.india ?? "—"}</td>
-                        <td className="px-3 py-2.5 text-right">{f.relevant_ft_india ?? "—"}</td>
-                        <td className="py-2.5 pr-4 pl-3 text-xs text-muted-foreground">
+                        <td className="text-right">{f.job_count}</td>
+                        <td className="text-right">{f.india ?? "—"}</td>
+                        <td className="text-right">{f.relevant_ft_india ?? "—"}</td>
+                        <td className="text-xs text-muted-foreground">
                           {f.interns.map((x) => `${x.title} — ${x.location} [${x.family}]`).join("; ") || "—"}
                         </td>
                       </tr>

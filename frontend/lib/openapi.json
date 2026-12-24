@@ -3344,6 +3344,502 @@
           }
         }
       }
+    },
+    "/digest": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Get Digest",
+        "description": "What needs the owner, and what is new since yesterday.",
+        "operationId": "getDigest",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "List Applications",
+        "operationId": "listApplications",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationRow"
+                  },
+                  "type": "array",
+                  "title": "Response Listapplications"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{app_id}": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Get Application",
+        "operationId": "getApplication",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{app_id}/resume": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Get Resume",
+        "description": "The exact PDF with this hash, so what is shown is what gets approved.",
+        "operationId": "getApplicationResume",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "App Id"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/opportunities/{opp_id}/fit": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Get Fit",
+        "operationId": "getOpportunityFit",
+        "parameters": [
+          {
+            "name": "opp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Opp Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FitReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/opportunities/{opp_id}/apply": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Start",
+        "description": "Prepare this job in the next daily run (or `ia apply prepare`), whatever its score.",
+        "operationId": "startApplication",
+        "parameters": [
+          {
+            "name": "opp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Opp Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{app_id}/approve": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Approve",
+        "operationId": "approveApplication",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "App Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{app_id}/status": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Set Status",
+        "operationId": "setApplicationStatus",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "App Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationStatusIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/answers/{answer_id}": {
+      "patch": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Set Answer",
+        "operationId": "setApplicationAnswer",
+        "parameters": [
+          {
+            "name": "answer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Answer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{app_id}/fill": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Fill",
+        "description": "Open the form in a visible browser and fill it. Never submits.",
+        "operationId": "fillApplication",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/application-emails/{event_id}/assign": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Assign",
+        "operationId": "assignApplicationEmail",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "List Sources",
+        "description": "Every place jobs come from, and whether it is being read.",
+        "operationId": "listSources",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobSourceOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listsources"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3516,6 +4012,396 @@
           "alumni"
         ],
         "title": "AlumniIn"
+      },
+      "AnswerIn": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerIn"
+      },
+      "AnswerOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "kind",
+          "required",
+          "options",
+          "answer",
+          "source"
+        ],
+        "title": "AnswerOut"
+      },
+      "ApplicationDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "opportunity_id": {
+            "type": "integer",
+            "title": "Opportunity Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "urgency_note": {
+            "type": "string",
+            "title": "Urgency Note"
+          },
+          "portal": {
+            "type": "string",
+            "title": "Portal"
+          },
+          "to_answer": {
+            "type": "integer",
+            "title": "To Answer"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteOut"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerOut"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "resume": {
+            "$ref": "#/components/schemas/ResumeOut"
+          },
+          "email_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Id"
+          },
+          "email_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Status"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/MailLine"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "interview_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview At"
+          },
+          "fit": {
+            "$ref": "#/components/schemas/FitReport"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "opportunity_id",
+          "company",
+          "title",
+          "location",
+          "status",
+          "score",
+          "urgency_note",
+          "portal",
+          "to_answer",
+          "updated_at",
+          "portal_url",
+          "notes",
+          "answers",
+          "resume",
+          "email_id",
+          "email_status",
+          "events",
+          "approved_at",
+          "submitted_at",
+          "interview_at",
+          "fit"
+        ],
+        "title": "ApplicationDetail"
+      },
+      "ApplicationRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "opportunity_id": {
+            "type": "integer",
+            "title": "Opportunity Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "urgency_note": {
+            "type": "string",
+            "title": "Urgency Note"
+          },
+          "portal": {
+            "type": "string",
+            "title": "Portal"
+          },
+          "to_answer": {
+            "type": "integer",
+            "title": "To Answer"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "opportunity_id",
+          "company",
+          "title",
+          "location",
+          "status",
+          "score",
+          "urgency_note",
+          "portal",
+          "to_answer",
+          "updated_at"
+        ],
+        "title": "ApplicationRow"
+      },
+      "ApplicationStatusIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PREPARING",
+              "SUBMITTED",
+              "INTERVIEW",
+              "OFFER",
+              "REJECTED",
+              "WITHDRAWN",
+              "SKIPPED"
+            ],
+            "title": "Status"
+          },
+          "interview_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ApplicationStatusIn"
+      },
+      "ApproveIn": {
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sha256"
+        ],
+        "title": "ApproveIn"
+      },
+      "AssignIn": {
+        "properties": {
+          "opportunity_id": {
+            "type": "integer",
+            "title": "Opportunity Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opportunity_id"
+        ],
+        "title": "AssignIn"
       },
       "BatchOut": {
         "properties": {
@@ -3802,6 +4688,36 @@
         ],
         "title": "ChannelResult"
       },
+      "Check": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "reason",
+          "quote"
+        ],
+        "title": "Check"
+      },
       "CitedClaim": {
         "properties": {
           "id": {
@@ -3973,6 +4889,92 @@
           "caveats"
         ],
         "title": "ClaimOut"
+      },
+      "CompanyBrief": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
+          },
+          "hiring_signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hiring Signals"
+          },
+          "open_roles": {
+            "type": "integer",
+            "title": "Open Roles"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/SourcePage"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "website",
+          "size",
+          "technologies",
+          "hiring_signals",
+          "open_roles",
+          "pages",
+          "people",
+          "confidence"
+        ],
+        "title": "CompanyBrief"
       },
       "CompanyDetail": {
         "properties": {
@@ -4778,6 +5780,53 @@
         ],
         "title": "DailyOut"
       },
+      "Decision": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "not_checked",
+              "rejected",
+              "held_back",
+              "not_prepared",
+              "uncertain",
+              "clear",
+              "started"
+            ],
+            "title": "Outcome"
+          },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "ineligible",
+              "likely_ineligible",
+              "permission_unconfirmed",
+              "unknown"
+            ],
+            "title": "Eligibility"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "eligibility",
+          "summary",
+          "findings"
+        ],
+        "title": "Decision"
+      },
       "DiffOp": {
         "properties": {
           "op": {
@@ -4800,6 +5849,128 @@
           "text"
         ],
         "title": "DiffOp"
+      },
+      "Digest": {
+        "properties": {
+          "preparing": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Preparing"
+          },
+          "ready": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Ready"
+          },
+          "to_submit": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "To Submit"
+          },
+          "interviews": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Interviews"
+          },
+          "new_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "New Jobs"
+          },
+          "deadlines": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Deadlines"
+          },
+          "mail": {
+            "items": {
+              "$ref": "#/components/schemas/MailLine"
+            },
+            "type": "array",
+            "title": "Mail"
+          },
+          "unlinked": {
+            "items": {
+              "$ref": "#/components/schemas/MailLine"
+            },
+            "type": "array",
+            "title": "Unlinked"
+          },
+          "replies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Replies"
+          },
+          "drafts_waiting": {
+            "type": "integer",
+            "title": "Drafts Waiting"
+          },
+          "followups_open": {
+            "type": "integer",
+            "title": "Followups Open"
+          },
+          "batches": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Batches"
+          },
+          "sources": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sources"
+          },
+          "failing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failing"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preparing",
+          "ready",
+          "to_submit",
+          "interviews",
+          "new_jobs",
+          "deadlines",
+          "mail",
+          "unlinked",
+          "replies",
+          "drafts_waiting",
+          "followups_open",
+          "batches",
+          "sources",
+          "failing",
+          "warnings"
+        ],
+        "title": "Digest"
       },
       "Dimension": {
         "properties": {
@@ -5331,6 +6502,36 @@
         ],
         "title": "EventOut"
       },
+      "Evidence": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim_id",
+          "text",
+          "project"
+        ],
+        "title": "Evidence"
+      },
       "EvidenceOut": {
         "properties": {
           "claim_id": {
@@ -5452,6 +6653,96 @@
           "output"
         ],
         "title": "ExtractionOut"
+      },
+      "Finding": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "failed",
+              "unknown",
+              "not_a_requirement"
+            ],
+            "title": "State"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "rejected",
+              "held_back",
+              "not_prepared",
+              "uncertain",
+              "downgraded",
+              "none"
+            ],
+            "title": "Effect"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "evidence_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Note"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "requirement",
+          "state",
+          "effect",
+          "reason",
+          "evidence",
+          "evidence_note",
+          "action"
+        ],
+        "title": "Finding"
       },
       "FitOut": {
         "properties": {
@@ -5589,6 +6880,193 @@
           "icon"
         ],
         "title": "FitOut"
+      },
+      "FitReport": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "ineligible",
+                  "likely_ineligible",
+                  "permission_unconfirmed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
+          },
+          "requirements_read_by": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "rules",
+              "nobody"
+            ],
+            "title": "Requirements Read By"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "deal_breakers": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Deal Breakers"
+          },
+          "unknown": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Unknown"
+          },
+          "met": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Met"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
+          "outreach_strategy": {
+            "type": "string",
+            "title": "Outreach Strategy"
+          },
+          "posted_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted On"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "deadline_quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Quote"
+          },
+          "urgency": {
+            "type": "string",
+            "enum": [
+              "expired",
+              "now",
+              "soon",
+              "normal",
+              "unknown"
+            ],
+            "title": "Urgency"
+          },
+          "urgency_note": {
+            "type": "string",
+            "title": "Urgency Note"
+          },
+          "portal": {
+            "type": "string",
+            "title": "Portal"
+          },
+          "portal_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Note"
+          },
+          "company": {
+            "$ref": "#/components/schemas/CompanyBrief"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "verdict",
+          "eligibility",
+          "requirements_read_by",
+          "requirements",
+          "deal_breakers",
+          "unknown",
+          "met",
+          "projects",
+          "variant",
+          "outreach_strategy",
+          "posted_on",
+          "deadline",
+          "deadline_quote",
+          "urgency",
+          "urgency_note",
+          "portal",
+          "portal_note",
+          "company"
+        ],
+        "title": "FitReport"
       },
       "FitSignal": {
         "properties": {
@@ -5831,6 +7309,140 @@
         ],
         "title": "ImportOut"
       },
+      "JobLine": {
+        "properties": {
+          "opportunity_id": {
+            "type": "integer",
+            "title": "Opportunity Id"
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opportunity_id",
+          "application_id",
+          "company",
+          "title",
+          "location",
+          "score",
+          "note"
+        ],
+        "title": "JobLine"
+      },
+      "JobSourceOut": {
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "title": "Company Id"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "last_ok": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok"
+          },
+          "next_check": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Check"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company_id",
+          "company_name",
+          "kind",
+          "state",
+          "detail",
+          "jobs",
+          "last_checked",
+          "last_ok",
+          "next_check"
+        ],
+        "title": "JobSourceOut"
+      },
       "LabelIn": {
         "properties": {
           "relevance": {
@@ -5937,6 +7549,57 @@
           "url"
         ],
         "title": "LinkOut"
+      },
+      "MailLine": {
+        "properties": {
+          "event_id": {
+            "type": "integer",
+            "title": "Event Id"
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "sender": {
+            "type": "string",
+            "title": "Sender"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "application_id",
+          "kind",
+          "sender",
+          "subject",
+          "reason",
+          "at"
+        ],
+        "title": "MailLine"
       },
       "ManualIn": {
         "properties": {
@@ -6340,6 +8003,24 @@
         "title": "NeedsContact",
         "description": "A best-fit company with no sendable address. Links are for the owner; never fetched."
       },
+      "NoteOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "text"
+        ],
+        "title": "NoteOut"
+      },
       "OpportunityDetail": {
         "properties": {
           "id": {
@@ -6403,6 +8084,24 @@
               }
             ],
             "title": "Verdict"
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "ineligible",
+                  "likely_ineligible",
+                  "permission_unconfirmed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
           },
           "is_research": {
             "type": "boolean",
@@ -6545,6 +8244,9 @@
               }
             ],
             "title": "Weights Version"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
           }
         },
         "type": "object",
@@ -6558,6 +8260,7 @@
           "status",
           "role_family",
           "verdict",
+          "eligibility",
           "is_research",
           "score",
           "variant_id",
@@ -6575,7 +8278,8 @@
           "missing",
           "top_claims",
           "explanation",
-          "weights_version"
+          "weights_version",
+          "decision"
         ],
         "title": "OpportunityDetail"
       },
@@ -6643,6 +8347,24 @@
             ],
             "title": "Verdict"
           },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "ineligible",
+                  "likely_ineligible",
+                  "permission_unconfirmed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
+          },
           "is_research": {
             "type": "boolean",
             "title": "Is Research"
@@ -6698,6 +8420,7 @@
           "status",
           "role_family",
           "verdict",
+          "eligibility",
           "is_research",
           "score",
           "variant_id",
@@ -7417,6 +9140,70 @@
         ],
         "title": "PageOut"
       },
+      "Person": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "usable": {
+            "type": "boolean",
+            "title": "Usable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "email",
+          "source",
+          "source_url",
+          "usable"
+        ],
+        "title": "Person"
+      },
       "Pipeline": {
         "properties": {
           "counts": {
@@ -7997,6 +9784,42 @@
         ],
         "title": "RejectIn"
       },
+      "Requirement": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "preferred": {
+            "type": "boolean",
+            "title": "Preferred"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "partial",
+              "missing"
+            ],
+            "title": "Level"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "preferred",
+          "level",
+          "evidence"
+        ],
+        "title": "Requirement"
+      },
       "ResolveIn": {
         "properties": {
           "sent": {
@@ -8038,6 +9861,55 @@
           "weeks"
         ],
         "title": "ResultsOut"
+      },
+      "ResumeOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "fixed"
+            ],
+            "title": "Kind"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sha256",
+          "problems",
+          "changes"
+        ],
+        "title": "ResumeOut"
       },
       "ReviewOut": {
         "properties": {
@@ -8540,6 +10412,55 @@
           "fetched_at"
         ],
         "title": "SourceOut"
+      },
+      "SourcePage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "url",
+          "fetched_at"
+        ],
+        "title": "SourcePage"
+      },
+      "Started": {
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "title": "Pid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pid"
+        ],
+        "title": "Started"
       },
       "StatusIn": {
         "properties": {

@@ -40,7 +40,7 @@ When the owner says "process batch <id>":
 - Record non-obvious choices in `docs/decisions/NNN-title.md` (context, options, choice, why).
 - The owner wants to understand and own this code. Prefer plain functions over frameworks and extra layers. When you introduce a pattern (state machine, content hashing, idempotent send, structured AI output, generated API types), explain it in 3–5 sentences in the phase notes.
 - Ask when a choice is the owner's (career facts, companies, email tone). Decide routine engineering yourself and note it.
-- Deterministic logic stays deterministic. AI only for: JD extraction (free API), claim extraction and email/follow-up/answer writing (Claude Code batches).
+- Deterministic logic stays deterministic. AI only for: JD extraction (free API), claim extraction, email/follow-up/answer writing and the optional tailored resume (Claude Code batches).
 
 ## Environment
 
@@ -58,10 +58,12 @@ uv run ia doctor                        # environment check
 uv run ia serve                         # API on 127.0.0.1:8000
 uv run ia project list|add|sync <id>    # projects.yaml; sync = pinned repo fetch + extraction batch
 uv run ia resume ingest|compile|check   # variants.yaml; Tectonic compile, reorder-only check
+uv run ia resume tailor <job> [--variant V] | build <job> | status <job>   # optional tailored copy (SPEC §4.5): batch, then draft PDF + report
+uv run ia resume approve <job>          # owner only: type the first 8 hash chars to approve that exact PDF
 uv run ia profile review|confirm|coverage|conflicts|evidence   # claim ledger (owner actions)
 uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOSED claims (dry run by default)
 uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
-uv run ia profile attest "<text>" [--kind availability] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
+uv run ia profile attest "<text>" [--kind availability|project --project <id>] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
 uv run ia outreach queue ... --variant <id>; ia batch import <id> --no-drafts   # pick the resume; import without pushing
 uv run ia outreach variant <id> <variant>   # change the resume before the email is written
 uv run ia contact greet <id> "<name>"   # emails start "Hi <name>,"
@@ -93,6 +95,10 @@ uv run ia daily --dry-run [--top 10]    # candidates with reasons (skill + conta
 uv run ia domains [--limit N]           # classify companies' product domain (free API, public text, cached)
 uv run ia favicons [--limit N] [--company C]   # icons from each company's own site only -> data/favicons/
 uv run ia company snooze <id> --until YYYY-MM-DD --reason R [--pause-followups] | --wake   # skip a company until then
+uv run ia apply list|show <id>|start <job>|prepare|digest   # applications: prepare (never submits), what needs you
+uv run ia apply approve <id> | fill <id> | status <id> S | answer <qid> "T" | mail   # owner: approve the PDF, open the form, record
+uv run ia sources [--state unavailable]  # where jobs come from and which places are not read
+uv run ia batch run [<id>...]           # process batches with `claude -p` (owner's plan; decision 033)
 uv run ia schedule show|install|remove|status   # Task Scheduler (owner installs)
 uv run ia approvals poll|list           # approve by replying APPROVE <hash8> | SKIP | REVISE: notes
 cd frontend; npm install; npm run dev   # dashboard on localhost:3000

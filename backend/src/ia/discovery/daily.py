@@ -1,11 +1,15 @@
-"""`ia daily` (Phase 4 step 6): one unattended pass, never sends anything.
+"""`ia daily` (Phase 4 step 6, Phase 5): one unattended pass. It never sends an email to anyone but
+the owner and never submits an application.
 
   1 sync      Gmail replies/bounces; due follow-ups are queued (skipped if Gmail isn't set up)
-  2 scout     boards -> opportunities -> extraction -> eligibility -> score -> targets
-  3 discover  yc-oss all.json (weekly, hiring or not) and HN "Who is hiring?" (monthly)
-  4 enrich    pages + board probes for at most `limit` companies
-  5 contacts  verbatim-address proposals for the same companies
-  6 queue     follow-ups first (already queued by sync), then speculative targets with
+  2 mail      emails about applications -> the right application's status (apply/mail.py)
+  3 discover  yc-oss (weekly), HN "Who is hiring?" (monthly), public internship list (daily)
+  4 scout     boards -> opportunities -> extraction -> eligibility -> score -> targets
+  5 enrich    pages + board probes for at most `limit` companies
+  6 contacts  verbatim-address proposals for the same companies
+  7 applications  prepare the applications the owner started and, only with `[apply] enabled`, the
+              best new jobs (apply/pipeline.py); their emails are queued before speculative ones
+  8 queue     follow-ups first (already queued by sync), then speculative targets with
               score >= speculative.fit_threshold, best first, while the day's total
               (sent today + live outreach) stays <= outreach.daily_cap. Companies already
               contacted in any way are skipped. Two gates (owner, 2026-12-09):
@@ -15,11 +19,14 @@
                         before this step) or an address from the company's careers page
                 contact the address's surrounding text is neutral or about hiring/founders
                         (discovery contacts.off_topic_terms); off-topic contacts are skipped
+  9 batch     one Claude Code batch of every QUEUED email
+ 10 claude    only with `[apply] run_claude`: process the batches, push Gmail drafts, finish the
+              applications (decision 033). Otherwise the owner processes the batches.
+ 11 owner_email  one email to the owner: what is ready, new, due, answered
+ 12 summary   stored in daily_runs; one row per local date: a second run that day only
+              reports (use --force to run again). A run that died is continued after 3 hours.
 `ia daily --dry-run` (plan): recompute scores, apply the context check, and list the top
 candidates with reasons. No network, nothing queued, nothing stored (rolled back).
-  7 batch     one Claude Code batch of everything QUEUED (the owner processes it)
-  8 summary   stored in daily_runs; one row per local date: a second run that day only
-              reports (use --force to run again).
 """
 
 from __future__ import annotations
@@ -27,7 +34,7 @@ from __future__ import annotations
 import itertools
 import json
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
@@ -37,6 +44,7 @@ from sqlalchemy.orm import Session
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import (
+    Application,
     Company,
     CompanyTarget,
     Contact,
@@ -49,6 +57,7 @@ from ia.core.models import (
 from ia.outreach import queue
 
 LIVE = queue.LIVE
+STALE = timedelta(hours=3)  # a run still "running" after this died (sleep, shutdown, crash)
 
 
 def local_date(cfg: Config, now: datetime | None = None) -> str:
@@ -253,16 +262,20 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         now: datetime | None = None) -> dict[str, Any]:  # fmt: skip
     """Returns the summary. Each step is isolated: one failing step is recorded and the
     rest still run (status `partial`)."""
+    from ia.apply import digest, mail, pipeline
+    from ia.core.ai import claude_run
     from ia.discovery import contact_sources, contacts_auto, domains, enrich, fit, needs_contact
     from ia.discovery import run as discover_mod
     from ia.discovery import settings as dsettings
     from ia.opportunities import scoring, scout, targets, web
-    from ia.outreach import batch_mail, compose, gmail, personal, sync
+    from ia.outreach import batch_mail, compose, gmail, personal, send, sync
 
     day = local_date(cfg, now)
     with session_scope(cfg) as s:
         prev = s.scalar(select(DailyRun).where(DailyRun.run_date == day))
-        if prev is not None and not force:
+        died = prev is not None and prev.status == "running" and (
+            utcnow() - queue.as_utc(prev.started_at) > STALE)  # fmt: skip
+        if prev is not None and not force and not died:
             return {"date": day, "already": prev.status, **json.loads(prev.summary_json)}
         if prev is None:
             prev = DailyRun(run_date=day, status="running")
@@ -271,6 +284,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
         # The "needs a contact" list of the last finished run (today's, with --force).
         last = s.scalar(select(DailyRun).where(DailyRun.summary_json != "{}")
                         .order_by(DailyRun.run_date.desc()).limit(1))  # fmt: skip
+        since = queue.as_utc(last.finished_at) if last and last.finished_at else None
         shown_before = (json.loads(last.summary_json).get("steps", {}).get("needs_contact", {})
                         .get("top", []) if last else [])  # fmt: skip
     summary: dict[str, Any] = {"date": day, "steps": {}}
@@ -294,6 +308,32 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 return {"skipped": "Gmail not connected"}
             with httpx.Client(timeout=30) as gh:
                 return sync.sync(cfg, gmail.Gmail(cfg, gh)).__dict__
+
+        def do_mail() -> Any:
+            if not connected:
+                return {"skipped": "Gmail not connected"}
+            with httpx.Client(timeout=30) as gh:
+                return mail.scan(cfg, gmail.Gmail(cfg, gh)).__dict__
+
+        def do_applications() -> Any:
+            # Off: nothing new is started, but what the owner started still moves on.
+            with session_scope(cfg) as s:
+                begun = s.scalar(select(Application.id).where(
+                    Application.status.in_(pipeline.OPEN)).limit(1))  # fmt: skip
+            if not cfg.apply.enabled and begun is None:
+                return {"skipped": "off ([apply] enabled)"}
+            return pipeline.advance(cfg, http, start_new=cfg.apply.enabled).__dict__
+
+        def do_claude() -> Any:
+            if not cfg.apply.run_claude:
+                return {"skipped": "off ([apply] run_claude); process the batches by hand"}
+            out: dict[str, Any] = {"run": claude_run.run(cfg).__dict__}
+            if connected and personal.load(cfg).ready:
+                with httpx.Client(timeout=30) as gh:
+                    pushed = send.push_drafts(cfg, gmail.Gmail(cfg, gh))
+                out["drafts"] = len(pushed["drafted"])
+            out["applications"] = pipeline.advance(cfg, http, start_new=False).__dict__
+            return out
 
         def do_scout() -> Any:
             with session_scope(cfg) as s:
@@ -363,26 +403,31 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
             top = summary["steps"].get("needs_contact", {}).get("top", [])
             if top == shown_before:
                 top = []  # the list is repeated only when it changes
-            if not summary.get("batch_id") and not top:
+            with session_scope(cfg) as s:
+                news = digest.text(digest.build(s, cfg, since), cfg)
+            if not summary.get("batch_id") and not top and not news:
                 return {"skipped": "nothing to compose, no new company needing a contact"}
             if not connected:
                 return {"skipped": "Gmail not connected"}
             with httpx.Client(timeout=30) as gh, session_scope(cfg) as s:
                 items = needs_contact.top(s, cfg, st) if top else []
                 sent = batch_mail.notify(s, cfg, gmail.Gmail(cfg, gh),
-                                         summary.get("batch_id"), items)  # fmt: skip
+                                         summary.get("batch_id"), items, news)  # fmt: skip
             return {"message": sent}
 
         step("sync", do_sync)
+        step("mail", do_mail)
+        step("discover", do_discover)  # first: today's new boards are read by today's scout
         step("scout", do_scout)
-        step("discover", do_discover)
         step("rank", do_rank)
         step("enrich", do_enrich)
         step("domains", do_domains)
         step("contacts", do_contacts)
         step("contacts_deep", do_contacts_deep)
+        step("applications", do_applications)
         step("queue", do_queue)
         step("batch", do_batch)
+        step("claude", do_claude)
         step("needs_contact", do_needs_contact)
         step("owner_email", do_owner_email)
     finally:

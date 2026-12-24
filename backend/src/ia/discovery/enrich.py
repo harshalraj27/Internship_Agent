@@ -52,7 +52,8 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
         need_yc = not tried and e is not None and not _have_pages(
             session, c.id, [p.url for p in e.public_pages])
         need_site = not tried and not sitepages.has_site_pages(session, c.id, m.website)
-        need_probe = m.probe_json is None and c.origin == "discovered"
+        noted = json.loads(m.probe_json or "{}")  # may hold only a portal note (listings.py)
+        need_probe = "board" not in noted and c.origin == "discovered" and c.ats_kind is None
         if not (need_yc or need_site or need_probe):
             continue
         if limit is not None and done >= limit:
@@ -74,7 +75,7 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
             # Pages that failed are retried after RETRY_PAGES_DAYS, not every day.
             session.add(DiscoveryFetch(source="pages", key=c.id, status="ok"))
         if res is not None:
-            m.probe_json = json.dumps(res)
+            m.probe_json = json.dumps({**noted, **res})
             out["probed"] += 1
             if res["unverified"]:
                 out["unverified"].append(f"{c.id}: {', '.join(res['unverified'])}")

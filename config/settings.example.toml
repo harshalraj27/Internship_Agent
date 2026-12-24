@@ -21,11 +21,21 @@ followup_after_days = 7
 followups_enabled = true
 timezone = "Asia/Kolkata"
 
+[apply]                      # preparing applications; the owner always clicks Submit
+enabled = false              # true: `ia daily` and `ia apply prepare` also start the best new jobs.
+                             # Gmail reading and job discovery run either way
+min_score = 60               # `ia daily` prepares jobs at or above this fit score
+per_day = 3                  # new applications started per run
+abroad = false               # true: also prepare jobs abroad that say nothing about visas
+max_waiting = 9              # start no more while this many wait for you
+run_claude = false           # true: the app runs `claude -p` on its own batches (decision 033)
+browser_channel = "msedge"   # installed browser that fills forms: msedge | chrome
+
 [outreach.word_limits]       # owner decision 2026-12-08
 cold = 150
 referral = 170
 application = 120
-speculative = 150
+speculative = 80             # fixed shape (decision 038)
 followup = 90
 
 # Free API providers, tried in this order; if all fail, the rules backend is used.

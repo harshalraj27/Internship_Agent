@@ -23,7 +23,8 @@ import {
   type SentenceOut,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Pill, type Tone } from "@/components/ui";
+import { Notice, Pill, type Tone } from "@/components/ui";
+import { KIND } from "@/lib/stages";
 
 const STATUS_TONE: Record<string, Tone> = {
   QUEUED: "neutral",
@@ -57,7 +58,7 @@ export function StatusBadge({ value }: { value: string }) {
 const KIND_STYLE: Record<string, string> = {
   candidate_fact: "border-success",
   opportunity_fact: "border-info",
-  company_fact: "border-primary",
+  company_fact: "border-signal",
   connective: "border-border",
   link: "border-success/50",
 };
@@ -157,7 +158,7 @@ export function ApprovalCard({
       .catch(() => (marked.current = null));
   }, [id, openHash, qc]);
 
-  const shell = bare ? "space-y-5" : "rounded-lg border bg-card p-5 shadow-panel space-y-5";
+  const shell = bare ? "space-y-5" : "rounded-[14px] bg-card shadow-lit p-5 space-y-5";
   if (q.isLoading)
     return (
       <div className={shell}>
@@ -174,7 +175,7 @@ export function ApprovalCard({
       {!bare && (
         <header className="flex flex-wrap items-center gap-2">
           <StatusBadge value={d.status} />
-          <span className="text-xs text-muted-foreground">{d.kind}</span>
+          <span className="text-xs text-muted-foreground">{KIND[d.kind]}</span>
           <Link href={`/outreach/${d.id}`} className="font-medium hover:underline">
             {d.contact_name} · {d.company_name}
             {d.role_title ? ` · ${d.role_title}` : ""}
@@ -187,7 +188,7 @@ export function ApprovalCard({
             <Link href={`/outreach/${d.id}`} className="text-base font-semibold tracking-tight hover:underline">
               {d.company_name}
             </Link>
-            <span className="ml-2 text-sm text-muted-foreground">{d.kind}</span>
+            <span className="ml-2 text-sm text-muted-foreground">{KIND[d.kind]}</span>
           </div>
           <StatusBadge value={d.status} />
         </header>
@@ -195,7 +196,7 @@ export function ApprovalCard({
 
       {/* The email as it will be sent: what the owner reads first. */}
       {r && (
-        <div className="overflow-hidden rounded-lg border">
+        <div className="overflow-hidden rounded-[14px] bg-card shadow-lit">
           <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1 border-b bg-subtle px-4 py-3 text-sm">
             <dt className="text-muted-foreground">To</dt>
             <dd className="min-w-0 break-words">
@@ -217,6 +218,11 @@ export function ApprovalCard({
         </div>
       )}
 
+      {!r && d.review_error && (
+        <Notice tone="warning" title="The Gmail draft cannot be read, so this email cannot be approved here">
+          {d.review_error}
+        </Notice>
+      )}
       <DupWarning warnings={d.dup_warnings} />
       {r && (
         <div className="space-y-3">
@@ -323,7 +329,7 @@ export function ApprovalCard({
         {d.draft && (
           <div className="space-y-2">
             <div className="text-xs text-muted-foreground">
-              Each sentence and what backs it (hover for the claim or quote). Green = about you, blue = job post, violet = company page.
+              Each sentence and what backs it (hover for the claim or quote). Green = about you, blue = job post, orange = company page.
             </div>
             <Sentences sentences={d.draft.sentences} />
             {d.draft.errors.length > 0 && (
@@ -347,7 +353,6 @@ export function ApprovalCard({
           </div>
         )}
       </section>
-      {d.review_error && <p className="text-sm text-destructive">Gmail: {d.review_error}</p>}
     </>
   );
   if (side)

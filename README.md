@@ -23,7 +23,8 @@ autonomous agent, and it uses no paid service beyond the owner's Claude plan.
 
 - **Profile:** a ledger of claims about the candidate, each with a source and an exact quote;
   resume variants in LaTeX; detection of conflicts between sources.
-- **Open roles:** reads public Greenhouse, Lever and Ashby boards, removes duplicates, extracts
+- **Open roles:** finds companies hiring interns, reads their public Greenhouse, Lever, Ashby,
+  Oracle and Amazon boards, removes duplicates, extracts
   requirements, checks eligibility and ranks the rest. Jobs can also be added by hand.
 - **Companies without a posting:** discovers startups (YC directory, Hacker News "Who is hiring?",
   investor portfolio pages, CSV) and ranks them by fit and hiring signals.
@@ -33,6 +34,8 @@ autonomous agent, and it uses no paid service beyond the owner's Claude plan.
 - **Approval and sending:** in the dashboard, by replying to an email, or in the CLI, with undo, a
   send window and a daily cap.
 - **Tracking:** replies, bounces, one follow-up per email, results by channel, a weekly summary.
+- **Applications:** prepares the best new jobs (fit report, tailored resume, form answers), fills
+  the form in a visible browser after approval, and follows the result in Gmail. The owner submits.
 - **X (Twitter):** drafts short DMs that the owner sends by hand. The tool never opens X.
 
 ## Architecture
@@ -65,7 +68,7 @@ React 19, TypeScript, Tailwind 4, TanStack Query; Tectonic for LaTeX.
 |---|---|---|
 | `jd_extract` | public job text | free API (Gemini, Groq), then rules |
 | `company_domain`, `company_domain_batch` | public company text, contacts removed | free API |
-| `claim_extract`, `email_compose` | personal | Claude Code batch only |
+| `claim_extract`, `email_compose`, `resume_tailor` | personal | Claude Code batch only |
 
 **Status changes** go through one function, `core/states.py:transition()`, which checks an
 allowed-move table and writes `audit_log`. A few atomic updates in `outreach/send.py` claim a row
@@ -80,11 +83,13 @@ backend/
     cli.py           CLI entry point; cli_profile, cli_opps, cli_outreach, cli_discovery add to it
     runner.py        `ia up` / `ia down`
     schedule.py      Task Scheduler definitions
-  migrations/        Alembic revisions 0001–0010
+  migrations/        Alembic revisions 0001–0011
   tests/             pytest suite; fake_gmail.py replaces Gmail
 frontend/
-  app/               pages: Today (/), pipeline, results, wrapped, map, discover, opportunities,
-                     shortlist, x, contacts, profile, health, plus company/job/outreach details
+  app/               pages: Command Centre (/), opportunities, x, applications
+                     (board, and queue to approve and submit), map, discover,
+                     companies, pipeline (messages), contacts, results, wrapped, resume, profile
+                     (claims), automation, settings, plus company/job/outreach details
   components/, lib/  UI; lib/api-types.ts is generated from the API schema
   scripts/           screenshot helpers and sandbox_api.py
 config/              settings, scoring, discovery, skills, writing style, banned phrases
@@ -209,8 +214,18 @@ resume variants and a required claim ID. Anyone else must change those values.
 4. Run `uv run ia gmail auth` and consent in the browser. The scopes are `gmail.compose` and
    `gmail.readonly`.
 
-`uv run ia outreach setup` shows which of these are missing. While the Google app is in "Testing"
-mode the token expires after about 7 days; run step 4 again.
+`uv run ia outreach setup` shows which of these are missing.
+
+<a id="gmail"></a>**Reconnecting Gmail.** While the Google app is in "Testing" mode the token expires after
+about 7 days. The dashboard and `uv run ia doctor` show how long is left. To reconnect, use
+**Re-connect Gmail** in the dashboard, or run this from `backend/`:
+
+```powershell
+uv run ia gmail auth
+```
+
+Google opens in your browser. Choose the account in `IA_OWNER_ADDRESS` and allow both permissions.
+Nothing is lost while disconnected: the next `ia daily` reads the last 30 days of application emails.
 
 ## Database setup
 
@@ -239,6 +254,15 @@ uv run python -c "import sqlite3; s = sqlite3.connect('../data/ia.db'); d = sqli
 | Opportunities | `companies`, `company_state`, `company_profiles`, `company_pages`, `company_targets`, `board_fetches`, `opportunities`, `opportunity_sources`, `jd_extractions`, `eligibility_results`, `match_assessments`, `jd_labels` | most rows belong to a company or an opportunity |
 | Outreach | `contacts`, `outreach`, `email_drafts`, `approvals`, `email_events`, `approval_requests`, `manual_outreach` | an outreach row is one email to one contact, for a job or a company; a follow-up points to its parent; drafts are versioned; an approval is bound to one content hash |
 | Discovery | `discovered_companies`, `discovery_fetches`, `hn_posts`, `contact_evidence`, `x_posts`, `daily_runs` | contact evidence stores the URL and exact quote where an address was found |
+
+**Upgrade order.** Stop the dashboard and pause the `InternshipAgent` tasks in Task Scheduler, back up,
+switch the code, `uv sync`, `uv run alembic upgrade head`, `npm ci` in `frontend/`, `uv run ia doctor`,
+then start them again.
+The tasks run whatever code is in this folder, so do not leave new code there without its migration.
+
+**Going back.** With everything stopped, switch to the old code, move `ia.db`, `ia.db-wal` and `ia.db-shm`
+out of `data/`, and copy the backup to `data/ia.db`. `alembic downgrade 0010` also works, but it deletes
+the application tables.
 
 ## The research pipeline
 
@@ -317,6 +341,67 @@ uv run ia resume check
 ```
 
 `retag` is a dry run that shows new skill tags after `config/skills.yaml` changes; `--apply` writes them.
+
+### Tailored resume for one job (optional)
+
+```powershell
+uv run ia resume tailor 27     # writes a batch; then tell Claude Code: process batch <id>
+uv run ia resume build 27      # draft PDF and report in data/candidate/tailored/27/
+uv run ia resume approve 27    # you type the start of the PDF's SHA-256
+uv run ia resume status 27     # is that approval still valid?
+```
+
+It chooses, orders and rewords existing bullets from confirmed claims, and lists what the job asks
+for that you have no evidence of. Your own resume files are only read, and nothing is attached to
+emails. Any failed check blocks approval. A changed PDF, resume, job description or cited claim
+cancels it. Rules: [SPEC.md](docs/SPEC.md) §4.5; reasons:
+[decision 031](docs/decisions/031-tailored-resumes.md).
+
+### Applications
+
+Open a job and choose **Prepare application**; the next `ia daily` (or `ia apply prepare`) prepares it.
+Then open **Applications**, approve the resume, and choose **Open and fill the form**. The same steps
+exist as `ia apply list|show|start|prepare|approve|fill|status`.
+
+**Automatic preparation** is off by default. Set `enabled = true` under `[apply]` in
+`config/settings.toml` to let `ia daily` and `ia apply prepare` also start the best new jobs, up to 3 per
+run: jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
+([decision 034](docs/decisions/034-fit-evidence-and-automatic-preparation.md)). While it is off:
+
+- applications you started still move on;
+- `ia apply prepare --new` is the exception for one run, and asks before it starts anything;
+- **the rest of the daily run is unchanged.** It still finds and scores jobs, and reads the last 30 days
+  of Gmail for application emails (only from application systems, or naming a company you have a job at).
+  Such an email can add an application to your list as submitted, interview or rejected. To stop that,
+  the daily run itself has to be stopped or Gmail disconnected.
+
+**Form filling.** The tool never clicks Submit or anything else, and never answers legal, work permit or
+personal questions. It attaches the approved resume, and **some portals upload it at once**. From the
+first thing it types, it also blocks the ways a page usually sends itself: a form submit, a form post, or
+a request with two or more of the answers it filled in. Clicks and keys on the page do not change that, so
+you can check and correct everything first.
+
+To submit, open the browser's **Internship Agent** tab, choose **Allow this website to send**, then click
+the site's own button. From that moment the site can send anything on its page, even before you click.
+Nothing is typed while sending is allowed. For a form with several steps, choose **Protect again and
+continue filling** after each step.
+
+If something was blocked, or the page moved to another address, the tool types nothing more in that run.
+That also happens when you click Submit or Next, or open a link, before allowing it. It cannot stop
+every page: see the limits in [decision 032](docs/decisions/032-applications.md).
+
+Details that your resume does not state go in `data/candidate/application.toml`:
+
+```toml
+phone = "..."
+[answers]
+"how did you hear" = "Company careers page"
+```
+
+By default you process each batch in Claude Code. Set `run_claude = true` under `[apply]` in
+`config/settings.toml` to let the daily run do it
+([decision 033](docs/decisions/033-headless-claude-runner.md)). Before that, turn off paid extra usage at
+claude.ai under Settings > Usage, and process or cancel old batches: it takes every waiting one.
 
 ## The email generation pipeline
 
@@ -409,7 +494,7 @@ Without `--no-drafts`, importing an email batch also creates Gmail drafts if Gma
    drafts, reads each one back and stores a **content hash** of recipients, subject, body and
    attachments. This never sends.
 2. The owner approves that exact hash in one of three ways:
-   - **Dashboard:** Today, or full-screen review. Bulk approval accepts only emails that were opened.
+   - **Dashboard:** Command Centre, or full-screen review. Bulk approval accepts only emails that were opened.
    - **Email reply:** the app mails the owner one request per draft. Reply with `APPROVE <hash8>`,
      `SKIP` or `REVISE: <notes>` alone on the first line, within 48 hours.
    - **CLI:** `uv run ia outreach send <id>`, then type the first 8 characters of the hash.
@@ -496,8 +581,11 @@ Tests use a temporary migrated database, a fake Gmail and mocked HTTP. They neve
 `data/ia.db`. The `live` tests are excluded by default: `uv run pytest -m live` calls real APIs and
 creates a Gmail draft.
 
-From `frontend/` (there are no automated frontend tests):
+From `frontend/` (the only automated tests are for two files in `lib/`):
 
+```powershell
+npm test
+```
 ```powershell
 npm run lint
 ```
@@ -536,6 +624,7 @@ After changing an API model, run `npm run gen:api` in `frontend/` to regenerate
 - Free-tier quotas and model names change without notice.
 - The Gmail token must be renewed about weekly while the Google app is in Testing mode.
 - Company text can be thin or marketing-heavy, which weakens domain fit and scores.
-- Automated application forms (spec Phase 5) and calendar events are not built.
+- Workday, SmartRecruiters, SAP and LinkedIn jobs cannot be read automatically: add them by hand.
+- Calendar events are not built.
 
 [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) has the current list, with evidence.

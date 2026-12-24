@@ -160,3 +160,9 @@ def reconnect_gmail(cfg: Config) -> int:
     browser and stores the new token. Returns the pid (log: data/logs/gmail-auth-<date>.log)."""
     args = [_pythonw(), "-m", "ia", "gmail", "auth"]
     return _spawn(cfg, "gmail-auth", args, cfg.root / "backend")
+
+
+def open_form(cfg: Config, app_id: int) -> int:
+    """Start `ia apply fill <id>` in the background: a visible browser the owner takes over."""
+    args = [_pythonw(), "-m", "ia", "apply", "fill", str(app_id)]
+    return _spawn(cfg, "apply-form", args, cfg.root / "backend")

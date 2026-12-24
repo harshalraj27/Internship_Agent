@@ -23,7 +23,7 @@ class Found:
     """One company as a discovery source saw it."""
 
     name: str
-    source: str  # yc_oss | hn | csv | x
+    source: str  # yc_oss | hn | csv | x | listings | seed
     website: str | None = None
     yc_page: str | None = None
     yc_slug: str | None = None
@@ -151,6 +151,21 @@ def upsert_meta(session: Session, cid: str, f: Found) -> DiscoveredCompany:
     row.is_hiring = f.is_hiring if f.source == "yc_oss" else (row.is_hiring or f.is_hiring)
     row.last_seen_at = now
     return row
+
+
+def set_boards(cfg: Config, boards: dict[str, tuple[str, str]]) -> list[str]:
+    """Like set_board for many companies at once: {company id: (kind, token)}. A company that
+    already has a board keeps it. Returns the ids that were changed."""
+    entries = read_file(cfg)
+    changed = []
+    for e in entries:
+        if e["id"] in boards and not e.get("ats"):
+            kind, token = boards[e["id"]]
+            e["ats"], e["mode"] = {"kind": kind, "token": token}, "auto"
+            changed.append(e["id"])
+    if changed:
+        write_file(cfg, entries)
+    return changed
 
 
 def set_board(cfg: Config, cid: str, kind: str, token: str) -> bool:

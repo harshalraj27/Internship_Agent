@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ia.core.config import Config
 from ia.core.models import utcnow
-from ia.discovery import contacts_auto, enrich, hn, portfolios, yc
+from ia.discovery import contacts_auto, enrich, hn, listings, portfolios, yc
 from ia.discovery import settings as dsettings
 
 
@@ -32,6 +32,7 @@ def discover(session: Session, cfg: Config, http: httpx.Client, *, hn_on: bool =
             out["hn"] = {"status": f"error: {type(e).__name__}"}
         session.commit()
     out["lists"] = portfolios.discover(session, cfg, http, st)
+    out["listings"] = listings.discover(session, cfg, http, st, day=day)
     if enrich_on:
         out["enrich"] = enrich.enrich(session, cfg, http, st, limit=limit)
         out["contacts"] = contacts_auto.propose_due(session, cfg, st, http, limit=limit)
