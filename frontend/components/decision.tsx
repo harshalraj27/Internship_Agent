@@ -52,7 +52,7 @@ export function DecisionView({ decision: d }: { decision: Decision }) {
     items.length > 0 && (
       <details open={open} className="border-t">
         <summary className="cursor-pointer px-4 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">{title} ({items.length})</summary>
-        <ul className="divide-y border-t">{items.map((f) => <Item key={`${f.rule}-${f.reason}`} f={f} />)}</ul>
+        <ul className="divide-y border-t">{items.map((f) => <Item key={`${f.rule}-${f.reason}-${f.evidence[0]}`} f={f} />)}</ul>
       </details>
     );
   return (

@@ -17,7 +17,7 @@ from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
 from ia.opportunities import roles
 
-RULES_VERSION = "e5"
+RULES_VERSION = "e6"
 _ORDER = {"ELIGIBLE": 0, "UNCERTAIN": 1, "INELIGIBLE": 2}
 _BRANCH = re.compile(
     r"\b(computer science|computer engineering|software engineering|electrical|"
@@ -61,13 +61,15 @@ _OPTIONAL = re.compile(r"\b(preferred|nice to have|is a plus|bonus|ideally)\b", 
 _OTHER_ROUTE = re.compile(r"\bor (?:\w+ )?(?:equivalent|comparable) (?:\w+ ){0,2}experience\b|"
                           r"\bor\b[^.;]{0,20}\bself-taught\b", re.I)  # fmt: skip
 _SCHOOL = r"(?:universit(?:y|ies)|colleges?|institutions?|schools?|degree program(?:me)?s?)"
-# Education conditions that `studies` cannot decide (e5). Each pattern is a condition put to the
-# applicant, never a bare keyword: "work with researchers from Stanford University" matches none.
+# Education conditions that `studies` cannot decide (e5, e6), the most restrictive
+# first. Each pattern is a condition put to the applicant, never a bare keyword: "work with
+# researchers from Stanford University" matches none.
 _POST = (r"\b(?:[Mm]aster['’]?s\b(?!\s+of\b)|Masters?['’]?\s+(?:degree|student)|M\.?\s?Tech\b|"
          r"M\.?Phil\b|M\.S\.?|MSc?\b(?!\s+(?:Office|SQL|Excel|Teams|Azure|Word))|MBA\b|"
          r"P[Hh]\.?\s?[Dd]\b|[Dd]octora(?:l|te)\b|[Pp]ost-?\s?[Gg]rad\w*|[Pp]ost-?[Dd]oc\w*|"
-         r"[Gg]raduate (?:students?|programs?|school|degrees?)\b|[Gg]raduate-level (?:candidates?|"
-         r"students?)\b|[Ll]aurea [Mm]agistrale|Staatsexamen|Diplom-?[Ii]ng\w*)")
+         r"[Gg]raduate (?:[Ss]tudents?|programs?|school|degrees?)\b|"
+         r"[Gg]raduate-level (?:candidates?|students?)\b|"
+         r"[Ll]aurea [Mm]agistrale|Staatsexamen|Diplom-?[Ii]ng\w*)")
 _FIRST_DEGREE = (r"(?:[Bb]achelor\w*(?:['’]s?)?|B\.?S\.?c?|B\.?\s?Tech|B\.?E\.?|[Uu]ndergraduate|"
                  r"[Uu]niversity|[Cc]ollege|[Aa]cademic)")
 _CAMPUS = (r"(?:(?:[A-Z][\w&.'’-]*\s+){1,4}(?:University|College|Institute|School|Polytechnic)\b|"
@@ -78,35 +80,48 @@ _ASKS = (r"(?i:\b(?:must|only|exclusive(?:ly)?|open to|limited to|restricted to|
          r"you are|you['’]re|you should|applicants?|candidates?|currently|this (?:one|role|"
          r"internship|position|program(?:me)?) is for)\b)")
 _UNREAD = tuple((re.compile(pat), why) for pat, why in (
-    (rf"{_ASKS}.*(?i:\b(?:dissertation|thesis)\b)|(?i:\b(?:dissertation|thesis)\b).*{_ASKS}|"
-     r"(?i:\b(?:writ(?:e|ing)|working on|finishing|completing) (?:your|their|an?)\b[^.;]{0,25}"
-     r"\b(?:dissertation|thesis)\b)", "ties the job to a dissertation or thesis"),
     (r"(?i:\b(?:you (?:currently )?study|you are studying|you['’]re studying|studying|enrol?led|"
      r"matriculated|registered)\s+(?:as an? [\w ]{0,20})?(?:at|in|with)\s+(?:the\s+)?)(?:"
      rf"{_CAMPUS})|(?i:\b(?:study|studying)\s+at\s+(?:the\s+)?)[A-Z]|"
      rf"{_ASKS}.*(?:(?i:\bstudents?\s+(?:at|of|from)\s+(?:the\s+)?|\battend(?:ing)?\s+(?:the\s+)?)"
      rf"{_CAMPUS}|{_CAMPUS}\s+(?i:students?\b))|{_CAMPUS}\s+(?i:students?\s+only\b)",
      "asks for a student of a named university"),
-    (rf"^\W*(?i:(?:an?|completed|minimum|required:?)\s+)*{_POST}|"
+    (rf"^\W*(?i:(?:an?|completed|minimum|required:?|senior or)\s+)*{_POST}|"
+     rf"(?i:\b(?:minimum|required) (?:education|degree)(?: level)?\s*:)\s*{_POST}|"
      rf"{_ASKS}.*{_POST}|{_POST}.*(?i:\b(?:required|only|students?|scholars?|candidates?)\b)|"
      rf"(?i:\b(?:pursuing|pursuit|enrol?led|working towards?)\b).*{_POST}",
      "names a postgraduate degree"),
+    (r"(?i:\bhigh[- ]school (?:students?|seniors?|juniors?)\b|\benrol?led in high school\b|"
+     r"\b(?:diploma|polytechnic|ITI) (?:holders?|students?)\b|\benrol?led (?:in|on) an? "
+     r"(?:co-?op|apprentic\w+|exchange|vocational|dual)\b|\blaw students?\b|\b(?:your|a) law "
+     r"degree\b|\benrol?led (?:in|at) [^.;]{0,40}\blaw school\b|"
+     r"\b[1-3]L\b(?=[^.;]{0,40}\b(?:students?|law|J\.?D)\b)|"
+     r"\bJ\.?D\.? (?:students?|candidates?|degree|program)\b)",
+     "asks for another kind of student"),
     (r"(?i:\b(?:completed|finished|earned|obtained|hold(?:s|ing)?|possess(?:es)?|have|has)\s+"
      rf"(?:an?|your|their)?\s*(?:\w+\s+)?){_FIRST_DEGREE}\s+(?i:degree|diploma)|"
      r"(?i:\b(?:completed|hold(?:s|ing)?|possess(?:es)?|have|has)\s+an?\s+(?:degree|bachelor))|"
      r"(?i:\b(?:recent|new) (?:\w+ )?grad(?:uate)?s?\b|\balready graduated\b)",
      "asks for a degree already completed"),
+    (rf"{_ASKS}.*(?i:\b(?:dissertation|thesis)\b)|(?i:\b(?:dissertation|thesis)\b).*{_ASKS}|"
+     r"(?i:\b(?:writ(?:e|ing)|working on|finishing|completing) (?:your|their|an?)\b[^.;]{0,25}"
+     r"\b(?:dissertation|thesis)\b)", "ties the job to a dissertation or thesis"),
     (r"(?i:\b(?:final|last|penultimate|pre-final|first|second|third|fourth|fifth|[1-5](?:st|nd|rd|"
      r"th))[- ]year\b(?=[^.;]*\b(?:students?|undergrad\w*|bachelor\w*|degree|universit\w+|"
      r"college|stud(?:y|ies))\b)|\b(?:students?|undergrad\w*)\b[^.;]{0,30}\b(?:final|"
-     r"penultimate|first|second|third|fourth) year\b|\bsophomores?\b|\brising (?:juniors?|"
-     r"seniors?)\b|\bfreshm[ae]n\b|\b(?:junior|senior) (?:year|standing)\b|\ba (?:junior|senior) "
+     r"penultimate|first|second|third|fourth) year\b|\bsophomores?\b|\brising (?:(?:"
+     r"undergraduate|college) )?(?:juniors?|seniors?)\b|\bfreshm[ae]n\b|"
+     r"\b(?:junior|senior) (?:years?|standing)\b|"
+     r"\b(?:junior|senior)[- ]level undergrad\w*|\bin year \d (?:or \d )?of (?:your|an?|the)\b|"
+     r"\b(?:minimum|least|completed?|finished|in (?:your|their|the)|your|from|currently)\b"
+     r"[^.;]{0,20}\b(?:[1-8](?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|"
+     r"eighth) semester\b|"
+     r"\b[1-8](?:st|nd|rd|th) semester (?:students?|completed|or (?:above|higher|later))\b|"
+     r"\bmonths (?:remaining|left) (?:before|until|to) graduat\w+|"
+     r"\b(?:must|expected|expect|required)\b[^.;]{0,30}\bgraduat\w+ within\b|\ba (?:junior|senior) "
      r"in an? \w*\s?(?:undergrad|college|university|degree)|"
      r"\bjuniors?,?\s+(?:(?:or|and)\s+)?seniors?\b(?=[,.)]|$|\s+(?:or|year|standing|pursuing|"
      r"in)\b))", "names a year of study"),
-    (r"(?i:\bhigh[- ]school (?:students?|seniors?|juniors?)\b|\benrol?led in high school\b|"
-     r"\b(?:diploma|polytechnic|ITI) (?:holders?|students?)\b|\benrol?led (?:in|on) an? "
-     r"(?:co-?op|apprentic\w+|exchange|vocational|dual)\b)", "asks for another kind of student"),
 ))  # fmt: skip
 # "Pursuing a <something>" where <something> is no word for a first degree or for studies at large.
 _PURSUES = re.compile(r"\b(?:currently pursuing|pursuing an?|enrol?led (?:in|on) an?|"
@@ -120,22 +135,59 @@ _STUDY_WORDS = re.compile(
     r"proficien\w+|fluency|mastery|understanding|skills?|knowledge)\b", re.I)
 # Said about somebody else, said not to matter, or an invitation to more people. Each names its
 # subject: "our team is looking for PhD students" must not count as talk about the team.
+# People the job serves: taken out of a clause, not a reason to skip it.
+_SERVED = re.compile(
+    r"\b(?:helps?|serves?|teach(?:es)?|mentors?|tutors?|work(?:ing)? with|(?:tools?|platforms?|"
+    r"products?) for)\s+(?:\w+\s+){0,2}students?\b", re.I)  # fmt: skip
+# "We support you in writing your thesis" is an offer; "you will write your thesis" is not.
+_THESIS = r"\b(?:thesis|theses|dissertation)\b"
+_THESIS_OFFER = re.compile(
+    r"\b(?:support|help|assist|guide|supervise|mentor)s?\s+(?:you|them|students?|interns?)\b"
+    rf"[^.;]{{0,60}}{_THESIS}|\b(?:support|help|guidance|supervision) (?:with|for|in|on)\b"
+    rf"[^.;]{{0,40}}{_THESIS}|\b(?:opportunity|chance|possib\w+|option)\b[^.;]{{0,40}}{_THESIS}|"
+    rf"\b(?:may|can|could)\b[^.;]{{0,40}}{_THESIS}|{_THESIS} (?:support|supervision)\b", re.I)
+_THESIS_NEEDED = re.compile(
+    r"\b(?:must|required?|requires|need to|have to|only|looking for|seeking|intended for|"
+    r"you (?:will|are) (?:be )?(?:writ|work|complet|finish)\w*|for (?:students|people|"
+    r"candidates))\b", re.I)
 _NOT_ASKED = re.compile(
     r"\b(?:our|the) (?:\w+ ){0,3}(?:founders?|team|researchers?|engineers?|mentors?|scientists?|"
     r"advisors?|partners?|colleagues?|alumni|customers?) (?:hold|have|has|met|studied|graduated|"
-    r"includes?|come|are (?:schools|graduates|from))\b|\bwe['’]re new\b|"
+    r"includes?|come|are (?:schools|graduates|from|(?:\w+ )?students))\b|\bwe['’]re new\b|"
     r"\b(?:grads?|graduates?|interns?|students?) have (?:built|shipped|worked|gone|led)\b|"
     r"\bfor any candidates who\b|\balready graduated\b.*\bapply (?:to|for)\b|"
     r"\balso (?:\w+ )?(?:encouraged|welcome|invited|considered)\b|"
     r"\b(?:no|not|without|don['’]t (?:need|require))\b[^.;,]{0,25}\b(?:degrees?|ph\.?d|diploma)\b|"
-    r"\b(?:degrees?|ph\.?d|diploma)\s+(?:is|are)\s+not\b|\bnon-?\s?ph\.?d\b|"
+    r"\b(?:degrees?|ph\.?d|diploma)\s+(?:(?:is|are)\s+)?not\b|\bnon-?\s?ph\.?d\b|"
     r"^co-?ops are\b", re.I)  # fmt: skip
 _BIOGRAPHY = re.compile(r"\([^)]{0,80}\b(?:founder|CEO|CTO|CFO|COO)\b", re.I)
 _PAY = re.compile(r"\$\s?\d", re.I)
-_FIRM = re.compile(r"\b(?:must|required|only|pursuing|enrol?led|seeking|looking for)\b", re.I)
+_FIRM = re.compile(r"\b(?:must|required|only|pursuing|enrol?led|seeking|looking for|studying|"
+                   r"students?|candidates?)\b", re.I)  # fmt: skip
 _WISH = re.compile(r"\b(?:prefer+ed|preferabl[ey]|nice[- ]to[- ]haves?|(?:is|are|a|big) (?:a )?"
                    r"(?:plus|bonus|advantage)|bonus|ideally|desir(?:ed|able)|beneficial|optional|"
                    r"good to have|welcome but)\b", re.I)  # fmt: skip
+_WISH_IN_BRACKETS = re.compile(
+    r"\(\s*(?:strongly |highly )?(?:preferred|optional|desired|ideally|nice to have|"
+    r"a plus)\s*\)", re.I)  # fmt: skip
+_FORWARD = re.compile(r"ideally|preferabl[ey]", re.I)  # speaks of what follows it
+_JOINT = re.compile(r",|\b(?:and|with)\b|[–—]|\s-\s", re.I)
+# where a condition starts again after a wish: "German is a plus, and a PhD is required"
+_AGAIN = re.compile(r"^(?=[^,]{0,30}\bmust\b)|(?:,|\band\b|[–—])(?=[^,]{0,60}\b(?:must|"
+                    r"required|only|have to|need to|currently|enrol?led at)\b)", re.I)  # fmt: skip
+# "Undergraduates need not apply" does not open the job to them.
+_BARRED = re.compile(r"\b(?:undergrad\w*|bachelor\S*(?: students?)?)\s+(?:students?\s+)?"
+                     r"(?:(?:are|is|will|may|need)\s+)?(?:not|cannot|can['’]t|won['’]t)\b",
+                     re.I)  # fmt: skip
+_ROUTE = re.compile(
+    r"\bor (?:an? )?(?:\w+ )?(?:equivalent|comparable)\b|\bself-taught\b|"
+    r"\bor recent(?:ly)? grad\w+|\b(?:will|may) (?:also )?(?:be )?consider(?:ed)?\b|"
+    r"\b(?:undergrad\w*|BS|seniors?) welcome\b", re.I)  # fmt: skip
+# an invitation to more people, in a sentence of its own
+_INVITES = re.compile(
+    r"\b(?:undergrad\w*|bachelor\S*|master['’]?s|ph\.?d|graduates?|seniors?)\b[^.;]{0,90}"
+    r"\b(?:encouraged to apply|welcome to apply|also (?:\w+ )?(?:encouraged|welcome|invited|"
+    r"considered))\b|\bconsider (?:exceptional |strong )?(?:non-?\s?ph\.?d|undergrad\w*)", re.I)
 # "Nice to have", "What would be a plus:"; not the bare line "Good English is a plus".
 _WISHES = re.compile(r"^(?:preferred|nice|bonus|good to have|desir|optional|ideally)|:$", re.I)
 _HEADING = re.compile(r"^(?:[^.;]{2,70}:|[\w&'’/-]+(?:\s+[\w&'’/-]+){0,5})$")
@@ -353,92 +405,152 @@ def graduation(jd_text: str, year: int, month: int) -> Reason | None:
 def studies(jd_text: str, home_country: str) -> list[Reason]:
     """Degree level and country of enrolment, when the JD limits them."""
     out: dict[str, Reason] = {}
+    asked: dict[str, str] = {}
+    for clause, _, s in _asked(jd_text)[0]:
+        asked[s] = f"{asked.get(s, '')} {clause}"
     for s in jd_rules._sentences(jd_text):
-        if not _STUDIES.search(s) or _OPTIONAL.search(s):
+        wish = _OPTIONAL.search(s)  # then only what is left of the sentence, and never a rejection
+        text = asked.get(s, "") if wish else s
+        if not _STUDIES.search(text):
             continue
-        if "degree_level" not in out and _HIGHER.search(s) and not _LOWER.search(s) and re.search(
-                r"\b(degree|program|student|ph\.?\s?d|candidate|pursuing)\b", s, re.I):  # fmt: skip
+        if "degree_level" not in out and _HIGHER.search(text) and not _LOWER.search(
+                text) and re.search(r"\b(degree|program|student|ph\.?\s?d|candidate|pursuing)\b",
+                                    text, re.I):  # fmt: skip
             also = any(_LOWER.search(x) and _STUDIES.search(x)
                        for x in jd_rules._sentences(jd_text))
             other = _OTHER_ROUTE.search(s)
             out["degree_level"] = Reason(
-                "degree_level", "UNCERTAIN" if also or other else "INELIGIBLE",
+                "degree_level", "UNCERTAIN" if also or other or wish else "INELIGIBLE",
                 "names only postgraduate degrees"
                 + (" here, but another sentence names a bachelor's" if also
-                   else "; it also names another route" if other else ""), s)  # fmt: skip
+                   else "; it also names another route" if other
+                   else "; the same sentence states a preference" if wish else ""), s)  # fmt: skip
         if "enrolment" in out or home_country.lower() in s.lower():
             continue
         for place, pat in _PLACES.items():
             in_place = (rf"\b{_SCHOOL}\b[^.;\n]{{0,25}}\b(?:in|within|across)\s+(?:the\s+)?"
                         rf"(?:{pat})(?!\w)|(?<!\w)(?:{pat})\s+(?:\w+\s+)?{_SCHOOL}\b")  # fmt: skip
-            if re.search(in_place, s, re.I):
+            if re.search(in_place, text, re.I):
                 other = re.search(r"\bor\b[^.;]{0,20}\bself-taught\b|\bor equivalent\b", s, re.I)
                 out["enrolment"] = Reason(
-                    "enrolment", "UNCERTAIN" if other else "INELIGIBLE",
+                    "enrolment", "UNCERTAIN" if other or wish else "INELIGIBLE",
                     f"asks for a student of a university in {place}"
                     + ("; it also names another route" if other else ""), s)  # fmt: skip
                 break
     return list(out.values())
 
 
-def _firm_part(clause: str) -> str:
-    """What is left of a clause once a wish is taken out: "Must study at X, German preferred"."""
-    if not _WISH.search(clause):
-        return clause
-    first, _, _ = clause.rpartition(",")
-    return first if _FIRM.search(first) and not _WISH.search(first) else ""
+def _part_wishes(clause: str) -> tuple[list[str], list[str]]:
+    """(what a clause asks for, what it only wishes for). "Ideally" speaks of what follows it, "a
+    plus" and "preferred" of what stands before, back to the last thing that is asked for."""
+    m = _WISH.search(clause)
+    if not m:
+        return [clause], []
+    before, after = clause[: m.start()], clause[m.end() :]
+    again = _AGAIN.search(after)
+    rest = after[again.end() :] if again else ""
+    after = after[: again.start()] if again else after
+    kept = ""
+    if _FORWARD.match(m[0]) and re.search(r"\w", after):
+        kept, before = before, ""
+    else:
+        for j in _JOINT.finditer(before):
+            head, tail = before[: j.start()], before[j.end() :]
+            if re.search(r"\w", tail) and not _FIRM.search(tail) and (
+                    _FIRM.search(head) or not re.match(r",|and|with", j[0], re.I)):  # fmt: skip
+                kept, before = head, tail
+                break
+    more, wished = _part_wishes(rest) if rest else ([], [])
+    return [x for x in (kept, *more) if x.strip()], [f"{before} {after}".strip(" ,"), *wished]
 
 
-def _asked(jd_text: str) -> list[tuple[str, str, str]]:
-    """(clause, the part between semicolons, the sentence) for all that the posting does not call
-    optional, by word or by the heading above it ("Nice to have:"). A wish in one clause does not
-    excuse the next."""
-    out, wishes = [], False
+def _asked(jd_text: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
+    """What the posting asks for, as (clause, all that is asked for up to the next semicolon,
+    sentence), and what it calls optional, by word or by the heading above it ("Nice to have:"),
+    as (clause, sentence)."""
+    asked, optional, wishes = [], [], False
     for line in jd_text.split("\n"):
         text = line.strip(" \t#*_•")
         if not text:
             continue
         if _HEADING.match(text) and not line.lstrip().startswith(("-", "*", "•")):
             wishes = bool(_WISH.search(text) and _WISHES.search(text))
-        if wishes:
-            continue
+            if wishes:
+                continue
         for s in jd_rules._sentences(line):
+            if wishes and not re.search(r"\bmust\b|(?<!not )\brequired\b", s, re.I):
+                optional.append((s[:600], s))
+                continue
             # in pieces: the patterns take minutes on one line of 60,000 characters
             for part in (w for x in s.split(";") for w in textwrap.wrap(x, 600)):
-                clauses = map(_firm_part, re.split(r"\bbut\b|\(|\)", part))
-                out += [(c.strip(), part, s) for c in clauses if c.strip()]
-    return out
+                plain = _WISH_IN_BRACKETS.sub(" preferred", part)
+                split = [_part_wishes(c) for c in re.split(r"\bbut\b|\(|\)", plain) if c.strip()]
+                left = " ".join(c for kept, _ in split for c in kept)
+                asked += [(c.strip(), left, s) for kept, _ in split for c in kept]
+                optional += [(w, s) for _, wished in split for w in wished]
+    return asked, optional
 
 
-def unread_studies(jd_text: str) -> Reason | None:
-    """An education condition that `studies` could not decide. Always UNCERTAIN: it says that the
-    posting asks for something, not that the candidate lacks it."""
-    for clause, part, s in _asked(jd_text):
-        if _NOT_ASKED.search(clause) or _BIOGRAPHY.search(s) or (
-                _PAY.search(clause) and not _FIRM.search(clause)):
+def _kinds(clause: str, part: str) -> list[int]:
+    """Which conditions of `_UNREAD` a clause puts to the applicant, the most restrictive first."""
+    clause = _SERVED.sub(" ", clause)
+    if _NOT_ASKED.search(clause) or (_PAY.search(clause) and not _FIRM.search(clause)):
+        return []
+    found = []
+    for i, (pat, why) in enumerate(_UNREAD):
+        if not pat.search(clause):
             continue
-        said = None
-        for pat, why in _UNREAD:
-            if not pat.search(clause):
-                continue
-            if why == "names a postgraduate degree" and _LOWER.search(part):
-                continue  # "bachelor's or master's"
-            if why == "asks for a degree already completed" and re.search(
-                    r"(?:pursuing|\benrol?led|\bstudents?|\bin the process|\bworking towards?|"
-                    r"\bundergrad\w* or|juniors?|seniors?)\b",
-                    clause, re.I):  # fmt: skip
-                continue  # "pursuing or recently completed"
-            if why == "names a year of study" and re.search(r"\b20[2-3]\d\b", clause):
-                continue  # the graduation rule reads the date
-            said = why
-            break
-        if said is None and (m := _PURSUES.search(clause)) and not (
-                _STUDY_WORDS.search(m[1]) or _LOWER.search(m[1]) or _HIGHER.search(m[1])):
-            said = "names studies no rule recognises"
-        if said:
-            return Reason("education_unclear", "UNCERTAIN",
-                          f"{said}; no rule can tell whether you qualify", s)  # fmt: skip
-    return None
+        if why == "names a postgraduate degree" and _LOWER.search(part) and not (
+                _BARRED.search(part)):  # fmt: skip
+            continue  # "bachelor's or master's"
+        if why == "asks for a degree already completed" and re.search(
+                r"(?:pursuing|\benrol?led|\bstudents?|\bin the process|\bworking towards?|"
+                r"\bundergrad\w* or|juniors?|seniors?)\b",
+                clause, re.I):  # fmt: skip
+            continue  # "pursuing or recently completed"
+        if why == "ties the job to a dissertation or thesis" and _THESIS_OFFER.search(clause) and (
+                not _THESIS_NEEDED.search(clause)):  # fmt: skip
+            continue
+        if why == "names a year of study" and re.search(r"\b20[2-3]\d\b|\bideal for\b", clause,
+                                                        re.I):  # fmt: skip
+            continue  # the graduation rule reads the date
+        found.append(i)
+    if not found and (m := _PURSUES.search(clause)) and not (
+            _STUDY_WORDS.search(m[1]) or _LOWER.search(m[1]) or _HIGHER.search(m[1])):
+        found.append(len(_UNREAD))
+    return found
+
+
+def unread_studies(jd_text: str) -> list[Reason]:
+    """Every education condition that `studies` could not decide, the most restrictive first. Always
+    UNCERTAIN: it says that the posting asks for something, not that the candidate lacks it."""
+    found: dict[str, set[int]] = {}
+    for clause, part, s in _asked(jd_text)[0]:
+        if (kinds := _kinds(clause, part)) and not _BIOGRAPHY.search(s):
+            found.setdefault(s, set()).update(kinds)
+    names = [why for _, why in _UNREAD] + ["names studies no rule recognises"]
+
+    def strict(s: str) -> tuple:
+        phd = re.search(r"\bph\.?\s?d\b|\bdoctor", s, re.I) and not re.search(r"\bmaster", s, re.I)
+        return min(found[s]), bool(_ROUTE.search(s)) or len(found[s]) > 1, not phd
+
+    # shortcut: ten sentences at most; a real posting has three or four
+    return [Reason("education_unclear", "UNCERTAIN",
+                   " and ".join(names[i] for i in sorted(found[s]))
+                   + ("; it also names another route" if _ROUTE.search(s) else "")
+                   + "; no rule can tell whether you qualify", s)
+            for s in sorted(found, key=strict)[:10]]  # fmt: skip
+
+
+def education_notes(jd_text: str) -> list[tuple[str, str]]:
+    """(what it is, sentence) for what the posting says about studies without asking for it. Shown
+    beside the conditions, and never part of the verdict."""
+    out = {s: "another route the posting names" for s in jd_rules._sentences(jd_text)
+           if _INVITES.search(s[:600])}  # fmt: skip
+    for clause, s in _asked(jd_text)[1]:
+        if s not in out and any(pat.search(clause) for pat, _ in _UNREAD):
+            out[s] = "states a preference about studies, which is not a requirement"
+    return [(why, s) for s, why in out.items()][:10]
 
 
 def visa_offer(jd_text: str) -> str | None:
@@ -512,8 +624,8 @@ def evaluate(
         add(Reason("graduation_year", "UNCERTAIN", "graduation year not stated - check"))
     limits = studies(jd_text, home_country)
     out += limits
-    if not limits and (unread := unread_studies(jd_text)):
-        add(unread)
+    quoted = {r.quote for r in limits}
+    out += [r for r in unread_studies(jd_text) if r.quote not in quoted]
 
     # 4. branch / degree restriction, CGPA: never decided against the owner
     own = jd_rules._sentences(jd_text)

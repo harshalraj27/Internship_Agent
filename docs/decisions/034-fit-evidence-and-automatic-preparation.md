@@ -94,7 +94,7 @@ Against e1, the rules of the live app on 2026-12-24, 22 of the 103 change. All w
 A US-only paragraph in a posting for another country can still be read as a rule. Start dates outside the
 summer are noticed only in the title.
 
-## Education conditions no rule can decide (version e5)
+## Education conditions no rule can decide (versions e5 and e6)
 
 **Context.** "This one is for people deep into their dissertation." and "You study at TU Munich." came out
 "eligible". The two education rules read a sentence only if it has a listed study word ("pursuing",
@@ -105,7 +105,7 @@ sentence was dropped without a trace, and an accepted graduation date alone then
 **Choice.** When those rules find nothing, `unread_studies` looks for a condition put to the applicant: a
 dissertation or thesis, a named university, a postgraduate degree, a degree already completed, a year of
 study, another kind of student (high school, co-op programme), or "pursuing a …" with a word no rule knows.
-It adds one reason, `education_unclear`, with the sentence.
+It adds a reason, `education_unclear`, with the sentence.
 
 - **It can only answer "unknown", never "ineligible".** "Not eligible" says that the posting states a
   condition and the owner fails it. "Unknown" says that the posting asks for something and no rule can tell
@@ -123,13 +123,37 @@ It adds one reason, `education_unclear`, with the sentence.
   treated another route this way.
 - It counts as a condition the posting names, so the job is not prepared without the owner's click.
 
-**Result against e4.** On the 103 stored jobs no verdict and none of the five answers changes, and no job
+**Result of e5 against e4.** On the 103 stored jobs no verdict and none of the five answers changes, and no job
 was "eligible" before or after. Seven jobs gain the reason. Two are shortlisted, Snowflake Berlin (year of
 study) and Bitmovin (diploma thesis): they stay shortlisted, but now wait for "Prepare application".
 
 As a wider test, 875 intern-like postings from 179 public boards were run as if each were in India and
 accepted a 2028 graduation: 86 of 596 "eligible" became "unknown". Most name a year of study ("rising
 senior"). The settings hold a graduation date and no year of study, so this is not guessed.
+
+**What e6 changes.** An audit of e5 read all 86 flags and searched the other 510 postings for misses.
+
+- **A preference hides only what it describes.** "Currently enrolled in a full-time graduate program, ideally
+  in Business" was dropped whole. "Ideally" now takes away the words after it; "preferred" and "a plus" take
+  away the words before them, back to the last thing asked for. The rest of the sentence is still read. When
+  a sentence states a preference, the degree and enrolment rules answer "unknown" at most.
+- **Every condition is kept, the strictest first**: a named university, a postgraduate degree, another kind
+  of student, a degree already completed, a thesis, a year of study, unknown studies. ISO New England showed
+  "completed at least the first year of college" and hid "Minimum Education Level: PhD". Conditions are also
+  listed beside a stated failure, so a contradiction is visible; the failure still decides. At most ten are
+  kept, the strictest.
+- **Preferences and other routes are shown** under "Also checked" (`education_note`). They are read from the
+  posting when the page is opened, are not stored, and never touch the verdict.
+- **New wordings**: rising undergraduate or college senior, semesters completed, junior or senior years, law
+  students (1L, 2L, J.D.), "Graduate Student", "Minimum Education Level: Masters".
+- **A thesis is a condition only when it is asked for.** "Support them in writing their diploma thesis"
+  (Bitmovin) is an offer. "You will write your thesis with us" is a condition.
+
+**Result of e6 against e5.** No verdict and none of the five answers changes on the 103 stored jobs. One
+flag goes: Bitmovin is no longer held back by it, and stays "unknown" for its location and graduation year.
+On the public postings, 13 more are "unknown" (the 13 misses the audit had found) and Bitmovin is no longer
+flagged; the other 497 are unchanged. The wordings were written against these same postings, so this is not
+a measure of how many conditions are missed elsewhere.
 
 **Limits.** These are patterns, so a condition in yet another form can still be missed, and a mention can be
 flagged by mistake; the second costs the owner one sentence to read. A minimum number of completed years ("at

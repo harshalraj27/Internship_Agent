@@ -277,3 +277,147 @@ def test_a_hostile_posting_does_not_hang_the_check(text):
     start = time.perf_counter()
     eligibility.unread_studies(text)
     assert time.perf_counter() - start < 20  # 2 s here; 80 s before the text was read in pieces
+
+
+def asks(*lines: str) -> list[eligibility.Reason]:
+    return eligibility.unread_studies("\n".join(lines))
+
+
+# e6: conditions that a word of preference in the same sentence used to hide
+@pytest.mark.parametrize("line", [
+    # as posted by Robinhood and Element Biosciences
+    "Currently enrolled in a full-time graduate program, ideally in Business, Human Resources, "
+    "Organizational Behavior, or a related field; prior HR experience (internship, co-op, or "
+    "similar) preferred",
+    "Junior or Senior year student in Bachelor/Master degree program in Biology/Molecular "
+    "Biology/Genetics or a related field of study – Advanced Degrees are a plus",
+    "Python is a plus, and you must be enrolled in a PhD program.",
+    "You must be enrolled in a Master's program and German is a plus.",
+    "Must be a PhD student, preferably in physics.",
+    "Ideally you know Rust, and you must be a graduate student.",
+    "Must be a rising senior, Python preferred, and must study at ETH Zurich.",
+    "You are a master's student - teaching experience is a plus.",
+    "Knowledge of Go is preferred and a Master's degree is required.",
+])
+def test_a_preference_hides_only_what_it_describes(line):
+    assert check(f"{GRAD}\n{line}", "Pune, India")[0] == "unknown"
+
+
+@pytest.mark.parametrize("line", [
+    "Graduate degrees are preferred, but not a must.",
+    "Ideally, you are pursuing a PhD.",
+    "A Master's degree in CS, statistics, or a related field preferred.",
+    "Must be enrolled in a Bachelor’s program, rising Junior or Seniors preferred.",
+    "Enrolled in a bachelor's program, ideally in your third year of college.",
+    "Currently enrolled in a bachelor's program and a master's degree is a plus.",
+    "Desired level: 4th year undergraduate",
+    "Final year student preferred.",
+])
+def test_a_preference_is_still_no_requirement(line):
+    assert check(f"{GRAD}\n{line}", "Pune, India")[0] == "eligible"
+    assert not asks(line)
+
+
+@pytest.mark.parametrize("line", [
+    "Minimum 5th semester completed; at least 12 months remaining before graduation",
+    "You’re enrolled full time in Computer Science, Computer Engineering, or a related field as a "
+    "rising undergraduate senior or a master’s student, or you have equivalent experience.",
+    "We offer opportunities for students entering or currently in their junior or senior years at "
+    "an accredited community college, college, or university",
+    "Exceptional Junior level undergraduate.",
+    "We are seeking exceptional rising college seniors to join our team.",
+    "Senior or Graduate Student majoring in biomedical engineering, biology, or pharmacy.",
+    "Minimum Education Level: Masters",
+    "Candidates must be a 2L student pursuing a J.D. degree at an accredited university",
+    "Currently a 1L or 2L at an ABA accredited law school.",
+    "Currently enrolled in an ABA-accredited law school or a recent law graduate.",
+    "Be in year 2 or 3 of your law degree during the internship.",
+    "Current law students (JD) are eligible to apply.",
+])
+def test_wordings_the_audit_found_missing_are_unknown(line):
+    state, rules = check(f"{GRAD}\n{line}", "Pune, India")
+    assert state == "unknown" and rules["education_unclear"].verdict == "UNCERTAIN"
+
+
+@pytest.mark.parametrize("line", [
+    "Experience with AMS, ERP and MS Office required.",
+    "Our customers are law students.",
+    "You will build tools for graduate students.",
+    "You will help students pass their JD exam.",
+    "The first semester of the fiscal plan is busy.",
+    "A 3L bottle is required for the lab.",
+    "Work with senior level engineers.",
+    "12 months remaining on the contract.",
+    "Graduating within a year, potential path to full time.",
+    "This is ideal for a rising college senior who sees brand as a craft.",
+])
+def test_words_that_only_look_like_studies_change_nothing(line):
+    assert check(f"{GRAD}\n{line}", "Pune, India")[0] == "eligible"
+
+
+def test_another_route_is_named_in_the_reason():
+    [r] = asks("Rising undergraduate senior, or equivalent experience.")
+    assert "it also names another route" in r.reason
+    assert "another route" not in asks("Must be a rising undergraduate senior.")[0].reason
+
+
+@pytest.mark.parametrize(("line", "condition"), [
+    # as posted by Bitmovin
+    ('Bitmovin wants to give top "computer science" and "software engineering" students from '
+     "universities and technical schools like HTL valuable work experience and also support them "
+     "in writing their diploma thesis during a paid internship.", False),
+    ("We support students in writing their thesis.", False),
+    ("You may write your thesis with us.", False),
+    ("There is an opportunity to write your bachelor thesis during the internship.", False),
+    ("Optional: write your thesis with us.", False),
+    ("Thesis supervision is available.", False),
+    ("You will write your master's thesis with us.", True),
+    ("This internship requires you to write a thesis.", True),
+    ("Applicants must be writing their bachelor thesis.", True),
+    ("Looking for students who want to write their diploma thesis in our lab.", True),
+    ("We support you in writing your thesis, which you must finish here.", True),
+])
+def test_a_thesis_is_a_condition_only_when_it_is_asked_for(line, condition):
+    assert bool(asks(line)) is condition
+
+
+def test_every_education_condition_is_kept_the_strictest_first(acfg):  # noqa: F811
+    # as posted by ISO New England, which showed only the first of these
+    year = ("To be eligible for the internship candidate must have completed at least the first "
+            "year of college and be currently enrolled in a four year or graduate-level academic "
+            "program.")  # fmt: skip
+    wish = "A PhD in power systems is preferred."
+    invite = "Exceptional undergraduates are encouraged to apply."
+    lines = [year, wish, invite, "Minimum Education Level: PhD"]
+    assert [r.quote for r in asks(*lines)] == ["Minimum Education Level: PhD", year]
+    d = explained(acfg, "\n".join([GRAD, *lines]))
+    shown = [(f.rule, f.state, f.evidence[0]) for f in d.findings if f.rule.startswith("education")]
+    assert shown == [
+        ("education_unclear", "unknown", "Minimum Education Level: PhD"),
+        ("education_unclear", "unknown", year),
+        ("education_note", "not_a_requirement", invite),
+        ("education_note", "not_a_requirement", wish),
+    ]
+    assert d.eligibility == "unknown" and d.outcome == "held_back"
+
+
+def test_contradicting_conditions_are_both_shown_and_a_stated_one_still_decides():
+    lines = ["Must be currently enrolled in a PhD program.", "Open only to rising seniors."]
+    el = eligibility.evaluate(title="Intern", location="Pune, India", jd_text="\n".join(lines),
+                              ex=None, grad_year=2028, grad_month=6)  # fmt: skip
+    got = {r.quote: r.verdict for r in el.reasons if r.quote}
+    assert got[lines[0]] == "INELIGIBLE" and got[lines[1]] == "UNCERTAIN"
+    assert el.verdict == "INELIGIBLE"
+
+
+@pytest.mark.parametrize("text", [
+    "ideally a PhD, " * 5000,
+    "Must be a student, German is a plus, and " * 2500,
+    "support them in writing their thesis and " * 2500,
+    "\n".join(f"Must be a PhD student in field {i}." for i in range(3000)),
+])
+def test_long_wishes_and_many_conditions_stay_bounded(text):
+    start = time.perf_counter()
+    assert len(eligibility.unread_studies(text)) <= 10
+    assert len(eligibility.education_notes(text)) <= 10
+    assert time.perf_counter() - start < 20

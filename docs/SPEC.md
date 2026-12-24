@@ -289,7 +289,7 @@ Eligibility (deterministic): ELIGIBLE / INELIGIBLE / UNCERTAIN with per-rule rea
 - Branch restrictions ("CS or related") → UNCERTAIN, never auto-decided.
 - Outside India with work authorization the owner lacks → INELIGIBLE.
 - Graduation window excluding 2028 → INELIGIBLE. Missing info → UNCERTAIN with what to check.
-- Degree level or enrolment that the posting states and the owner fails → INELIGIBLE. An education condition no rule can decide (a dissertation, a named university, a year of study, an unknown degree) → UNCERTAIN with the quote, never ELIGIBLE. Preferred qualifications and incidental mentions of education are not conditions.
+- Degree level or enrolment that the posting states and the owner fails → INELIGIBLE. An education condition no rule can decide (a dissertation, a named university, a year of study, an unknown degree) → UNCERTAIN with every such quote, the strictest first, never ELIGIBLE. Preferred qualifications and incidental mentions of education are not conditions.
 - Research internships → excluded from the default shortlist (toggle to show).
 - Export-control / technology-access clauses (e.g. Cloudflare 8245197: "authorization to receive software or technology controlled under these U.S. export laws without sponsorship for an export license") → UNCERTAIN with the exact quote; never ELIGIBLE or INELIGIBLE by rule. `jd_extract` must capture such clauses (they are not work authorization in the current schema).
 
