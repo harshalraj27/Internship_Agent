@@ -42,7 +42,7 @@ def net(req: httpx.Request) -> httpx.Response:
 
 def test_from_a_new_posting_to_an_interview(tcfg, monkeypatch):  # noqa: F811
     cfg = tcfg
-    cfg.apply.run_claude = True
+    cfg.apply.run_claude = cfg.apply.enabled = True  # both are off unless the owner sets them
     st = yaml.safe_load((REPO_ROOT / "config" / "discovery.yaml").read_text(encoding="utf-8"))
     st["seed_boards"] = []
     (cfg.config_dir / "discovery.yaml").write_text(yaml.safe_dump(st), encoding="utf-8")

@@ -6,8 +6,8 @@ Reasons: decisions [032](../decisions/032-applications.md) and
 
 ## What a day looks like
 
-`ia daily` (08:30) reads Gmail, finds new companies, reads their boards, scores the jobs, prepares up
-to 3 applications, writes the batches and emails you one summary. You then:
+`ia daily` (08:30) reads Gmail, finds new companies, reads their boards, scores the jobs, prepares the
+applications you started (and up to 3 more by itself with `[apply] enabled = true`), writes the batches and emails you one summary. You then:
 
 1. open **Applications** in the dashboard, read the fit report, and correct or add answers;
 2. approve the resume shown;

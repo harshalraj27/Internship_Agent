@@ -17,7 +17,8 @@ by hand. Checked on 2026-12-23:
 | Where companies come from | A public list of open internships names them; their own board is then read in full | One list gives hundreds of boards. The list itself is only a pointer |
 | Systems that block programs | Shown as `manual`, `unsupported` or `unavailable` with the reason; never worked around | Site rules, and the owner's instruction |
 | Storage | Three tables (`applications`, `application_answers`, `application_events`) in the existing database | One state machine, same audit log |
-| When jobs are picked | Fit score at or above `[apply] min_score`, 3 new per run, none while 9 wait. The owner's shortlist goes first | Review time is the scarce resource |
+| Who starts an application | The owner, with **Prepare application**. The daily run starts jobs by itself only with `[apply] enabled = true`, off by default since 2026-12-24. With it off, applications already begun still move on | It is new automation, so the owner opts in |
+| When jobs are picked (only when enabled) | Fit score at or above `[apply] min_score`, 3 new per run, none while 9 wait. The owner's shortlist goes first | Review time is the scarce resource |
 | Missing information | Listed as unknown in the fit report. It never counts as eligible | Owner's rule |
 | Form answers | Facts are copied from the owner's resume and `data/candidate/application.toml`. Free text is a Claude Code batch checked like emails. A list option is used only if it says exactly the fact | No nearest match, no guess |
 | Sensitive questions | Matched first by wording (visa, work permit, demographics, declarations, pay, relatives, accommodation). No answer is stored, not even one the owner types | Spec section 8 |

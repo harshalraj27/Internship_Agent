@@ -57,7 +57,9 @@ class OutreachConfig(BaseModel):
 class ApplyConfig(BaseModel):
     """Preparing applications (decision 032). Nothing here ever submits one."""
 
-    enabled: bool = True
+    # Opt-in: False = `ia daily` starts nothing by itself. A job the owner starts (Prepare
+    # application, `ia apply start`) is prepared either way.
+    enabled: bool = False
     min_score: float = 60  # `ia daily` prepares jobs at or above this fit score
     per_day: int = 3  # new applications started per run
     # False: a job outside India is prepared by itself only if it is remote with no country named or

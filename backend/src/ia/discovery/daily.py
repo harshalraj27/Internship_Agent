@@ -7,8 +7,8 @@ the owner and never submits an application.
   4 scout     boards -> opportunities -> extraction -> eligibility -> score -> targets
   5 enrich    pages + board probes for at most `limit` companies
   6 contacts  verbatim-address proposals for the same companies
-  7 applications  prepare the best new jobs (apply/pipeline.py); their emails are queued before
-              speculative ones
+  7 applications  prepare the applications the owner started and, only with `[apply] enabled`, the
+              best new jobs (apply/pipeline.py); their emails are queued before speculative ones
   8 queue     follow-ups first (already queued by sync), then speculative targets with
               score >= speculative.fit_threshold, best first, while the day's total
               (sent today + live outreach) stays <= outreach.daily_cap. Companies already
@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import (
+    Application,
     Company,
     CompanyTarget,
     Contact,
@@ -315,9 +316,13 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 return mail.scan(cfg, gmail.Gmail(cfg, gh)).__dict__
 
         def do_applications() -> Any:
-            if not cfg.apply.enabled:
+            # Off: nothing new is started, but what the owner started still moves on.
+            with session_scope(cfg) as s:
+                begun = s.scalar(select(Application.id).where(
+                    Application.status.in_(pipeline.OPEN)).limit(1))  # fmt: skip
+            if not cfg.apply.enabled and begun is None:
                 return {"skipped": "off ([apply] enabled)"}
-            return pipeline.advance(cfg, http).__dict__
+            return pipeline.advance(cfg, http, start_new=cfg.apply.enabled).__dict__
 
         def do_claude() -> Any:
             if not cfg.apply.run_claude:
@@ -327,8 +332,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 with httpx.Client(timeout=30) as gh:
                     pushed = send.push_drafts(cfg, gmail.Gmail(cfg, gh))
                 out["drafts"] = len(pushed["drafted"])
-            if cfg.apply.enabled:
-                out["applications"] = pipeline.advance(cfg, http, start_new=False).__dict__
+            out["applications"] = pipeline.advance(cfg, http, start_new=False).__dict__
             return out
 
         def do_scout() -> Any:

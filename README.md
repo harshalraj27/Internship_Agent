@@ -359,10 +359,12 @@ cancels it. Rules: [SPEC.md](docs/SPEC.md) §4.5; reasons:
 
 ### Applications
 
-`ia daily` prepares them. In the dashboard, open **Applications**, approve the resume, then choose
+Open a job and choose **Prepare application**; the next `ia daily` (or `ia apply prepare`) prepares it.
+To let the daily run also start the best new jobs by itself, set `enabled = true` under `[apply]` in
+`config/settings.toml`; it is off by default. Then open **Applications**, approve the resume, and choose
 **Open and fill the form**. The tool never clicks Submit and never answers legal, work permit or
-personal questions. It attaches the approved resume, and **some portals upload it at once**. It
-prepares jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
+personal questions. It attaches the approved resume, and **some portals upload it at once**. By
+itself it starts only jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
 ([decision 034](docs/decisions/034-fit-evidence-and-automatic-preparation.md)). The same steps exist as `ia apply list|show|start|prepare|approve|fill|status`.
 
 Details that your resume does not state go in `data/candidate/application.toml`:

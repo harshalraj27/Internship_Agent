@@ -95,7 +95,7 @@ export default function ApplicationsPage() {
       />
       {rows.length === 0 && (
         <Empty title="No applications yet">
-          The daily run prepares the best new jobs. To start one yourself, open a job and choose Prepare application.
+          Open a job and choose Prepare application. To let the daily run start the best new jobs by itself, set <code>enabled = true</code> under <code>[apply]</code> in <code>config/settings.toml</code>.
         </Empty>
       )}
       <div className="grid items-start gap-8 lg:grid-cols-[2fr_1fr]">

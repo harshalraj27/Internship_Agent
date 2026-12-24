@@ -22,7 +22,7 @@ followups_enabled = true
 timezone = "Asia/Kolkata"
 
 [apply]                      # preparing applications; the owner always clicks Submit
-enabled = true
+enabled = false              # true: `ia daily` also starts the best new jobs by itself
 min_score = 60               # `ia daily` prepares jobs at or above this fit score
 per_day = 3                  # new applications started per run
 abroad = false               # true: also prepare jobs abroad that say nothing about visas
