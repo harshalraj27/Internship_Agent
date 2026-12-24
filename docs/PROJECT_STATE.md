@@ -113,7 +113,7 @@ tests use the installed Edge and are skipped without it.
 On branch `feature/ui-redesign` (2026-12-23): `npx eslint app components lib`, `npx tsc --noEmit`, `npm run build`
 and `npm test` (7 tests) pass. No backend file changed, so the backend suite was not run.
 
-On branch `integration/consolidation` (2026-12-24): **902 passed**, 3 deselected, ruff,
+On branch `integration/consolidation` (2026-12-24): **921 passed**, 3 deselected, ruff,
 eslint, tsc, build and `npm test` (10 tests) pass. The pages were checked in a browser on a copy of the database.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier

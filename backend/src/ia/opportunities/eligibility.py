@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import textwrap
 from dataclasses import asdict, dataclass
+from typing import Literal
 
 from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
@@ -300,6 +301,7 @@ _STARTS = re.compile(r"\bfull[- ]time (?:start|role|job|position)", re.I)
 _YEAR_CUE = re.compile(r"\b(graduat\w*|class of|batch|pass(?:ing)?[- ]?out)\b", re.I)
 
 # Rules whose reading is strong but not certain: the posting leaves a way out or was inferred from.
+Status = Literal["eligible", "ineligible", "likely_ineligible", "permission_unconfirmed", "unknown"]
 LIKELY = frozenset({"work_authorization", "graduation_inferred", "branch_only"})
 # Rules about permission to work only: everything else can be met while these are open.
 PERMISSION = frozenset({"location", "visa_offered", "visa_possible", "permission_unclear"})
@@ -323,7 +325,7 @@ class Eligibility:
         return [asdict(r) for r in self.reasons]
 
 
-def status(verdict: str, reasons: list[dict]) -> str:
+def status(verdict: str, reasons: list[dict]) -> Status:
     """The five answers the stored reasons give. "ineligible" needs a stated condition that is
     failed; one that is only read or inferred is "likely_ineligible"."""
     failed = {r["rule"] for r in reasons if r["verdict"] == "INELIGIBLE"}

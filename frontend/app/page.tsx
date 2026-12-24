@@ -88,7 +88,7 @@ function LeadRole({ rows }: { rows: OpportunityRow[] }) {
       <div className="mt-4 flex items-center gap-2">
         {o.status === "NEW" && <Button size="sm" className="relative" disabled={move.isPending} onClick={() => move.mutate({ id: o.id, status: "SHORTLISTED", title: o.title })}><Star /> Shortlist</Button>}
         {o.status === "NEW" && <Button size="sm" variant="ghost" className="relative" disabled={move.isPending} onClick={() => move.mutate({ id: o.id, status: "SKIPPED", title: o.title })}>Skip</Button>}
-        <Verdict value={o.verdict} className="ml-auto text-xs text-muted-foreground" />
+        <Verdict value={o.eligibility} className="ml-auto text-xs text-muted-foreground" />
       </div>
     </aside>
   );

@@ -70,7 +70,7 @@ function Row({ o, on, now, onOpen, stage, closes, move }: { o: OpportunityRow; o
           </span>
         </span>
         <span className={cn("flex shrink-0 flex-col items-end gap-1 text-xs transition-opacity duration-100", o.status === "NEW" && "group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!")}>
-          {closes ? <Closes d={closes} now={now} /> : <Verdict value={o.verdict} className="text-muted-foreground @max-sm:hidden" />}
+          {closes ? <Closes d={closes} now={now} /> : <Verdict value={o.eligibility} className="text-muted-foreground @max-sm:hidden" />}
           <span className="flex items-center gap-1.5 text-foreground/85"><span aria-hidden className={cn("size-1.5 rounded-full", STAGE_INK[s?.key ?? "discovered"])} /><span>{s?.label ?? (o.status === "CLOSED" ? "Closed" : "Discovered")}</span></span>
         </span>
       </button>

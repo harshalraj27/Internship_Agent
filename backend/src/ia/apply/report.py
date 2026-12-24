@@ -34,7 +34,7 @@ from ia.core.models import (
     Outreach,
     Project,
 )
-from ia.opportunities import scoring, sources
+from ia.opportunities import eligibility, scoring, sources
 from ia.opportunities.scout import stored_text
 from ia.outreach import queue
 
@@ -90,6 +90,7 @@ class CompanyBrief(BaseModel):
 class FitReport(BaseModel):
     score: float | None
     verdict: str
+    eligibility: eligibility.Status | None  # the job page's answer; None = not checked
     requirements_read_by: Literal["ai", "rules", "nobody"]
     requirements: list[Requirement]
     deal_breakers: list[Check]
@@ -215,6 +216,7 @@ def fit(session: Session, cfg: Config, opp: Opportunity,
     kind = sources.portal_kind(opp.url)
     return FitReport(
         score=ma.score if ma else None, verdict=el.verdict if el else "UNCERTAIN",
+        eligibility=eligibility.status(el.verdict, json.loads(el.reasons_json)) if el else None,
         requirements_read_by="nobody" if row is None else "rules" if row.provisional else "ai",
         requirements=requirements(ex, prof, names) if ex else [],
         deal_breakers=checks["INELIGIBLE"], unknown=checks["UNCERTAIN"], met=checks["ELIGIBLE"],

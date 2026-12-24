@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { Verdict } from "@/components/verdict";
 
 const NEXT: Record<string, ApplicationStatusIn["status"][]> = {
   PREPARING: ["SUBMITTED", "SKIPPED"],
@@ -162,7 +163,7 @@ export default function ApplicationView({ params }: { params: Promise<{ id: stri
             <span className="font-medium text-foreground">{d.company}</span>
             <span>· {d.location}</span>
             <Badge value={d.status} />
-            <Badge value={d.fit.verdict} />
+            <Verdict value={d.fit.eligibility} />
             <span>· fit <span className="font-medium text-foreground tabular-nums">{d.score ?? "—"}</span></span>
             <span>· {d.urgency_note}</span>
             <Link href={`/opportunities/${d.opportunity_id}`} className="underline decoration-border">job description</Link>

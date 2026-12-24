@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -10,7 +13,8 @@ from ia import runner
 from ia.api.app import create_app
 from ia.apply import digest, pipeline
 from ia.core.db import session_scope
-from ia.core.models import Application, ApplicationEvent
+from ia.core.models import Application, ApplicationEvent, EligibilityResult, Opportunity
+from ia.outreach import queue
 
 from .test_apply import acfg, app_of, http, tcfg  # noqa: F401  (fixtures)
 from .test_tailor import JOB
@@ -86,3 +90,47 @@ def test_nothing_to_say_means_no_email(tcfg):  # noqa: F811
         d = digest.build(s, tcfg)
         d.new_jobs = []
         assert digest.text(d, tcfg) is None
+
+
+def test_new_jobs_that_fit_leaves_out_jobs_with_an_application(acfg):  # noqa: F811
+    with session_scope(acfg) as s:
+        s.get(Opportunity, JOB).deadline = queue.local_day_start(acfg).date() + timedelta(days=3)
+        assert [x.opportunity_id for x in digest.build(s, acfg).new_jobs] == [JOB]
+        app = pipeline.start(s, JOB, actor="owner")
+        s.flush()
+        d = digest.build(s, acfg)
+        assert d.new_jobs == [] and [x.application_id for x in d.preparing] == [app.id]
+        assert "Being prepared" in digest.text(d, acfg)[1]  # the email still tells about it
+        assert [x.opportunity_id for x in d.deadlines] == [JOB]  # an open deadline still counts
+        for status in ("READY", "APPROVED", "SUBMITTED", "INTERVIEW", "REJECTED", "SKIPPED"):
+            app.status = status
+            s.flush()
+            assert digest.build(s, acfg).new_jobs == [], status
+
+
+@pytest.mark.parametrize("rule, verdict, answer", [
+    ("work_authorization", "INELIGIBLE", "likely_ineligible"),
+    ("graduation_inferred", "UNCERTAIN", "likely_ineligible"),
+    ("degree_level", "INELIGIBLE", "ineligible"),
+    ("graduation_year", "UNCERTAIN", "unknown"),
+    ("graduation_year", "ELIGIBLE", "eligible"),
+])
+def test_every_page_gives_the_same_eligibility(client, acfg, rule, verdict, answer):  # noqa: F811
+    with session_scope(acfg) as s:
+        e = s.get(EligibilityResult, JOB)
+        e.verdict = verdict
+        e.reasons_json = json.dumps([{"rule": rule, "verdict": verdict, "reason": "r",
+                                      "quote": None}])  # fmt: skip
+    row = next(o for o in client.get("/opportunities").json() if o["id"] == JOB)
+    page = client.get(f"/opportunities/{JOB}").json()
+    fit = client.get("/applications/1").json()["fit"]
+    assert (row["eligibility"], page["eligibility"], page["decision"]["eligibility"],
+            fit["eligibility"]) == (answer,) * 4  # fmt: skip
+    assert row["verdict"] == verdict
+
+
+def test_an_unchecked_job_has_no_eligibility(client, acfg):  # noqa: F811
+    with session_scope(acfg) as s:
+        s.delete(s.get(EligibilityResult, JOB))
+    row = next(o for o in client.get("/opportunities").json() if o["id"] == JOB)
+    assert row["verdict"] is None and row["eligibility"] is None

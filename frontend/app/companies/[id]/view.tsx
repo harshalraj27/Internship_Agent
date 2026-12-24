@@ -184,7 +184,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                     </Link>
                     <span className="text-muted-foreground">{o.location}</span>
                     <span className="ml-auto flex items-center gap-4">
-                      <Verdict value={o.verdict} className="text-xs" /> <Badge value={o.status} />
+                      <Verdict value={o.eligibility} className="text-xs" /> <Badge value={o.status} />
                     </span>
                   </li>
                 ))}

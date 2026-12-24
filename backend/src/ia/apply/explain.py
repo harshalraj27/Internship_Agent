@@ -51,8 +51,7 @@ class Finding(BaseModel):
 class Decision(BaseModel):
     outcome: Literal["not_checked", "rejected", "held_back", "not_prepared", "uncertain", "clear",
                      "started"]  # fmt: skip
-    eligibility: Literal["eligible", "ineligible", "likely_ineligible", "permission_unconfirmed",
-                         "unknown"]  # fmt: skip  (from the posting only, never from preferences)
+    eligibility: eligibility.Status  # from the posting only, never from preferences
     summary: str
     findings: list[Finding]  # the ones that decided the outcome first
 

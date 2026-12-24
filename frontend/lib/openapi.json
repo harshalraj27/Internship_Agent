@@ -5852,6 +5852,13 @@
       },
       "Digest": {
         "properties": {
+          "preparing": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Preparing"
+          },
           "ready": {
             "items": {
               "$ref": "#/components/schemas/JobLine"
@@ -5947,6 +5954,7 @@
         },
         "type": "object",
         "required": [
+          "preparing",
           "ready",
           "to_submit",
           "interviews",
@@ -6890,6 +6898,24 @@
             "type": "string",
             "title": "Verdict"
           },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "ineligible",
+                  "likely_ineligible",
+                  "permission_unconfirmed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
+          },
           "requirements_read_by": {
             "type": "string",
             "enum": [
@@ -7022,6 +7048,7 @@
         "required": [
           "score",
           "verdict",
+          "eligibility",
           "requirements_read_by",
           "requirements",
           "deal_breakers",
@@ -8058,6 +8085,24 @@
             ],
             "title": "Verdict"
           },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "ineligible",
+                  "likely_ineligible",
+                  "permission_unconfirmed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
+          },
           "is_research": {
             "type": "boolean",
             "title": "Is Research"
@@ -8215,6 +8260,7 @@
           "status",
           "role_family",
           "verdict",
+          "eligibility",
           "is_research",
           "score",
           "variant_id",
@@ -8301,6 +8347,24 @@
             ],
             "title": "Verdict"
           },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "ineligible",
+                  "likely_ineligible",
+                  "permission_unconfirmed",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility"
+          },
           "is_research": {
             "type": "boolean",
             "title": "Is Research"
@@ -8356,6 +8420,7 @@
           "status",
           "role_family",
           "verdict",
+          "eligibility",
           "is_research",
           "score",
           "variant_id",

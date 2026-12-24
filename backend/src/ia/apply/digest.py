@@ -52,6 +52,7 @@ class MailLine(BaseModel):
 
 
 class Digest(BaseModel):
+    preparing: list[JobLine]
     ready: list[JobLine]
     to_submit: list[JobLine]
     interviews: list[JobLine]
@@ -89,7 +90,7 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
         .join(MatchAssessment, MatchAssessment.opportunity_id == Opportunity.id, isouter=True)
         .join(EligibilityResult, EligibilityResult.opportunity_id == Opportunity.id, isouter=True)
     ).all()
-    by: dict[str, list[JobLine]] = {"READY": [], "APPROVED": [], "INTERVIEW": []}
+    by: dict[str, list[JobLine]] = {"PREPARING": [], "READY": [], "APPROVED": [], "INTERVIEW": []}
     new, due = [], []
     for o, app, score, verdict in rows:
         if app is not None and app.status in by:
@@ -97,7 +98,7 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
         live = o.status in ("NEW", "SHORTLISTED") and verdict != "INELIGIBLE"
         good = (score or 0) >= cfg.apply.min_score or o.status == "SHORTLISTED" or app is not None
         if live and good and roles.is_target(o.role_family):
-            if queue.as_utc(o.first_seen_at) >= since:
+            if app is None and queue.as_utc(o.first_seen_at) >= since:
                 new.append(_line(o, app, score, urgency(o, today)[1]))
             if o.deadline and 0 <= (o.deadline - today).days <= SOON_DAYS and (
                     app is None or app.status in OPEN):  # fmt: skip
@@ -119,7 +120,8 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
 
     warning = gmail.token_warning(cfg)
     return Digest(
-        ready=by["READY"], to_submit=by["APPROVED"], interviews=by["INTERVIEW"],
+        preparing=by["PREPARING"], ready=by["READY"], to_submit=by["APPROVED"],
+        interviews=by["INTERVIEW"],
         new_jobs=sorted(new, key=lambda x: (not roles.is_india(x.location),
                                             -(x.score or 0)))[:NEW_JOBS],
         deadlines=[x for _, x in sorted(due, key=lambda d: d[0])],
@@ -154,6 +156,7 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
     section("Replies to your emails", d.replies)
     section("Emails I could not match to a job", [m.subject for m in d.unlinked])
     section("Deadlines in the next 10 days", [job(x) for x in d.deadlines])
+    section("Being prepared", [job(x) for x in d.preparing])
     section("New jobs that fit", [job(x) for x in d.new_jobs])
     if not parts:
         return None

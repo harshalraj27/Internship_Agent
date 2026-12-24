@@ -34,9 +34,14 @@ Git merged these without a conflict, and the result would have been wrong:
 Between the two schemas nothing is removed or retyped. `OpportunityDetail` gains `decision`, and there are
 12 new operations. The generated types on autopilot are current and fit the redesign unchanged.
 
-Left as they are, both worth a later change:
+Changed after the merge:
 
-- `OpportunityRow` has no `eligibility`, so a list row can say "Uncertain" where the pane says "Likely not
-  eligible". Add the field to the row.
+- `OpportunityRow` and `FitReport` now carry `eligibility`, the job page's five-way answer, so a list row
+  and the page agree. The filter and the order still use the three-way `verdict`.
+- "New jobs that fit" leaves out jobs that have an application. The digest gained `preparing`, so the daily
+  email still tells about those being prepared.
+
+Left as it is, worth a later change:
+
 - The dashboard finds deadlines itself and so does the backend. They agree on the one stored
   posting that states a date. Add `deadline` to the row and delete `lib/deadlines.ts`.

@@ -2123,6 +2123,8 @@ export interface components {
         };
         /** Digest */
         Digest: {
+            /** Preparing */
+            preparing: components["schemas"]["JobLine"][];
             /** Ready */
             ready: components["schemas"]["JobLine"][];
             /** To Submit */
@@ -2431,6 +2433,8 @@ export interface components {
             score: number | null;
             /** Verdict */
             verdict: string;
+            /** Eligibility */
+            eligibility: ("eligible" | "ineligible" | "likely_ineligible" | "permission_unconfirmed" | "unknown") | null;
             /**
              * Requirements Read By
              * @enum {string}
@@ -2808,6 +2812,8 @@ export interface components {
             role_family: string;
             /** Verdict */
             verdict: ("ELIGIBLE" | "INELIGIBLE" | "UNCERTAIN") | null;
+            /** Eligibility */
+            eligibility: ("eligible" | "ineligible" | "likely_ineligible" | "permission_unconfirmed" | "unknown") | null;
             /** Is Research */
             is_research: boolean;
             /** Score */
@@ -2872,6 +2878,8 @@ export interface components {
             role_family: string;
             /** Verdict */
             verdict: ("ELIGIBLE" | "INELIGIBLE" | "UNCERTAIN") | null;
+            /** Eligibility */
+            eligibility: ("eligible" | "ineligible" | "likely_ineligible" | "permission_unconfirmed" | "unknown") | null;
             /** Is Research */
             is_research: boolean;
             /** Score */
