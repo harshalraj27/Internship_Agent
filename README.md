@@ -377,10 +377,18 @@ run: jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you 
 
 **Form filling.** The tool never clicks Submit or anything else, and never answers legal, work permit or
 personal questions. It attaches the approved resume, and **some portals upload it at once**. From the
-first thing it types until you click or press Enter on the page, it also blocks the ways a page usually
-sends itself: a form submit, a form post, or a request with two or more of the typed answers. If that
-happens, or the page moves on by itself, it stops filling and shows a red bar. It cannot stop every
-page: see the limits in [decision 032](docs/decisions/032-applications.md).
+first thing it types, it also blocks the ways a page usually sends itself: a form submit, a form post, or
+a request with two or more of the answers it filled in. Clicks and keys on the page do not change that, so
+you can check and correct everything first.
+
+To submit, open the browser's **Internship Agent** tab, choose **Allow this website to send**, then click
+the site's own button. From that moment the site can send anything on its page, even before you click.
+Nothing is typed while sending is allowed. For a form with several steps, choose **Protect again and
+continue filling** after each step.
+
+If something was blocked, or the page moved to another address, the tool types nothing more in that run.
+That also happens when you click Submit or Next, or open a link, before allowing it. It cannot stop
+every page: see the limits in [decision 032](docs/decisions/032-applications.md).
 
 Details that your resume does not state go in `data/candidate/application.toml`:
 

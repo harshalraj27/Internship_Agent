@@ -24,7 +24,7 @@ by hand. Checked on 2026-12-23:
 | Sensitive questions | Matched first by wording (visa, work permit, demographics, declarations, pay, relatives, accommodation). No answer is stored, not even one the owner types | Spec section 8 |
 | Which resume | The tailored PDF if it passes every check of decision 031, else the fixed one with the reason | A failed tailoring must not block an application |
 | Approval | One PDF by SHA-256, now also in the dashboard, which shows that exact file | Same rule as decision 031, less typing |
-| Form filling | A visible installed Edge or Chrome. It types into empty text boxes and plain drop-downs and attaches the approved PDF. It clicks nothing, skips pages with a password box, and works only on the job's own site | The owner reviews, answers the red and orange fields, and submits |
+| Form filling | A visible installed Edge or Chrome. It types into empty text boxes and plain drop-downs and attaches the approved PDF. It clicks nothing, skips pages with a password box, and works only on the job's own site | The owner reviews, answers the red and orange fields, allows sending in the tool's own tab, and submits |
 | Status from Gmail | Fixed wording rules, and only from the employer or its application system. Newer emails win. An email that fits two jobs is left for the owner | A wrong status is worse than an unlinked email |
 
 **Consequences and limits.**
@@ -32,19 +32,38 @@ by hand. Checked on 2026-12-23:
 - Attaching a file uploads it at once on some job sites. This happens only after approval, when the
   owner opens the form.
 - **A page that sends itself.** What holds for every page: the tool never clicks, presses a key or
-  submits, and it fills only an APPROVED application with the exact approved PDF. In addition, from its
-  first typing until the owner's next click or Enter on the page (`fill.py:Guard`), two layers block a
-  submit event, `form.submit()`, any navigation that posts, and any request that carries two or more of
-  the typed answers, at once or later. Then filling stops. It also stops, without blocking, when the
-  page only moves to another address. Each is tested in a real browser. **What can still get through:**
-  - anything after the owner clicked or pressed Enter, until the tool types again: a later submission by
-    the page looks the same as the owner's own;
-  - a request with only one typed answer (address suggestions look like that), only the resume (that is
-    how portals upload it), or answers in an encoded or encrypted form;
-  - WebSocket and WebRTC, and a page written to defeat the guard.
+  submits, it fills only an APPROVED application with the exact approved PDF, and after a stop it types
+  nothing more in that run.
 
-  The other way round, a portal that saves the whole form while you type is stopped at its first save.
-  Click on the page and finish by hand.
+  In addition (`fill.py:Guard`), from the first thing it types two layers block a submit event,
+  `form.submit()`, any navigation that posts, and any request that carries two or more of the answers it
+  filled in, also after the owner corrected them. Then filling stops. It also stops, without blocking,
+  when a page only moves to another address or opens one.
+
+  **Only the owner ends this**, with the button in the tool's own browser tab (`fill.py:Control`). Until
+  2026-12-25 any click on the page ended it, even one to correct a field, and a delayed submission then
+  got out. A click cannot be told apart by its meaning, so clicks and keys on the page no longer count,
+  the site's own Submit button included. The website cannot reach another tab's page, and a scripted
+  click there does not count. The choice is applied between two passes, so never while the tool types,
+  and to every frame and the network together. While sending is allowed, nothing is typed.
+
+  Each of these is tested in a real browser on local test pages. **What can still get through:**
+  - after the owner allowed sending: anything, at any moment, until they protect the page again;
+  - the resume by itself or with one answer. That is how portals upload it, so opening the form is the
+    consent to that;
+  - a request with only one answer (address suggestions look like that), so also all answers in separate
+    requests; answers shorter than four characters; what the owner typed into fields the tool had not
+    filled; and a correction in the first second after it is typed;
+  - answers in base64, compressed or encrypted form;
+  - WebSocket, WebRTC and shared workers;
+  - while the tab closes: scripted requests are refused, but an image address with the answers in it was
+    sent in a test;
+  - a page written to defeat the guard. The part of it inside the page is best effort: it guards against
+    calls from the page, not against every way to tamper with the browser's own functions.
+
+  The other way round, it can block too much. A portal that saves the whole form while you type, or
+  uploads the resume with a form post, is stopped at its first attempt, and so is one whose request holds
+  a full name when the first name was filled in too. Finish such a form by hand.
 - Custom drop-downs and radio buttons get a suggestion, not a click.
 - The wording rules are English only.
 - Sensitive questions are found by wording. An unusual phrasing could be missed. It would then be

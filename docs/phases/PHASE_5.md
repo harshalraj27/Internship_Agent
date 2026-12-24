@@ -11,7 +11,8 @@ applications you started (and up to 3 more by itself with `[apply] enabled = tru
 
 1. open **Applications** in the dashboard, read the fit report, and correct or add answers;
 2. approve the resume shown;
-3. choose **Open and fill the form**, answer the red and orange fields, and click Submit yourself.
+3. choose **Open and fill the form**, answer the red and orange fields, allow sending in the
+   browser's **Internship Agent** tab, and click Submit yourself.
 
 Gmail then moves the application to submitted, interview, rejected or offer. `[apply] enabled` decides only
 who starts an application: reading Gmail and finding jobs happen either way.
