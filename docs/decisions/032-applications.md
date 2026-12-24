@@ -56,8 +56,9 @@ by hand. Checked on 2026-12-23:
     filled; and a correction in the first second after it is typed;
   - answers in base64, compressed or encrypted form;
   - WebSocket, WebRTC and shared workers;
-  - while the tab closes: scripted requests are refused, but an image address with the answers in it was
-    sent in a test;
+  - in the instant the tab closes, when the network layer loses requests: what the page's own check does
+    not see, such as an image address with the answers in it (sent in a test) or a file-like body. That
+    check reads fetch, XHR and beacon requests with a text or form body;
   - a page written to defeat the guard. The part of it inside the page is best effort: it guards against
     calls from the page, not against every way to tamper with the browser's own functions.
 

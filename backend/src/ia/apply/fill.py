@@ -102,31 +102,44 @@ MARK = r"""([id, colour, note]) => {
   if (box) { box.style.outline = `3px solid ${colour}`; box.title = note; }
 }"""
 # Runs in every frame before the page's own scripts. `armed` changes only with the key, which the
-# page never sees. A closing tab is out of the network layer's reach, so scripted requests are
-# refused from `pagehide` on.
+# page never sees. The network layer loses requests that start while the tab closes, so scripted
+# ones are also checked here for the answers, and all of them are refused from `pagehide` on.
 GUARD = r"""(() => {
-  const key = "KEY", get = window.fetch, send = HTMLFormElement.prototype.submit;
+  const key = "KEY", tell = window.__iaBlocked, get = window.fetch;
+  const send = HTMLFormElement.prototype.submit;
   const beacon = Navigator.prototype.sendBeacon, xhr = XMLHttpRequest.prototype.send;
-  let armed = false, leaving = false;
-  Object.defineProperty(window, "__iaArm", { value: (k, on) => { if (k === key) armed = on; } });
-  const stop = () => {
+  let armed = false, leaving = false, answers = [];
+  Object.defineProperty(window, "__iaArm", { value: (k, on, typed) => {
+    if (k === key) { armed = on; answers = typed; } } });
+  const stop = (request) => {
     if (!armed) return false;
-    try { window.__iaBlocked(); } catch { /* the page removed it; still blocked */ }
+    tell(!!request);
     return true;
   };
+  const carries = (url, body) => {  // as Guard._sends; other kinds of body are left to it
+    let s = String(url instanceof Request ? url.url : url);
+    if (typeof body === "string" || body instanceof URLSearchParams) s += "\n" + body;
+    if (body instanceof FormData)
+      for (const v of body.values()) if (typeof v === "string") s += "\n" + v;
+    try { s += "\n" + decodeURIComponent(s.replaceAll("+", " ")); } catch { /* not encoded */ }
+    const found = answers.map((both) => both.find((a) => a.trim().length >= 4
+      && (s.includes(a.trim()) || s.includes(JSON.stringify(a.trim()).slice(1, -1)))));
+    return new Set(found.filter(Boolean)).size >= 2;
+  };
+  const refuse = (url, body) => armed && (leaving || (carries(url, body) && stop(true)));
   window.addEventListener("submit", (e) => {
     if (stop()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   HTMLFormElement.prototype.submit = function () { if (!stop()) send.call(this); };
   window.addEventListener("pagehide", () => { leaving = true; }, true);
   window.addEventListener("pageshow", () => { leaving = false; }, true);
-  window.fetch = (...a) => armed && leaving
+  window.fetch = (...a) => refuse(a[0], a[1]?.body)
     ? Promise.reject(new TypeError("Failed to fetch")) : get.apply(window, a);
   Navigator.prototype.sendBeacon = function (...a) {
-    return armed && leaving ? false : beacon.apply(this, a); };
+    return refuse(...a) ? false : beacon.apply(this, a); };
   XMLHttpRequest.prototype.send = function (...a) {
-    if (!(armed && leaving)) xhr.apply(this, a); };
+    if (refuse("", a[0])) this.abort(); else xhr.apply(this, a); };
 })()"""
-ARM = "([key, on]) => window.__iaArm && window.__iaArm(key, on)"
+ARM = "(a) => window.__iaArm && window.__iaArm(...a)"
 VALUES = """(ids) => ids.map((id) => {
   const e = document.querySelector(`[data-ia="${id}"]`); return e ? e.value : ""; })"""
 # Information only: the page could remove it, and clicks go through it.
@@ -206,7 +219,9 @@ class Guard:
 
     def install(self, ctx: Any) -> None:
         self.ctx = ctx
-        ctx.expose_binding("__iaBlocked", lambda source: self.stop("a form submission was blocked"))
+        ctx.expose_binding("__iaBlocked", lambda source, request=False: self.stop(
+            "a request with your answers was blocked" if request is True else
+            "a form submission was blocked"))  # fmt: skip
         ctx.add_init_script(GUARD.replace("KEY", self.key))
         ctx.route("**/*", self.request)
 
@@ -219,9 +234,8 @@ class Guard:
             self.frames.append(frame)
         if answer:
             self.answers[frame, field_id] = (answer, answer)
-        if not self.armed:
-            self.armed = True
-            self._tell()
+        self.armed = True
+        self._tell()
 
     def allow(self, on: bool) -> None:
         """The owner's choice in the control tab."""
@@ -231,20 +245,22 @@ class Guard:
         """Each pass: frames that loaded since the last one, and answers the owner corrected."""
         from playwright.sync_api import Error
 
-        self._tell()
         for frame in self.frames:
             ids = [i for f, i in self.answers if f is frame]
             with suppress(Error):  # the frame is gone or loading: what was typed still counts
                 for i, now in zip(ids, frame.evaluate(VALUES, ids), strict=True):
                     self.answers[frame, i] = (self.answers[frame, i][0], now)
+        self._tell()
 
     def _tell(self) -> None:
         from playwright.sync_api import Error
 
         for page in self.ctx.pages:
             for f in page.frames:
+                # only what was typed in this frame: another one may belong to a third party
+                typed = [list(both) for (at, _), both in self.answers.items() if at is f]
                 with suppress(Error):  # a frame that is loading; `request` still covers it
-                    f.evaluate(ARM, [self.key, self.armed])
+                    f.evaluate(ARM, [self.key, self.armed, typed])
 
     def request(self, route: Any) -> None:
         from playwright.sync_api import Error

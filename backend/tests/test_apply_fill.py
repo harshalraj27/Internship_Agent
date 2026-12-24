@@ -7,6 +7,7 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -487,6 +488,44 @@ def test_closing_the_tab_does_not_send_the_answers(acfg, site, page_at, how):  #
 
     open_form(acfg, app_id, steps(close))
     assert posts == []
+
+
+@pytest.mark.parametrize("how", ["string", "form data", "beacon", "xhr"])
+def test_a_request_in_the_instant_the_tab_closes(acfg, site, page_at, how):  # noqa: F811
+    """No event announces it: a timer that keeps sending. The network layer alone loses some."""
+    url, posts = site
+    js = {"string": "fetch('/sent', {method: 'POST', body: all()}).catch(() => {})",
+          "form data": "const d = new FormData(); d.append('f', f.value); d.append('w', w.value);"
+                       " fetch('/sent', {method: 'POST', body: d}).catch(() => {})",
+          "beacon": "navigator.sendBeacon('/sent', all())", "xhr": LEAVING["xhr"]}[how]  # fmt: skip
+    page_at("/jobs/1", "FORM<script>const all = () => JSON.stringify([f.value, g.value, w.value]);"
+                       f"const send = () => {{ {js} }};</script>")
+    app_id = approved(acfg, url + "/jobs/1")
+
+    def close(page):
+        ctx = page.context
+        page.evaluate("setInterval(send, 1); 0")
+        page.click("#w")
+        page.wait_for_timeout(500)
+        page.close()
+        ctx.pages[0].wait_for_timeout(700)
+
+    open_form(acfg, app_id, steps(close))
+    assert posts == []
+
+
+def test_answers_are_not_handed_to_another_frame():
+    """A frame of the page may belong to a third party: it gets the switch, not the answers."""
+    class Frame:
+        def evaluate(self, js, args):
+            self.told = args
+
+    form, other = Frame(), Frame()
+    guard = fill.Guard(fill.FillReport())
+    guard.ctx = SimpleNamespace(pages=[SimpleNamespace(frames=[form, other])])
+    guard.arm(form, "1", "Because of the widgets.")
+    assert form.told == [guard.key, True, [["Because of the widgets."] * 2]]
+    assert other.told == [guard.key, True, []]
 
 
 def test_the_page_cannot_release_the_guard(acfg, site, page_at):  # noqa: F811
