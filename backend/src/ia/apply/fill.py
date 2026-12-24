@@ -320,8 +320,8 @@ class Control:
             state = ("Protected", "The tool blocks the usual ways the website could send the form, "
                      "also when you click Submit or Next. It does not hold back the resume: some "
                      "websites upload it as soon as it is attached. When you have checked every "
-                     "answer, allow sending here, then click the website's own button. From then on "
-                     "the website can send anything on its page, even before you click.",
+                     "answer, allow sending here, then click the website's own button. From then "
+                     "on the website can send anything on its page, even before you click.",
                      "Allow this website to send", "allow")  # fmt: skip
         else:
             state = ("Not started", "The tool has typed nothing yet, and the website works as "
