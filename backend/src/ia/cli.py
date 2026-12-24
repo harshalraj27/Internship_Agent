@@ -94,10 +94,19 @@ def _add_discovery_commands() -> None:
     outreach_app.command("dm-reply")(dm_reply)
 
 
+def _add_apply_commands() -> None:
+    from ia.cli_apply import apply_app, batch_run, sources_cmd
+
+    app.add_typer(apply_app, name="apply")
+    app.command("sources")(sources_cmd)
+    batch_app.command("run")(batch_run)
+
+
 _add_profile_commands()
 _add_opportunity_commands()
 _add_outreach_commands()
 _add_discovery_commands()
+_add_apply_commands()
 console = Console()
 
 STYLE = {"OK": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}

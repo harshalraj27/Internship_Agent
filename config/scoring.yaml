@@ -3,6 +3,7 @@
 
 candidate:              # facts from SPEC §2.2, used by the eligibility rules
   graduation_year: 2028
+  graduation_month: 6     # June 2028 (claim C-PROFILE-001)
   home_country: India
 
 open_roles:
@@ -13,6 +14,7 @@ open_roles:
     experience: 15
     preference: 10
   preferred_skill_weight: 0.5   # a preferred skill counts half a required one
+  evidence_prior: 1     # thin evidence: a strong match on 1 skill counts 0.75, on 5 counts 0.92
   preference_fit:
     india: 1.0
     remote_unspecified: 0.5

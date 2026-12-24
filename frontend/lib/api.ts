@@ -55,6 +55,8 @@ export const confirmGroup = () =>
 // ---- Phase 2: opportunities, companies (speculative targets), pages
 export type OpportunityRow = S["OpportunityRow"];
 export type OpportunityDetail = S["OpportunityDetail"];
+export type Decision = S["Decision"];
+export type Finding = S["Finding"];
 export type CompanyRow = S["CompanyRow"];
 export type CompanyDetail = S["CompanyDetail"];
 export type AddJob = S["AddIn"];
@@ -240,3 +242,31 @@ export const faviconUrl = (id: string) => `${API_URL}/companies/${encodeURICompo
 export type EditDiff = S["EditDiffOut"];
 export const getOutreachDiff = (id: number) => request<EditDiff | null>(`/outreach/${id}/diff`);
 export const saveStyleExample = (id: number) => send<S["ExampleOut"]>("POST", `/outreach/${id}/style-example`, {});
+
+// ---- Applications (decision 032): digest, review, approval by resume hash, form filling, sources
+export type Digest = S["Digest"];
+export type JobLine = S["JobLine"];
+export type ApplicationMail = S["MailLine"];
+export type ApplicationRow = S["ApplicationRow"];
+export type ApplicationDetail = S["ApplicationDetail"];
+export type ApplicationAnswer = S["AnswerOut"];
+export type FitReport = S["FitReport"];
+export type JobSource = S["JobSourceOut"];
+export type ApplicationStatusIn = S["ApplicationStatusIn"];
+
+export const getDigest = () => request<Digest>("/digest");
+export const listApplications = () => request<ApplicationRow[]>("/applications");
+export const getApplication = (id: number) => request<ApplicationDetail>(`/applications/${id}`);
+export const resumeUrl = (id: number, sha256: string) => `${API_URL}/applications/${id}/resume?sha256=${sha256}`;
+export const getJobFit = (id: number) => request<FitReport>(`/opportunities/${id}/fit`);
+export const startApplication = (jobId: number) => send<ApplicationRow>("POST", `/opportunities/${jobId}/apply`, {});
+export const approveApplication = (id: number, sha256: string) =>
+  send<ApplicationDetail>("POST", `/applications/${id}/approve`, { sha256 });
+export const setApplicationStatus = (id: number, body: ApplicationStatusIn) =>
+  send<ApplicationDetail>("POST", `/applications/${id}/status`, body);
+export const setApplicationAnswer = (answerId: number, answer: string | null) =>
+  send<ApplicationAnswer>("PATCH", `/applications/answers/${answerId}`, { answer });
+export const fillApplication = (id: number) => send<{ pid: number }>("POST", `/applications/${id}/fill`, {});
+export const assignApplicationEmail = (eventId: number, opportunityId: number) =>
+  send<ApplicationRow>("POST", `/application-emails/${eventId}/assign`, { opportunity_id: opportunityId });
+export const listSources = () => request<JobSource[]>("/sources");

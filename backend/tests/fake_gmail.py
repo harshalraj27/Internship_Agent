@@ -15,6 +15,7 @@ class FakeGmail:
         self.sent: list[dict[str, Any]] = []  # {"id", "threadId", "raw"}
         self.inbox: list[dict[str, Any]] = []  # metadata dicts
         self.fail_send: str | None = None  # None | "timeout_after_send" | "timeout_before" | "400"
+        self.opened: list[str] = []  # inbox messages whose body was read
         self.n = 0
 
     def _id(self, p: str) -> str:
@@ -86,6 +87,10 @@ class FakeGmail:
         for m in self.sent:
             if m["id"] == msg_id:
                 return m["raw"]
+        for m in self.inbox:
+            if m["id"] == msg_id and "raw" in m:
+                self.opened.append(msg_id)
+                return m["raw"]
         raise GmailError("not found", status=404, definite=True)
 
     def owner_replies(self, thread_id: str, body: str, at_ms: int, *, html: bool = False) -> str:
@@ -119,7 +124,23 @@ class FakeGmail:
             return [m["id"] for m in self.sent if f"to:{self._to(m)}" in q][:max_results]
         if q.startswith("from:(mailer-daemon"):
             return [m["id"] for m in self.inbox if "mailer-daemon" in m["headers"]["from"]]
+        if q.startswith("-from:me"):  # apply/mail.py
+            return [m["id"] for m in self.inbox if "raw" in m][:max_results]
         return []
+
+    def receive_mail(self, frm: str, subject: str, body: str, at_ms: int, *, html: bool = False,
+                headers: dict[str, str] | None = None) -> str:  # fmt: skip
+        """An email from someone else, with a body."""
+        from email.message import EmailMessage
+
+        m = EmailMessage()
+        m["From"], m["To"], m["Subject"] = frm, self.owner, subject
+        m.set_content(body, subtype="html" if html else "plain")
+        mid = self._id("r")
+        hs = {"from": frm, "to": self.owner, "subject": subject, **(headers or {})}
+        self.inbox.append({"id": mid, "thread_id": self._id("t"), "labels": ["INBOX"],
+                           "internal_ms": at_ms, "headers": hs, "raw": m.as_bytes()})  # fmt: skip
+        return mid
 
     def _to(self, m: dict[str, Any]) -> str:
         return self._meta_of_sent(m)["headers"]["to"]

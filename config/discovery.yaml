@@ -35,6 +35,21 @@ hn:
   thread_author: whoishiring
   max_comments: 600            # top-level comments read per thread (safety cap)
 
+# Public list of open internships (SimplifyJobs on GitHub; discovery/listings.py, decision 032).
+# Its main use is to find companies' job boards, which `ia scout` then reads in full every day.
+listings:
+  enabled: true
+  url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json
+  categories: [AI/ML/Data, Software, Software Engineering, "Data Science, AI & Machine Learning"]
+  terms: [Summer 2027, N/A]      # N/A: the list does not know the season
+  degree: "Bachelor's"           # rows that name degrees must include this one
+  pages_per_run: 60              # job pages read per run, for jobs not on a board we scan
+# Boards added directly. Amazon's site search, one entry per country.
+seed_boards:
+  - {name: Amazon, kind: amazon, token: IND, url: "https://www.amazon.jobs/en/"}
+  - {name: Oracle, kind: oracle, token: eeho.fa.us2.oraclecloud.com/CX_45001,
+     url: "https://careers.oracle.com/"}
+
 locations:
   # Indian places are matched by the same rule as job boards (roles.is_india).
   remote_terms: [remote, fully remote, remote-first, work from anywhere, distributed]

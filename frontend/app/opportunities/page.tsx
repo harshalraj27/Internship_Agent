@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { addOpportunity, listOpportunities, type AddJob } from "@/lib/api";
+import { DecisionPane } from "@/components/decision";
 import { Badge, CheckField, CompanyLink, Count, LoadError, Page, PageHeader, Section, Select, Toolbar, fmtDate } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ export default function OpportunitiesPage() {
   const [research, setResearch] = useState(false);
   const [form, setForm] = useState<AddJob>(EMPTY);
   const [msg, setMsg] = useState<string | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
 
   const add = useMutation({
     mutationFn: addOpportunity,
@@ -87,6 +89,7 @@ export default function OpportunitiesPage() {
         </CheckField>
       </Toolbar>
 
+      <div className={picked ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]" : undefined}>
       <Section flush title={<>Jobs <Count n={rows.length} /></>}>
         {opps.isLoading ? (
           <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>
@@ -127,6 +130,15 @@ export default function OpportunitiesPage() {
                       <span className="flex flex-wrap gap-1.5">
                         <Badge value={o.verdict} />
                         {o.is_research && <Badge value="research" />}
+                        <button
+                          type="button"
+                          aria-label={`Why: ${o.title}`}
+                          aria-pressed={picked === o.id}
+                          onClick={() => setPicked(picked === o.id ? null : o.id)}
+                          className="text-xs underline underline-offset-2"
+                        >
+                          Why?
+                        </button>
                       </span>
                     </td>
                     <td className="text-xs text-muted-foreground">{o.sources.join(", ")}</td>
@@ -141,6 +153,8 @@ export default function OpportunitiesPage() {
           </div>
         )}
       </Section>
+      {picked && <DecisionPane id={picked} onClose={() => setPicked(null)} />}
+      </div>
 
       <Section title="Add a job">
         <p className="text-sm text-muted-foreground">

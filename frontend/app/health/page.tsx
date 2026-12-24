@@ -1,10 +1,56 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { API_URL, getDoctor, getHealth, type DoctorCheck, type Health } from "@/lib/api";
-import { Page, PageHeader, Pill, Section, fmtTime, type Tone } from "@/components/ui";
+import { API_URL, getDoctor, getHealth, listSources, type DoctorCheck, type Health } from "@/lib/api";
+import { Count, Page, PageHeader, Pill, Section, Select, fmtTime, relDate, type Tone } from "@/components/ui";
 
 const TONE: Record<DoctorCheck["status"], Tone> = { OK: "success", WARN: "warning", FAIL: "danger", SKIP: "faint" };
+
+// Where jobs come from, and which places are not being read.
+function Sources() {
+  const q = useQuery({ queryKey: ["sources"], queryFn: listSources });
+  const [state, setState] = useState("");
+  const all = q.data ?? [];
+  const states = [...new Set(all.map((s) => s.state))].sort();
+  const pick = state || (states.includes("unavailable") ? "unavailable" : states[0]);
+  const rows = all.filter((s) => s.state === pick);
+  return (
+    <Section
+      flush
+      title={<>Job sources <Count n={all.length} /></>}
+      action={
+        <Select aria-label="Source state" value={pick ?? ""} onChange={(e) => setState(e.target.value)}>
+          {states.map((s) => (
+            <option key={s} value={s}>
+              {s} ({all.filter((x) => x.state === s).length})
+            </option>
+          ))}
+        </Select>
+      }
+    >
+      {q.error && <p className="px-4 py-3 text-sm text-destructive">{(q.error as Error).message}</p>}
+      <div className="max-h-96 overflow-auto">
+        <table className="data-table min-w-[560px]">
+          <thead>
+            <tr><th>Company</th><th>System</th><th className="text-right">Jobs</th><th>Last read</th><th>Detail</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((s) => (
+              <tr key={s.company_id}>
+                <td className="font-medium">{s.company_name}</td>
+                <td>{s.kind}</td>
+                <td className="text-right">{s.jobs}</td>
+                <td className="text-xs whitespace-nowrap">{s.last_ok ? relDate(s.last_ok) : "never"}</td>
+                <td className="text-xs text-muted-foreground">{s.detail}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
 
 export default function HealthPage() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -91,6 +137,7 @@ export default function HealthPage() {
           </div>
         )}
       </Section>
+      <Sources />
     </Page>
   );
 }

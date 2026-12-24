@@ -159,7 +159,7 @@ def test_one_run_per_local_date_and_never_sends(dcfg, monkeypatch):
     r1 = daily.run(dcfg, gmail_ok=False, limit=0)
     assert r1["steps"]["sync"] == {"skipped": "Gmail not connected"}
     r2 = daily.run(dcfg, gmail_ok=False, limit=0)
-    assert r2["already"] in ("ok", "partial") and calls == ["scout", "discover"]
+    assert r2["already"] in ("ok", "partial") and calls == ["discover", "scout"]
     daily.run(dcfg, gmail_ok=False, limit=0, force=True)
     assert calls.count("scout") == 2
     from ia.core.db import session_scope
@@ -205,6 +205,29 @@ class _Mailbox:
     def send_message(self, raw, thread_id=None):
         self.raw.append(raw)
         return {"id": "m1", "threadId": "t1"}
+
+
+def test_a_run_that_died_is_continued_but_a_live_one_is_not(dcfg, monkeypatch):
+    from datetime import timedelta
+
+    from ia.core.db import session_scope
+    from ia.core.models import utcnow
+    from ia.discovery import run as discover_mod
+    from ia.opportunities import scout
+
+    monkeypatch.setattr(scout, "scout", lambda *a, **k: type("R", (), {"boards": []})())
+    monkeypatch.setattr(discover_mod, "discover", lambda *a, **k: {"yc": {"sources": {}}})
+
+    def started(hours):
+        with session_scope(dcfg) as s:
+            row = s.scalar(select(DailyRun)) or DailyRun(run_date=daily.local_date(dcfg))
+            row.status, row.started_at = "running", utcnow() - timedelta(hours=hours)
+            s.add(row)
+
+    started(1)
+    assert daily.run(dcfg, gmail_ok=False, limit=0)["already"] == "running"
+    started(5)
+    assert "already" not in daily.run(dcfg, gmail_ok=False, limit=0)
 
 
 def test_batch_ready_email_to_owner_only(dcfg, session, monkeypatch):

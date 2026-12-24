@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   CalendarRange,
   ChartColumn,
+  ClipboardCheck,
   Compass,
   Map as MapIcon,
   Menu,
@@ -35,6 +36,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   {
     items: [
       { href: "/", label: "Today", icon: CalendarCheck },
+      { href: "/applications", label: "Applications", icon: ClipboardCheck },
       { href: "/pipeline", label: "Outreach", icon: Send },
       { href: "/results", label: "Results", icon: ChartColumn },
       { href: "/wrapped", label: "Wrapped", icon: CalendarRange },

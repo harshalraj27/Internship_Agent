@@ -31,7 +31,8 @@ def last_ok(session: Session, source: str) -> DiscoveryFetch | None:
 
 
 def fetch(session: Session, cfg: Config, http: httpx.Client, *, source: str, key: str,
-          url: str) -> Got:  # fmt: skip
+          url: str, keep: bool = True) -> Got:  # fmt: skip
+    """`keep=False`: large files that are fetched daily are not stored."""
     now = utcnow()
     try:
         r = http.get(url, follow_redirects=True)
@@ -47,7 +48,7 @@ def fetch(session: Session, cfg: Config, http: httpx.Client, *, source: str, key
     prev = last_ok(session, source)
     status = "unchanged" if prev is not None and prev.content_hash == digest else "ok"
     path = None
-    if status == "ok":
+    if status == "ok" and keep:
         d = cfg.raw_dir / "discovery"
         d.mkdir(parents=True, exist_ok=True)
         p = d / f"{source}-{now.strftime('%Y%m%dT%H%M%SZ')}.json.gz"

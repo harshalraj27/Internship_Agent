@@ -1,15 +1,18 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { use } from "react";
 import {
   getOpportunity,
   labelOpportunity,
   setOpportunityStatus,
+  startApplication,
   type LabelIn,
   type OpportunityDetail,
 } from "@/lib/api";
 import Link from "next/link";
+import { DecisionView } from "@/components/decision";
 import { Badge, Bar, CompanyLink, LoadError, Page, Section, fmtDate } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -89,6 +92,11 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
       qc.invalidateQueries({ queryKey: ["opportunities"] });
     },
   });
+  const router = useRouter();
+  const apply = useMutation({
+    mutationFn: () => startApplication(Number(id)),
+    onSuccess: (a) => router.push(`/applications/${a.id}`),
+  });
   if (q.error) return <LoadError error={q.error} />;
   const o = q.data;
   if (!o)
@@ -127,6 +135,9 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" disabled={o.status === "CLOSED" || apply.isPending} onClick={() => apply.mutate()}>
+            Prepare application
+          </Button>
           {(["SHORTLISTED", "SKIPPED"] as const).map((s) => (
             <Button
               key={s}
@@ -138,69 +149,53 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
             </Button>
           ))}
         </div>
+        {apply.error && <p className="w-full text-sm text-destructive">{(apply.error as Error).message}</p>}
         {move.error && <p className="w-full text-sm text-destructive">{(move.error as Error).message}</p>}
       </header>
       <LabelBar id={Number(id)} label={o.label} verdict={o.verdict} />
 
-      <div className="grid gap-8 lg:grid-cols-2">
-        <Section
-          flush
-          title={<>Eligibility <span className="font-normal text-muted-foreground">· {o.verdict ?? "not checked"}</span></>}
-          action={<span className="text-xs text-muted-foreground">rules {o.rules_version ?? "—"}</span>}
-        >
-          <ul className="divide-y text-sm">
-            {o.reasons.map((r, i) => (
-              <li key={i} className="space-y-1 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge value={r.verdict} />
-                  <span className="font-medium">{r.rule}</span>
-                </div>
-                <p className="text-muted-foreground">{r.reason}</p>
-                {r.quote && <blockquote className="border-l-2 pl-3 text-xs text-muted-foreground">“{r.quote}”</blockquote>}
-              </li>
-            ))}
-          </ul>
-        </Section>
+      <Section flush title="Why this decision" action={<span className="text-xs text-muted-foreground">rules {o.rules_version ?? "—"}</span>}>
+        <DecisionView decision={o.decision} />
+      </Section>
 
-        <Section
-          title={<>Score <span className="font-normal text-muted-foreground">· {o.score ?? "—"}</span></>}
-          action={<span className="text-xs text-muted-foreground">weights {o.weights_version ?? "—"}</span>}
-        >
-          <div className="-mx-4 -mt-4 overflow-x-auto border-b">
-            <table className="data-table min-w-[420px]">
-              <tbody>
-                {DIMS.filter((d) => o.dims[d]).map((d) => (
-                  <tr key={d}>
-                    <td className="capitalize">{d.replace("_", " ")}</td>
-                    <td>
-                      <Bar value={o.dims[d].score} />
-                    </td>
-                    <td className="text-right whitespace-nowrap">
-                      {o.dims[d].score.toFixed(2)} × {o.dims[d].weight}
-                    </td>
-                    <td className="text-xs text-muted-foreground">{o.dims[d].note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <Section
+        title={<>Score <span className="font-normal text-muted-foreground">· {o.score ?? "—"}</span></>}
+        action={<span className="text-xs text-muted-foreground">weights {o.weights_version ?? "—"}</span>}
+      >
+        <div className="-mx-4 -mt-4 overflow-x-auto border-b">
+          <table className="data-table min-w-[420px]">
+            <tbody>
+              {DIMS.filter((d) => o.dims[d]).map((d) => (
+                <tr key={d}>
+                  <td className="capitalize">{d.replace("_", " ")}</td>
+                  <td>
+                    <Bar value={o.dims[d].score} />
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    {o.dims[d].score.toFixed(2)} × {o.dims[d].weight}
+                  </td>
+                  <td className="text-xs text-muted-foreground">{o.dims[d].note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-sm">{o.explanation}</p>
+        <List label="Matched" items={o.matched} />
+        <List label="Missing" items={o.missing} />
+        {o.top_claims.length > 0 && (
+          <div>
+            <div className="text-xs font-medium text-muted-foreground">Confirmed claims that back this match</div>
+            <ul className="text-sm">
+              {o.top_claims.map((c) => (
+                <li key={c.claim_id}>
+                  <span className="font-mono text-xs">{c.claim_id}</span> ({c.project ?? "profile"}): {c.skills.join(", ")}
+                </li>
+              ))}
+            </ul>
           </div>
-          <p className="text-sm">{o.explanation}</p>
-          <List label="Matched" items={o.matched} />
-          <List label="Missing" items={o.missing} />
-          {o.top_claims.length > 0 && (
-            <div>
-              <div className="text-xs font-medium text-muted-foreground">Confirmed claims that back this match</div>
-              <ul className="text-sm">
-                {o.top_claims.map((c) => (
-                  <li key={c.claim_id}>
-                    <span className="font-mono text-xs">{c.claim_id}</span> ({c.project ?? "profile"}): {c.skills.join(", ")}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Section>
-      </div>
+        )}
+      </Section>
 
       <Section
         title="Extracted requirements"

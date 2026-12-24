@@ -6,6 +6,8 @@ real job descriptions (real, owner-approved JDs live in tests/fixtures/).
 
 from __future__ import annotations
 
+import shutil
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,7 +15,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from ia.core.config import Config, ProviderConfig, load_config
-from ia.core.db import session_scope, upgrade_to_head
+from ia.core.db import get_engine, session_scope, upgrade_to_head
 
 KEY_VARS = (
     "GROQ_API_KEY",
@@ -25,8 +27,25 @@ KEY_VARS = (
 )
 
 
+@pytest.fixture(scope="session")
+def migrated_db(tmp_path_factory) -> Path:
+    """One database taken through every migration. Each test gets its own copy, which is much
+    faster than migrating again."""
+    folder = tmp_path_factory.mktemp("migrated")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("IA_DATA_DIR", str(folder))
+        mp.setenv("IA_ENV_FILE", str(folder / "no.env"))
+        c = load_config()
+    upgrade_to_head(c)
+    src, dst = sqlite3.connect(c.db_path), sqlite3.connect(folder / "copy.db")
+    src.backup(dst)  # includes what is still in the write-ahead log
+    src.close()
+    dst.close()
+    return folder / "copy.db"
+
+
 @pytest.fixture
-def cfg(tmp_path, monkeypatch) -> Config:
+def cfg(tmp_path, monkeypatch, migrated_db) -> Iterator[Config]:
     for var in KEY_VARS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("IA_DATA_DIR", str(tmp_path / "data dir with space"))
@@ -49,8 +68,10 @@ def cfg(tmp_path, monkeypatch) -> Config:
             requests_per_minute=6000,
         ),
     ]
-    upgrade_to_head(c)
-    return c
+    c.data_dir.mkdir(parents=True)
+    shutil.copyfile(migrated_db, c.db_path)
+    yield c
+    get_engine(c).dispose()  # an open connection keeps Windows from deleting the file
 
 
 @pytest.fixture(autouse=True)

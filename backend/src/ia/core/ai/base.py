@@ -122,6 +122,14 @@ def _resume_is_truthful(inp: BaseModel, out: BaseModel) -> list[str]:
     return check(inp, out)
 
 
+def _answers_are_truthful(inp: BaseModel, out: BaseModel) -> list[str]:
+    from ia.apply.answers import check  # the email sentence rules, per answer
+
+    assert isinstance(inp, schemas.ApplicationAnswersInput)
+    assert isinstance(out, schemas.ApplicationAnswersOutput)
+    return check(inp, out)
+
+
 def _domain_is_grounded(inp: BaseModel, out: BaseModel) -> list[str]:
     assert isinstance(inp, schemas.CompanyDomainInput)
     assert isinstance(out, schemas.CompanyDomainOutput)
@@ -220,6 +228,16 @@ REGISTRY: dict[str, TaskSpec] = {
         instructions=schemas.RESUME_TAILOR_INSTRUCTIONS,
         backends=(Backend.CLAUDE_BATCH,),
         semantic_check=_resume_is_truthful,
+    ),
+    "application_answers": TaskSpec(
+        name="application_answers",
+        data_class=DataClass.PERSONAL,
+        input_model=schemas.ApplicationAnswersInput,
+        output_model=schemas.ApplicationAnswersOutput,
+        prompt_version="answers-v1",
+        instructions=schemas.APPLICATION_ANSWERS_INSTRUCTIONS,
+        backends=(Backend.CLAUDE_BATCH,),
+        semantic_check=_answers_are_truthful,
     ),
 }
 

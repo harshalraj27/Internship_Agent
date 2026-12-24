@@ -44,15 +44,20 @@ def render(session: Session, batch_id: str) -> tuple[str, str] | None:
 
 
 def notify(session: Session, cfg: Config, gm: Sender, batch_id: str | None,
-           needs: list[dict[str, Any]] | None = None) -> str | None:  # fmt: skip
+           needs: list[dict[str, Any]] | None = None,
+           digest: tuple[str, str] | None = None) -> str | None:  # fmt: skip
     """Send the email; returns its Gmail message ID, or None if there was nothing to say.
-    `needs` (the "Needs a contact" list) is appended, or sent alone when there is no batch."""
+    `needs` (the "Needs a contact" list) is appended, or sent alone when there is no batch.
+    `digest` (apply/digest.py) goes first and gives the subject."""
     mail = render(session, batch_id) if batch_id else None
     if needs:
         text = needs_contact.render(needs)
         s = "y" if len(needs) == 1 else "ies"
         mail = (mail[0], f"{mail[1]}\n\n{'-' * 40}\n\n{text}") if mail else \
             (f"[Needs a contact] {len(needs)} compan{s}", text)  # fmt: skip
+    if digest:
+        rest = f"\n\n{'-' * 40}\n\n{mail[1]}" if mail else ""
+        mail = (digest[0], digest[1] + rest)
     if mail is None:
         return None
     me = send.owner_address(cfg)
