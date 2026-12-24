@@ -360,12 +360,27 @@ cancels it. Rules: [SPEC.md](docs/SPEC.md) §4.5; reasons:
 ### Applications
 
 Open a job and choose **Prepare application**; the next `ia daily` (or `ia apply prepare`) prepares it.
-To let the daily run also start the best new jobs by itself, set `enabled = true` under `[apply]` in
-`config/settings.toml`; it is off by default. Then open **Applications**, approve the resume, and choose
-**Open and fill the form**. The tool never clicks Submit and never answers legal, work permit or
-personal questions. It attaches the approved resume, and **some portals upload it at once**. By
-itself it starts only jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
-([decision 034](docs/decisions/034-fit-evidence-and-automatic-preparation.md)). The same steps exist as `ia apply list|show|start|prepare|approve|fill|status`.
+Then open **Applications**, approve the resume, and choose **Open and fill the form**. The same steps
+exist as `ia apply list|show|start|prepare|approve|fill|status`.
+
+**Automatic preparation** is off by default. Set `enabled = true` under `[apply]` in
+`config/settings.toml` to let `ia daily` and `ia apply prepare` also start the best new jobs, up to 3 per
+run: jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
+([decision 034](docs/decisions/034-fit-evidence-and-automatic-preparation.md)). While it is off:
+
+- applications you started still move on;
+- `ia apply prepare --new` is the exception for one run, and asks before it starts anything;
+- **the rest of the daily run is unchanged.** It still finds and scores jobs, and reads the last 30 days
+  of Gmail for application emails (only from application systems, or naming a company you have a job at).
+  Such an email can add an application to your list as submitted, interview or rejected. To stop that,
+  the daily run itself has to be stopped or Gmail disconnected.
+
+**Form filling.** The tool never clicks Submit or anything else, and never answers legal, work permit or
+personal questions. It attaches the approved resume, and **some portals upload it at once**. From the
+first thing it types until you click or press Enter on the page, it also blocks the ways a page usually
+sends itself: a form submit, a form post, or a request with two or more of the typed answers. If that
+happens, or the page moves on by itself, it stops filling and shows a red bar. It cannot stop every
+page: see the limits in [decision 032](docs/decisions/032-applications.md).
 
 Details that your resume does not state go in `data/candidate/application.toml`:
 

@@ -13,7 +13,8 @@ applications you started (and up to 3 more by itself with `[apply] enabled = tru
 2. approve the resume shown;
 3. choose **Open and fill the form**, answer the red and orange fields, and click Submit yourself.
 
-Gmail then moves the application to submitted, interview, rejected or offer.
+Gmail then moves the application to submitted, interview, rejected or offer. `[apply] enabled` decides only
+who starts an application: reading Gmail and finding jobs happen either way.
 
 ## What was built
 

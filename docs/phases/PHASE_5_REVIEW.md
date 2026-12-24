@@ -76,7 +76,8 @@ mailbox was not read.**
 - No code path can click or press a key; a test lists every browser call that is used.
 - A page that submits itself when a field changes is stopped while the tool types (new). The test form
   does send itself without this guard. A page that sends data by script without a form submit cannot be
-  stopped this way.
+  stopped this way. (Extended on 2026-12-24 to delayed and scripted sending; the present behaviour and
+  its limits are in [decision 032](../decisions/032-applications.md).)
 - A resume is attached only after the owner approves that exact PDF **and** starts the form. The
   checked bytes are the ones attached (new: before, the file was read a second time).
 - Greenhouse, Lever, Ashby and similar sites host many employers. Only the page with this job's own
