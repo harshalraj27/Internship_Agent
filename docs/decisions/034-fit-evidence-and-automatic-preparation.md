@@ -94,7 +94,7 @@ Against e1, the rules of the live app on 2026-12-24, 22 of the 103 change. All w
 A US-only paragraph in a posting for another country can still be read as a rule. Start dates outside the
 summer are noticed only in the title.
 
-## Education conditions no rule can decide (versions e5 to e7)
+## Education conditions no rule can decide (versions e5 to e8)
 
 **Context.** "This one is for people deep into their dissertation." and "You study at TU Munich." came out
 "eligible". The two education rules read a sentence only if it has a listed study word ("pursuing",
@@ -171,6 +171,20 @@ a measure of how many conditions are missed elsewhere.
 **Result of e7 against e6.** No verdict and none of the five answers changes on the 103 stored jobs, the 875
 public postings or 2,100 other public job ads. One posting gains a condition (ISO New England, already
 "unknown"), one gains a route (Forward Networks), and three no longer call an equivalent degree a route.
+
+**What e8 fixes.** "If you're pursuing a PhD, that's a plus" was "ineligible". Two definitions of a preference
+existed: the postgraduate-only rule used an old list of five phrases and never asked the parser described
+above. Even "pursuing a PhD" under "Nice to have:" was a rejection. That rule now reads only what the parser
+leaves as asked for.
+
+- "That", "it" and "this" point back to the "if" clause, or to the sentence before when "That's a plus." stands
+  alone. A sentence with "must", "required" or "only" stays a condition.
+- "Not required" takes away the phrase before it. "Not a plus" and "not optional" are not preferences.
+- A posting that both asks for a PhD and calls something else a plus is still "ineligible".
+
+**Result of e8 against e7.** Nothing changes on the 103 stored jobs. Four public postings change, all because
+the sentence stands in a list of extras: Hermeus goes from "ineligible" to "unknown", and three Basis Research
+jobs, which are not internships, from "unknown" to "eligible".
 
 **Limits.** These are patterns, so a condition in yet another form can still be missed, and a mention can be
 flagged by mistake; the second costs the owner one sentence to read. A minimum number of completed years ("at

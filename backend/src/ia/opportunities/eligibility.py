@@ -17,7 +17,7 @@ from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
 from ia.opportunities import roles
 
-RULES_VERSION = "e7"
+RULES_VERSION = "e8"
 _ORDER = {"ELIGIBLE": 0, "UNCERTAIN": 1, "INELIGIBLE": 2}
 _BRANCH = re.compile(
     r"\b(computer science|computer engineering|software engineering|electrical|"
@@ -67,7 +67,7 @@ _EXPERIENCE = (
     r"(?! (?:(?:is|are|will|does|do|can|may) ?(?:not|n['’]t)|cannot|won['’]t|isn['’]t)\b)")
 _OTHER_ROUTE = re.compile(rf"{_EXPERIENCE}|\bor\b[^.;]{{0,20}}\bself-taught\b", re.I)
 _SCHOOL = r"(?:universit(?:y|ies)|colleges?|institutions?|schools?|degree program(?:me)?s?)"
-# Education conditions that `studies` cannot decide (e5 to e7), the most restrictive
+# Education conditions that `studies` cannot decide (e5 to e8), the most restrictive
 # first. Each pattern is a condition put to the applicant, never a bare keyword: "work with
 # researchers from Stanford University" matches none.
 _POST = (r"\b(?:[Mm]aster['’]?s\b(?!\s+of\b)|Masters?['’]?\s+(?:degree|student)|M\.?\s?Tech\b|"
@@ -170,12 +170,29 @@ _BIOGRAPHY = re.compile(r"\([^)]{0,80}\b(?:founder|CEO|CTO|CFO|COO)\b", re.I)
 _PAY = re.compile(r"\$\s?\d", re.I)
 _FIRM = re.compile(r"\b(?:must|required|only|pursuing|enrol?led|seeking|looking for|studying|"
                    r"students?|candidates?)\b", re.I)  # fmt: skip
-_WISH = re.compile(r"\b(?:prefer+ed|preferabl[ey]|nice[- ]to[- ]haves?|(?:is|are|a|big) (?:a )?"
-                   r"(?:plus|bonus|advantage)|bonus|ideally|desir(?:ed|able)|beneficial|optional|"
-                   r"good to have|welcome but)\b", re.I)  # fmt: skip
+_SIZE = (r"(?:(?:big|huge|strong|definite|major|great|significant|real|distinct|clear|added|"
+         r"massive|further|additional|extra) )")  # fmt: skip
+# "not required" is no wish, but it takes the phrase before it out of the conditions all the same
+_NOT_NEEDED = (r"(?:\bnot|n['’]t) (?:strictly |necessarily |absolutely )?(?:(?:required|necessary|"
+               r"mandatory|needed|essential)\b|an? (?:must|requirement)\b)")
+# Never "not a plus", "not optional", "not just a plus": those say that it counts.
+_WISH = re.compile(
+    r"(?:(?<!\bnot )(?<!n['’]t )(?<!\bjust )(?<!\bmerely )(?<!\bthan )\b(?:prefer+ed|"
+    rf"preferabl[ey]|nice[- ]to[- ]haves?|(?:is|are|an?) (?:an? )?{_SIZE}?(?:plus|bonus|advantage)|"
+    rf"{_SIZE}(?:plus|bonus|advantage)|(?<!\bwho )(?<!\byou )(?:is|are|be) an? {_SIZE}?asset|"
+    r"plus if|bonus|ideally|desir(?:ed|able)|beneficial|optional|good to have|welcome but)\b|"
+    rf"{_NOT_NEEDED})", re.I)  # fmt: skip
+# "that's", "it would be", "which is definitely": a word for what was said before, up to the wish
+_THAT = (r"(?:that|this|it|which)(?:['’](?:s|d|ll))?(?: (?:is|would|will|can|could|may|be|also|"
+         r"definitely|certainly|really|always|considered|seen|as|counts?))*")
 _WISH_IN_BRACKETS = re.compile(
-    r"\(\s*(?:strongly |highly )?(?:preferred|optional|desired|ideally|nice to have|"
-    r"a plus)\s*\)", re.I)  # fmt: skip
+    rf"\(\s*(?:{_THAT} )?(?:strongly |highly )?(?:preferred|optional|desired|ideally|nice to have|"
+    rf"not required|(?:an? )?{_SIZE}?(?:plus|bonus|advantage))\s*\)", re.I)  # fmt: skip
+# "That's a plus." as a sentence of its own speaks of the sentence before it
+_THAT_IS_A_WISH = re.compile(
+    rf"\W*{_THAT} (?:strongly )?(?:preferred|optional|desirable|beneficial|not required|"
+    rf"an? {_SIZE}?(?:plus|bonus|advantage|asset))\W*", re.I)  # fmt: skip
+_HARD = re.compile(r"\b(?:must|required|only|have to|need to|mandatory)\b", re.I)
 _FORWARD = re.compile(r"ideally|preferabl[ey]", re.I)  # speaks of what follows it
 # Words that put a condition to the applicant whatever follows; "students" alone may be part of a
 # list of people who are all only preferred.
@@ -427,13 +444,15 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
     """Degree level and country of enrolment, when the JD limits them."""
     out: dict[str, Reason] = {}
     asked: dict[str, str] = {}
-    clauses = _asked(jd_text)[0]
+    clauses, optional = _asked(jd_text)
+    wished = {s for _, s in optional}
     routes = _other_routes(clauses)
     for clause, _, s in clauses:
         asked[s] = f"{asked.get(s, '')} {clause}"
     for s in jd_rules._sentences(jd_text):
-        wish = _OPTIONAL.search(s)  # then only what is left of the sentence, and never a rejection
-        text = asked.get(s, "") if wish else s
+        wish = _OPTIONAL.search(s)  # then never a rejection
+        # what a preference covers is not asked for; the rest of the sentence still is
+        text = asked.get(s, "") if wish or s in wished else s
         if not _STUDIES.search(text):
             continue
         if "degree_level" not in out and _HIGHER.search(text) and not _LOWER.search(
@@ -464,10 +483,11 @@ def studies(jd_text: str, home_country: str) -> list[Reason]:
     return list(out.values())
 
 
-def _wish_start(before: str, after: str) -> int:
+def _wish_start(before: str, after: str, nearest: bool = False) -> int:
     """Where the phrase that a wish speaks of begins, in the words before the wish. It is the last
     phrase, or the whole list that phrase ends ("statistics, or a related field"), and never reaches
-    over a condition. 0: all of it is the wish."""
+    over a condition. 0: all of it is the wish. `nearest`: the last phrase only, for "not required",
+    which more often speaks of experience or a cover letter than of a whole list."""
     joints = list(_JOINT.finditer(before))
     in_list = False
     for i in range(len(joints) - 1, -1, -1):
@@ -479,8 +499,16 @@ def _wish_start(before: str, after: str) -> int:
             if people and re.match(r"\W*(?!but\b|not\b|for\b)\w", after, re.I):
                 return j.end()
             continue
-        if re.fullmatch(r"\W*(?:that|this|it|which)(?:['’]s)?(?: would be)?\W*", tail, re.I):
-            continue  # "if you are pursuing a PhD, that is a plus"
+        if re.fullmatch(rf"\W*{_THAT}\W*", tail, re.I):
+            if re.match(r"\W*(?:if|when|for|to|that)\b", after, re.I):
+                return j.end()  # "it's a plus if you know Go"
+            # "if you are pursuing a PhD, that is a plus": all of the "if", and no condition
+            said = list(re.finditer(r"\b(?:if|should you|when)\b", head, re.I))
+            if said:
+                return said[-1].start()
+            if _HARD.search(head):
+                return j.end()
+            continue
         if not re.match(r"[,;]|and|with", j[0], re.I):
             return j.end()  # a dash
         if re.match(r"and|with", j[0], re.I) or re.match(r"\s*(?:and|or)\b", tail, re.I):
@@ -490,7 +518,7 @@ def _wish_start(before: str, after: str) -> int:
             if _STATES.search(left) or closed:
                 return j.end()
             in_list = True
-        elif _STATES.search(left if in_list else head) or (
+        elif nearest or _STATES.search(left if in_list else head) or (
                 people and not in_list and not _FIRM.search(tail)):  # fmt: skip
             return j.end()
     return 0
@@ -507,7 +535,8 @@ def _part_wishes(clause: str) -> tuple[list[str], list[str]]:
     skip = len(after) - len(after.lstrip(" ,")) if forward else 0  # "Ideally, you are ..."
     again = (_AGAIN_FORWARD if forward else _AGAIN).search(after[skip:])
     end = m.end() + skip + again.start() if again else len(clause)
-    start = m.start() if forward else _wish_start(before, after)
+    nearest = bool(re.match(_NOT_NEEDED, m[0], re.I))
+    start = m.start() if forward else _wish_start(before, after, nearest)
     kept = clause[:start]
     more, wished = _part_wishes(clause[m.end() + skip + again.end() :]) if again else ([], [])
     return ([x for x in (kept, *more) if re.search(r"\w", x)],
@@ -527,8 +556,10 @@ def _asked(jd_text: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, st
             wishes = bool(_WISH.search(text) and _WISHES.search(text))
             if wishes:
                 continue
-        for s in jd_rules._sentences(line):
-            if wishes and not re.search(r"\bmust\b|(?<!not )\brequired\b", s, re.I):
+        sentences = jd_rules._sentences(line)
+        for s, then in zip(sentences, [*sentences[1:], ""], strict=False):
+            named = _THAT_IS_A_WISH.fullmatch(then) and not _HARD.search(s)
+            if named or wishes and not re.search(r"\bmust\b|(?<!not )\brequired\b", s, re.I):
                 optional.append((s[:600], s))
                 continue
             # in pieces: the patterns take minutes on one line of 60,000 characters

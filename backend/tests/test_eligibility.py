@@ -545,3 +545,79 @@ def test_only_a_real_way_in_softens_a_postgraduate_only_posting():
     assert check(f"{firm}.\nOr you have equivalent experience.")[0] == "unknown"
     limit = "only applicants with a permit will be considered."
     assert check(f"{firm}; {limit}")[0] == "ineligible"
+
+
+# e8: the postgraduate-only rule reads preferences the way the rest of the rules do
+
+
+@pytest.mark.parametrize("line", [
+    "If you're pursuing a PhD, that's a plus.",
+    "If you’re pursuing a PhD, that’s a plus.",
+    "If you're pursuing a PhD, that would be a plus.",
+    "If you're pursuing a PhD, that'd be a plus.",
+    "If you're pursuing a PhD, it's a plus.",
+    "If you're pursuing a PhD, that's definitely a huge plus.",
+    "If you are pursuing a Master's, or a PhD, that's a plus.",
+    "If you're pursuing a PhD – that's a plus.",
+    "Pursuing a PhD (that's a plus).",
+    "Pursuing a PhD is an advantage.",
+    "Pursuing a PhD is an asset.",
+    "Pursuing a PhD is desirable.",
+    "A plus if you have started or are pursuing a PhD.",
+    "Plus if you are pursuing a PhD.",
+    "It's a plus if you're pursuing a PhD.",
+    "Are you pursuing a PhD? That's a plus.",
+    "Pursuing a PhD is not required.",
+    "Pursuing a PhD isn't required.",
+    "Pursuing a PhD is not necessary, but it's a plus.",
+    "Nice to have:\n- Currently pursuing a PhD",
+    "In addition, the following would be an advantage:\n- Currently pursuing a PhD",
+])  # fmt: skip
+def test_a_phd_that_is_only_a_plus_rejects_nobody(line):
+    assert check(f"{GRAD}\n{line}", "Pune, India")[0] == "eligible"
+
+
+@pytest.mark.parametrize("line", [
+    "Must be pursuing a PhD.",
+    # the plus is something else
+    "Currently pursuing a PhD; if you know Go, that's a plus.",
+    "Currently pursuing a PhD, and if you know Go, that's a plus.",
+    "Must be pursuing a PhD, it's a plus if you know Go.",
+    "Must be pursuing a PhD. If you know Go, that's a plus.",
+    "Currently pursuing a PhD, work experience not required.",
+    # a condition that is praised is still one
+    "Must be pursuing a PhD, that's a plus.",
+    "Must be pursuing a PhD. That's a plus.",
+    # the opposite of a preference
+    "Pursuing a PhD is not a plus, it is required.",
+    "Pursuing a PhD is required, not just a plus.",
+    "Pursuing a PhD is not optional.",
+    # the same words with another meaning
+    "Currently pursuing a PhD plus two years of Python.",
+    "Currently pursuing a PhD to give our customers a competitive advantage.",
+    "Currently pursuing a PhD, and take advantage of our mentoring.",
+])  # fmt: skip
+def test_a_phd_that_is_asked_for_still_decides(line):
+    assert check(f"{GRAD}\n{line}", "Pune, India")[0] == "ineligible"
+
+
+@pytest.mark.parametrize("line", [
+    "Must be a rising senior; if you're pursuing a PhD, that's a plus.",
+    "Must be a rising senior, and if you're pursuing a PhD, that's a plus.",
+    "Must be a rising senior. If you're pursuing a PhD, that's a plus.",
+    "Must be a rising senior, a plus if you're pursuing a PhD.",
+    "If you're pursuing a PhD, that's a plus, but you must be a rising senior.",
+    "You must be a rising senior, that's a plus.",
+    "You are a rising senior, it's a plus that you know Go.",
+    "Rising senior, prior experience not required.",
+    "You are a rising senior who is a huge asset to teams.",
+])  # fmt: skip
+def test_a_plus_leaves_the_other_condition_in_place(line):
+    status, reasons = check(f"{GRAD}\n{line}", "Pune, India")
+    assert status == "unknown"
+    assert "year of study" in reasons["education_unclear"].reason
+
+
+def test_a_line_of_dashes_is_no_sentence():
+    assert check(f"{GRAD}\n---\nIf you're pursuing a PhD, that's a plus.\n--",
+                 "Pune, India")[0] == "eligible"  # fmt: skip
