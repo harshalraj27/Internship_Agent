@@ -33,12 +33,12 @@ export default function AddFromXPage() {
       <PageHeader title="Add from X" sub="Paste a post you saw. The tool never opens X: it keeps your pasted text and adds the poster as a contact without an email address." />
       <Section title="Paste a post">
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">This post is</legend>
-          <div className="inline-flex rounded-md border bg-subtle p-0.5 text-sm" role="radiogroup">
+          <legend className="text-[13px] font-medium">This post is</legend>
+          <div className="inline-flex rounded-md border bg-subtle p-0.5 text-[13px]" role="radiogroup">
             {(["company", "opportunity"] as const).map((k) => (
               <label
                 key={k}
-                className={`cursor-pointer rounded px-3 py-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring ${f.as_ === k ? "bg-card font-medium shadow-panel" : "text-muted-foreground hover:text-foreground"}`}
+                className={`cursor-pointer rounded px-3 py-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring ${f.as_ === k ? "bg-popover font-medium" : "text-muted-foreground hover:text-foreground"}`}
               >
                 <input type="radio" name="as" className="sr-only" checked={f.as_ === k} onChange={() => setF({ ...f, as_: k })} />
                 {k === "company" ? "A company to write to" : "A hiring post (job)"}
@@ -66,9 +66,9 @@ export default function AddFromXPage() {
         >
           {m.isPending ? "Adding…" : "Add post"}
         </Button>
-        {m.error && <p className="text-sm text-destructive">{(m.error as Error).message}</p>}
+        {m.error && <p className="text-[13px] text-destructive">{(m.error as Error).message}</p>}
         {m.data && (
-          <p role="status" className="text-sm text-success">
+          <p role="status" className="text-[13px] text-success">
             Added post {m.data.id}: company {m.data.company_id}, contact {m.data.contact_id}
             {m.data.opportunity_id ? <> , <Link className="underline" href={`/opportunities/${m.data.opportunity_id}`}>job {m.data.opportunity_id}</Link></> : null}.
             Queue an <b>x_dm</b> for that contact on <Link className="underline" href="/contacts">Contacts</Link>.

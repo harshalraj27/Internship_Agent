@@ -156,7 +156,7 @@ export function InlineEditor({ d, onClose }: { d: OutreachDetail; onClose: () =>
 
   const errors = check?.errors ?? [];
   return (
-    <div className="-mx-1 space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:mx-0 sm:p-4">
+    <div className="-mx-1 space-y-3 rounded-lg border border-signal/30 bg-signal/5 p-3 sm:mx-0 sm:p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm font-medium">Edit wording</div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -212,7 +212,7 @@ export function InlineEditor({ d, onClose }: { d: OutreachDetail; onClose: () =>
       {check && (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">Preview the email</summary>
-          <pre className="mt-2 rounded-lg border bg-card p-3 font-sans whitespace-pre-wrap">{check.body}</pre>
+          <pre className="mt-2 rounded-[14px] bg-card shadow-lit p-3 font-sans whitespace-pre-wrap">{check.body}</pre>
         </details>
       )}
       <div className="flex gap-2">

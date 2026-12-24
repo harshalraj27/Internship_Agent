@@ -4,6 +4,7 @@
 //   Approvals   when the approvals poller last finished a cycle (its heartbeat file)
 //   Gmail       days left on the Testing-mode token
 // Shares the ["today", "extra"] query with Today, so it costs no extra request there.
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { Dot, fmtTime, parseTs, relDate, type Tone } from "@/components/ui";
@@ -55,18 +56,27 @@ export function statusLines(x: TodayExtra, now = Date.now()): Line[] {
   return out;
 }
 
-export function StatusDots() {
+export function StatusDots({ small }: { small?: boolean }) {
   const q = useQuery({ queryKey: ["today", "extra"], queryFn: getTodayExtra, refetchInterval: 60_000 });
   if (!q.data) return null;
+  const lines = statusLines(q.data);
   return (
-    <ul aria-label="System status" className="space-y-1 px-2.5 text-xs">
-      {statusLines(q.data).map((l) => (
-        <li key={l.label} title={l.title} className="flex items-center gap-2">
+    <Link
+      href="/automation"
+      aria-label={`Automation status. ${lines.map((l) => `${l.label}: ${l.text}`).join("; ")}`}
+      className={`block rounded-md py-2 text-xs hover:bg-sidebar-accent/60 ${small ? "space-y-2.5" : "space-y-1.5 px-2.5"}`}
+    >
+      {lines.map((l) => (
+        <span key={l.label} title={small ? `${l.label}: ${l.text}` : l.title} className={`flex items-center gap-2 ${small ? "justify-center" : ""}`}>
           <Dot tone={l.tone} />
-          <span className="text-muted-foreground">{l.label}</span>
-          <span className="ml-auto truncate text-foreground/80 tabular-nums">{l.text}</span>
-        </li>
+          {!small && (
+            <>
+              <span className="text-muted-foreground">{l.label}</span>
+              <span className="ml-auto truncate text-foreground/80">{l.text}</span>
+            </>
+          )}
+        </span>
       ))}
-    </ul>
+    </Link>
   );
 }

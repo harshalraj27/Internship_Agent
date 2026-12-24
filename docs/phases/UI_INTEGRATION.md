@@ -1,6 +1,7 @@
 # Joining `feature/ui-redesign` with `feature/autopilot`
 
-Proposal, rehearsed on 2026-12-24 in a throwaway clone (redesign `a774101`). Nothing is merged.
+Done on branch `integration/consolidation` on 2026-12-24 (redesign `a774101`), as rehearsed the same day in
+a throwaway clone.
 
 ## The seven conflicts
 
@@ -8,15 +9,15 @@ Proposal, rehearsed on 2026-12-24 in a throwaway clone (redesign `a774101`). Not
 |---|---|---|---|
 | `docs/PROJECT_STATE.md` | CI exists, Phase 5 rows | dashboard row, `npm test` | Two spots. One debt line naming CI and `npm test`; keep both test records and both rows |
 | `frontend/app/applications/page.tsx` (both added it) | Real application records: approve, submit, link emails | Board of all roles and messages by stage | Board stays at `/applications`. Autopilot's list moves to `/applications/queue`, tab "Approve and submit". The board reads the real applications too |
-| `frontend/app/health/page.tsx` (deleted / changed) | "Job sources" table | Page removed; checks went to Settings | Stay deleted. The sources table replaces the simpler one in Automation Centre and keeps its open-role count |
+| `frontend/app/health/page.tsx` (deleted / changed) | "Job sources" table | Page removed; checks went to Settings | Stay deleted. The sources table replaces the simpler one in Automation Centre and keeps its open-role count, board filter and search |
 | `frontend/app/opportunities/[id]/view.tsx` | "Why this decision", Prepare application | Thin wrapper around `JobView` | Take the wrapper. Both parts go into `components/job.tsx` |
 | `frontend/app/opportunities/page.tsx` | "Why?" button and `DecisionPane` | Explorer with its own reading pane | Take the explorer. `JobView` shows the full `DecisionView`; `DecisionPane` is removed |
 | `frontend/app/page.tsx` | Applications strip from `/digest` | Command Centre | Take Command Centre and add the strip under the pipeline |
 | `frontend/components/app-shell.tsx` | One link, Applications | Eight sections with tabs | Take the redesign; add the second Applications tab |
 
-## Changes needed outside the conflicts
+## Changes made outside the conflicts
 
-Git merges these without a conflict, and the result would be wrong:
+Git merged these without a conflict, and the result would have been wrong:
 
 - `lib/stages.ts` says the backend has no applied or interview state. It has now: all ten application statuses
   get a stage. A role with an email and an application shows once, at the one that got further.
@@ -26,7 +27,7 @@ Git merges these without a conflict, and the result would be wrong:
 - `lib/automation.ts`: name the new daily steps (mail, applications, claude), and show "Skipped: reason".
 - `apply/digest.py`: the summary email links to `/applications/queue`.
 - `docs/decisions/032-dashboard-redesign.md` becomes 036: 032 is taken.
-- CI: add `npm test`. After merging, run `npm ci`: the redesign adds `motion` and a font.
+- CI runs `npm test`. After merging, run `npm ci`: the redesign adds `motion` and a font.
 
 ## API
 

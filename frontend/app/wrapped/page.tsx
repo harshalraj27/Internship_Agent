@@ -52,11 +52,11 @@ function Tiles({ w }: { w: Wrapped }) {
     { label: "Follow-ups sent", value: w.followups, delta: <span className="text-xs text-muted-foreground">same conversation</span> },
   ];
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-panel lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] bg-border shadow-lit lg:grid-cols-4">
       {tiles.map((t) => (
-        <div key={t.label} className="min-w-0 bg-card px-4 py-3.5">
+        <div key={t.label} className="min-w-0 bg-solid px-4 py-3.5">
           <p className="text-xs text-muted-foreground">{t.label}</p>
-          <p className="mt-1.5 text-3xl font-semibold tracking-tight tabular-nums">{t.value}</p>
+          <p className="mt-1.5 figure text-3xl">{t.value}</p>
           {t.delta}
         </div>
       ))}
@@ -72,12 +72,12 @@ function Days({ w }: { w: Wrapped }) {
   const active = w.days.filter((d) => d.total > 0).length;
   return (
     <div className="space-y-3">
-      <p className="text-sm">
+      <p className="text-[13px]">
         {active === 0 ? (
           <span className="text-muted-foreground">No activity this week{w.is_current ? " yet" : ""}.</span>
         ) : (
           <>
-            Active on <span className="font-medium tabular-nums">{active}</span> of 7 days. Busiest:{" "}
+            Active on <span className="font-medium">{active}</span> of 7 days. Busiest:{" "}
             <span className="font-medium">{day(best.day, { weekday: "long" })}</span> ({best.total}).
           </>
         )}
@@ -93,9 +93,9 @@ function Days({ w }: { w: Wrapped }) {
               title={`${d.approved} approved · ${d.sent} sent · ${d.dms} DMs · ${d.manual} logged`}
             >
               <span aria-hidden className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
-                <span className="text-xs tabular-nums text-muted-foreground">{future ? "" : d.total}</span>
+                <span className="text-xs text-muted-foreground">{future ? "" : d.total}</span>
                 <span
-                  className={cn("w-full max-w-10 rounded-t-[4px]", future ? "border border-dashed" : d.total ? "bg-primary" : "bg-muted")}
+                  className={cn("w-full max-w-10 rounded-t-[4px]", future ? "border border-dashed" : d.total ? "bg-signal" : "bg-muted")}
                   style={{ height: future ? 6 : `${Math.max(4, (d.total / max) * 82)}%` }}
                 />
               </span>
@@ -118,14 +118,14 @@ function Channels({ w }: { w: Wrapped }) {
         const n = w.contacted[c] ?? 0;
         const M = META[c];
         return (
-          <li key={c} className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+          <li key={c} className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-3 text-[13px]">
             <span className="inline-flex items-center gap-1.5">
               <M.icon aria-hidden className="size-3.5" style={{ color: M.color }} /> {M.label}
             </span>
             <span className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
               <span className="block h-full rounded-full" style={{ width: `${total ? (n / total) * 100 : 0}%`, background: M.color }} />
             </span>
-            <span className="tabular-nums">
+            <span>
               {n}
               <span className="ml-1 text-xs text-muted-foreground">(last week {w.prev_contacted[c] ?? 0})</span>
             </span>
@@ -145,7 +145,7 @@ function Rates({ w }: { w: Wrapped }) {
       </Empty>
     );
   return (
-    <ul className="divide-y text-sm">
+    <ul className="divide-y text-[13px]">
       {ORDER.map((c) => {
         const r = w.rates.find((x) => x.channel === c);
         if (!r) return null;
@@ -153,7 +153,7 @@ function Rates({ w }: { w: Wrapped }) {
           <li key={c} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0">
             <span className="w-20 font-medium">{META[c].label}</span>
             {r.rate != null ? (
-              <span className="text-lg font-semibold tabular-nums">{Math.round(r.rate * 100)}%</span>
+              <span className="text-lg font-semibold">{Math.round(r.rate * 100)}%</span>
             ) : (
               <span className="text-muted-foreground">not enough data</span>
             )}
@@ -182,7 +182,7 @@ export default function WrappedPage() {
         sub={
           <>
             {range}
-            {w?.is_current && " · so far"} · counted like{" "}
+            {w?.is_current && ", so far"}. Counted like{" "}
             <Link href="/results" className="underline decoration-border underline-offset-2 hover:text-foreground">
               Results
             </Link>
@@ -202,13 +202,13 @@ export default function WrappedPage() {
       ) : (
         <>
           <Tiles w={w} />
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Section
               title="Day by day"
               action={
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Flame aria-hidden className="size-3.5 text-warning" />
-                  streak {w.streak} {w.streak === 1 ? "day" : "days"} · best {w.longest}
+                  {w.streak} day streak, best {w.longest}
                 </span>
               }
             >
@@ -218,10 +218,10 @@ export default function WrappedPage() {
               <Channels w={w} />
             </Section>
           </div>
-          <div className="grid gap-8 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
             <Section title="Companies contacted">
               {w.companies_total === 0 ? (
-                <p className="text-sm text-muted-foreground">None this week{w.is_current ? " yet" : ""}.</p>
+                <p className="text-[13px] text-muted-foreground">None this week{w.is_current ? " yet" : ""}.</p>
               ) : (
                 <ul className="flex flex-wrap gap-1.5">
                   {w.companies.map((n) => (

@@ -161,7 +161,7 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
         section("Waiting for Claude Code. Type in the Internship_Agent folder",
                 [f"process batch {b}" for b in d.batches])  # fmt: skip
     section("Warnings", d.warnings)
-    parts.append("Open http://localhost:3000/applications\n"
+    parts.append("Open http://localhost:3000/applications/queue\n"
                  "Nothing is submitted or sent until you approve it.")  # fmt: skip
     bits = [f"{n} {what}" for n, what in ((len(d.ready), "ready to approve"),
                                           (len(d.new_jobs), "new jobs"),

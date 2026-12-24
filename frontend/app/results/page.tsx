@@ -3,6 +3,7 @@
 // contacts per week. Counting rules are in decision 027 (first contacts only; bounced emails are
 // left out of the rate; manual replies are timed to when you tagged them, so marked ≈).
 import { useQuery } from "@tanstack/react-query";
+import { useReducedMotion } from "motion/react";
 import { AtSign, Briefcase, Mail, type LucideIcon } from "lucide-react";
 import { Bar, BarChart, BarStack, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps, type TooltipValueType } from "recharts";
 import { getResults, OUTCOMES, type ChannelResult, type Results } from "@/lib/api";
@@ -32,34 +33,34 @@ function ChannelCard({ c }: { c: ChannelResult }) {
   const delivered = c.contacted - c.bounced;
   const outcomes = Object.entries(c.outcomes).sort((a, b) => b[1] - a[1]);
   return (
-    <div className="space-y-3 rounded-lg border bg-card p-4 shadow-panel">
-      <p className="flex items-center gap-2 text-sm font-medium">
+    <div className="space-y-3 rounded-[14px] bg-card shadow-lit p-4">
+      <p className="flex items-center gap-2 text-[13px] font-medium">
         <Swatch ch={c.channel} />
         <m.icon className="size-4 text-muted-foreground" /> {m.label}
       </p>
       <div className="flex items-end gap-6">
         <div>
-          <p className="text-3xl font-semibold tabular-nums">{pct(c.rate)}</p>
+          <p className="text-3xl font-semibold">{pct(c.rate)}</p>
           <p className="text-xs text-muted-foreground">reply rate</p>
         </div>
         <div>
-          <p className="text-xl font-semibold tabular-nums">
+          <p className="text-xl font-semibold">
             {c.median_days == null ? "—" : `${c.approx ? "≈" : ""}${c.median_days} d`}
           </p>
           <p className="text-xs text-muted-foreground">median time to reply</p>
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-[13px] text-muted-foreground">
         {c.replied} replied of {delivered} reached
         {c.bounced > 0 && ` · ${c.bounced} bounced`}
         <br />
-        {c.tool} by the tool · {c.manual} logged by hand
+        {c.tool} by the tool, {c.manual} logged by hand
       </p>
       {outcomes.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {outcomes.map(([k, n]) => (
             <span key={k} className="rounded-full border bg-subtle px-2 py-0.5 text-xs">
-              {outcomeLabel[k] ?? k} <span className="tabular-nums text-muted-foreground">{n}</span>
+              {outcomeLabel[k] ?? k} <span className=" text-muted-foreground">{n}</span>
             </span>
           ))}
         </div>
@@ -86,7 +87,7 @@ function WeekTip({ active, payload }: TooltipContentProps<TooltipValueType, stri
           <span className="flex items-center gap-1.5">
             <Swatch ch={ch} /> {META[ch].label}
           </span>
-          <span className="tabular-nums">{r[ch]}</span>
+          <span>{r[ch]}</span>
         </p>
       ))}
       <p className="mt-1 flex justify-between border-t pt-1 text-muted-foreground">
@@ -98,8 +99,9 @@ function WeekTip({ active, payload }: TooltipContentProps<TooltipValueType, stri
 }
 
 function WeeklyChart({ weeks }: { weeks: Row[] }) {
+  const still = useReducedMotion();
   const any = weeks.some((w) => w.email + w.linkedin + w.x > 0);
-  if (!any) return <p className="text-sm text-muted-foreground">Nothing sent or logged in these weeks.</p>;
+  if (!any) return <p className="text-[13px] text-muted-foreground">Nothing sent or logged in these weeks.</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground" aria-label="Legend">
@@ -118,16 +120,16 @@ function WeeklyChart({ weeks }: { weeks: Row[] }) {
             <Tooltip content={WeekTip} cursor={{ fill: "var(--muted)", opacity: 0.5 }} />
             <BarStack radius={[4, 4, 0, 0]}>
               {ORDER.map((ch) => (
-                <Bar key={ch} dataKey={ch} name={META[ch].label} fill={META[ch].color} stroke="var(--card)" strokeWidth={1} isAnimationActive={false} />
+                <Bar key={ch} dataKey={ch} name={META[ch].label} fill={META[ch].color} stroke="var(--card-solid)" strokeWidth={1} isAnimationActive={!still} animationDuration={450} />
               ))}
             </BarStack>
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <details className="text-sm">
+      <details className="text-[13px]">
         <summary className="cursor-pointer text-muted-foreground">Table view</summary>
         <div className="mt-2 overflow-x-auto rounded-md border">
-          <table className="data-table min-w-[420px] tabular-nums">
+          <table className="data-table min-w-[420px]">
             <thead>
               <tr>
                 <th>Week of</th>
@@ -185,7 +187,7 @@ export default function ResultsPage() {
               return c ? <ChannelCard key={ch} c={c} /> : null;
             })}
           </div>
-          <Section title="People contacted per week · last 12 weeks">
+          <Section title="People contacted per week, last 12 weeks">
             <WeeklyChart weeks={r.weeks} />
           </Section>
           <p className="text-xs text-muted-foreground">

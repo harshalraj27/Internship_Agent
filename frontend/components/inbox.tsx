@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 function ThreadLink({ url }: { url: string | null | undefined }) {
   if (!url) return null;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
       Gmail thread <ExternalLink className="size-3" />
     </a>
   );
@@ -63,7 +63,7 @@ export function RepliesInbox({ rows }: { rows: OutreachRow[] }) {
     <ul className="divide-y">
       {rows.map((r) => (
         <li key={r.id} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
             <Link href={`/outreach/${r.id}`} className="font-medium hover:underline">
               {r.company_name}
             </Link>
@@ -83,21 +83,21 @@ export function RepliesInbox({ rows }: { rows: OutreachRow[] }) {
 export function FollowupsDue({ items }: { items: FollowupDue[] }) {
   const [all, setAll] = useState(false);
   if (items.length === 0)
-    return <p className="text-sm text-muted-foreground">No sent emails waiting for a reply.</p>;
+    return <p className="text-[13px] text-muted-foreground">No sent emails waiting for a reply.</p>;
   const shown = all ? items : items.slice(0, 8);
   return (
     <div>
-      <ul className="divide-y text-sm">
+      <ul className="divide-y text-[13px]">
         {shown.map((f) => (
           <li key={f.row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0">
             <div className="min-w-0 flex-1 basis-56">
               <Link href={`/outreach/${f.row.id}`} className="font-medium hover:underline">
                 {f.row.company_name}
               </Link>
-              <span className="text-muted-foreground"> · {f.row.contact_name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{f.row.contact_name}</span>
             </div>
             <span
-              className={cn("w-14 tabular-nums", f.due && !f.followup_id && "font-medium text-warning")}
+              className={cn("w-16 whitespace-nowrap text-xs text-muted-foreground", f.due && !f.followup_id && "font-medium text-warning")}
               title="days since sent"
             >
               {f.days} d ago
@@ -105,12 +105,12 @@ export function FollowupsDue({ items }: { items: FollowupDue[] }) {
             <span className="w-40 text-xs">
               {f.followup_status ? (
                 <Link href={`/outreach/${f.followup_id}`}>
-                  follow-up <StatusBadge value={f.followup_status} />
+                  <span className="mr-1.5 text-muted-foreground">Follow-up</span><StatusBadge value={f.followup_status} />
                 </Link>
               ) : f.due ? (
-                <span className="text-warning">follow-up due: queued on next sync</span>
+                <span className="text-warning">Due, queued on the next sync</span>
               ) : (
-                <span className="text-muted-foreground">follow-up in {f.due_in} d</span>
+                <span className="text-muted-foreground">Follow-up in {f.due_in} d</span>
               )}
             </span>
             <ThreadLink url={f.row.thread_url} />
@@ -198,8 +198,8 @@ export function LogManualButton({ company }: { company?: string }) {
                   aria-checked={f.channel === c.k}
                   onClick={() => setF({ ...f, channel: c.k })}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
-                    f.channel === c.k ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                    "inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-[13px]",
+                    f.channel === c.k ? "border-signal bg-signal text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   <c.icon className="size-3.5" /> {c.label}
@@ -236,14 +236,14 @@ export function ManualList({ items }: { items: ManualOut[] }) {
     onSettled: () => qc.invalidateQueries({ queryKey: ["today"] }),
   });
   if (items.length === 0)
-    return <p className="text-sm text-muted-foreground">Nothing logged in the last 14 days.</p>;
+    return <p className="text-[13px] text-muted-foreground">Nothing logged in the last 14 days.</p>;
   return (
     <ul className="divide-y">
       {items.map((x) => {
         const Icon = ICON[x.channel] ?? Mail;
         return (
           <li key={x.id} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
               <Icon className="size-4 text-muted-foreground" />
               {x.company_id ? (
                 <Link href={`/companies/${encodeURIComponent(x.company_id)}`} className="font-medium hover:underline">
@@ -255,7 +255,7 @@ export function ManualList({ items }: { items: ManualOut[] }) {
               <span className="text-muted-foreground">{x.person}</span>
               <span className="ml-auto text-xs text-muted-foreground">{x.happened_on}</span>
             </div>
-            {x.note && <p className="text-sm text-muted-foreground">{x.note}</p>}
+            {x.note && <p className="text-[13px] text-muted-foreground">{x.note}</p>}
             <OutcomeChips value={x.outcome} pending={m.isPending} onChange={(o) => m.mutate({ id: x.id, o })} />
           </li>
         );
@@ -275,10 +275,10 @@ const CHANNEL: Record<string, { label: string; color: string }> = {
 
 export function CompanyTimeline({ id, name }: { id: string; name: string }) {
   const q = useQuery({ queryKey: ["timeline", id], queryFn: () => companyTimeline(id) });
-  if (q.error) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
-  if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (q.error) return <p className="text-[13px] text-destructive">{(q.error as Error).message}</p>;
+  if (q.isLoading) return <p className="text-[13px] text-muted-foreground">Loading…</p>;
   const items = [...(q.data ?? [])].reverse();
-  if (items.length === 0) return <p className="text-sm text-muted-foreground">No contact with {name} yet.</p>;
+  if (items.length === 0) return <p className="text-[13px] text-muted-foreground">No contact with {name} yet.</p>;
   return (
     <ol className="space-y-0" aria-label={`Contact with ${name}, oldest first`}>
       {items.map((i, n) => {
@@ -292,12 +292,12 @@ export function CompanyTimeline({ id, name }: { id: string; name: string }) {
             {!last && <span aria-hidden className="absolute top-8 bottom-0 left-[13px] w-px bg-border" />}
             <span
               aria-hidden
-              className="grid size-7 place-items-center rounded-full border-2 bg-card"
+              className="grid size-7 place-items-center rounded-full border-2 bg-solid"
               style={{ borderColor: ch.color, color: ch.color }}
             >
               <Icon className="size-3.5" />
             </span>
-            <div className="min-w-0 text-sm">
+            <div className="min-w-0 text-[13px]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground/85">{ch.label}</span>
                 <span aria-hidden>·</span>

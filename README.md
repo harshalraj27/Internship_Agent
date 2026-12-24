@@ -83,11 +83,13 @@ backend/
     cli.py           CLI entry point; cli_profile, cli_opps, cli_outreach, cli_discovery add to it
     runner.py        `ia up` / `ia down`
     schedule.py      Task Scheduler definitions
-  migrations/        Alembic revisions 0001–0010
+  migrations/        Alembic revisions 0001–0011
   tests/             pytest suite; fake_gmail.py replaces Gmail
 frontend/
-  app/               pages: Today (/), pipeline, results, wrapped, map, discover, opportunities,
-                     shortlist, x, contacts, profile, health, plus company/job/outreach details
+  app/               pages: Command Centre (/), opportunities, x, applications
+                     (board, and queue to approve and submit), map, discover,
+                     companies, pipeline (messages), contacts, results, wrapped, resume, profile
+                     (claims), automation, settings, plus company/job/outreach details
   components/, lib/  UI; lib/api-types.ts is generated from the API schema
   scripts/           screenshot helpers and sandbox_api.py
 config/              settings, scoring, discovery, skills, writing style, banned phrases
@@ -466,7 +468,7 @@ Without `--no-drafts`, importing an email batch also creates Gmail drafts if Gma
    drafts, reads each one back and stores a **content hash** of recipients, subject, body and
    attachments. This never sends.
 2. The owner approves that exact hash in one of three ways:
-   - **Dashboard:** Today, or full-screen review. Bulk approval accepts only emails that were opened.
+   - **Dashboard:** Command Centre, or full-screen review. Bulk approval accepts only emails that were opened.
    - **Email reply:** the app mails the owner one request per draft. Reply with `APPROVE <hash8>`,
      `SKIP` or `REVISE: <notes>` alone on the first line, within 48 hours.
    - **CLI:** `uv run ia outreach send <id>`, then type the first 8 characters of the hash.
@@ -553,8 +555,11 @@ Tests use a temporary migrated database, a fake Gmail and mocked HTTP. They neve
 `data/ia.db`. The `live` tests are excluded by default: `uv run pytest -m live` calls real APIs and
 creates a Gmail draft.
 
-From `frontend/` (there are no automated frontend tests):
+From `frontend/` (the only automated tests are for two files in `lib/`):
 
+```powershell
+npm test
+```
 ```powershell
 npm run lint
 ```

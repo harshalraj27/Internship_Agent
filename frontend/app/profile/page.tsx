@@ -10,16 +10,15 @@ import {
   listClaims,
   listConflicts,
   listProjects,
-  listVariants,
   rejectClaim,
   type Claim,
   type Conflict,
-  type Variant,
 } from "@/lib/api";
 
-import { Badge, Count, Page, PageHeader, Pill, Section } from "@/components/ui";
+import { Badge, Count, Empty, Page, PageHeader, Pill, SearchField, Section, Segmented } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
 const isSelfAttested = (c: Claim) =>
@@ -30,9 +29,10 @@ export default function ProfilePage() {
   const qc = useQueryClient();
   const claims = useQuery({ queryKey: ["claims"], queryFn: listClaims });
   const conflicts = useQuery({ queryKey: ["conflicts"], queryFn: listConflicts });
-  const variants = useQuery({ queryKey: ["variants"], queryFn: listVariants });
   const projects = useQuery({ queryKey: ["projects"], queryFn: listProjects });
   const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [state, setState] = useState("all");
 
   const refresh = () => {
     setError(null);
@@ -41,11 +41,11 @@ export default function ProfilePage() {
   };
   const group = useMutation({ mutationFn: confirmGroup, onSuccess: refresh, onError: (e: Error) => setError(e.message) });
 
-  const loadError = claims.error ?? conflicts.error ?? variants.error ?? projects.error;
+  const loadError = claims.error ?? conflicts.error ?? projects.error;
   if (loadError) {
     return (
       <Page>
-        <p className="text-sm text-destructive">
+        <p className="text-[13px] text-destructive">
           Cannot load the profile from {API_URL}: {(loadError as Error).message}. Start the API with{" "}
           <code>uv run ia serve</code> in backend/.
         </p>
@@ -57,32 +57,28 @@ export default function ProfilePage() {
   const counts = all.reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
   const selfAttested = all.filter(isSelfAttested);
   const byProject = new Map<string, Claim[]>();
-  for (const c of all) {
-    const key = c.project_id ?? "profile (education, achievements, skills)";
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = all.filter((c) => (state === "all" || c.status === state) && words.every((w) => `${c.id} ${c.text} ${c.skills.join(" ")} ${c.project_id ?? ""}`.toLowerCase().includes(w)));
+  for (const c of shown) {
+    const key = c.project_id ?? "Education, achievements and skills";
     byProject.set(key, [...(byProject.get(key) ?? []), c]);
   }
+
+  const open = (conflicts.data ?? []).filter((c) => c.status === "open");
+  const settled = (conflicts.data ?? []).filter((c) => !open.includes(c));
 
   return (
     <Page>
       <PageHeader
-        title="Profile"
-        sub={
-          <>
-            {all.length} claims ·{" "}
-            {Object.entries(counts)
-              .map(([k, v]) => `${v} ${k.toLowerCase()}`)
-              .join(" · ") || "none yet"}
-          </>
-        }
-      />
-      <p className="-mt-4 max-w-[80ch] text-sm text-muted-foreground">
-        Claims are proposed by extraction batches and are used nowhere until you confirm them. Every action here is recorded in the
-        audit log as an owner action.
-      </p>
-      {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+        title="Claims"
+        sub="Facts about you that emails and resumes may use, and only after you confirm them. Every action here goes to the audit log."
+      >
+        <SearchField value={text} onChange={setText} placeholder="Search claims, ids or skills" />
+      </PageHeader>
+      {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-[13px] text-destructive">{error}</p>}
 
       {selfAttested.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm shadow-panel">
+        <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-card shadow-lit px-4 py-3 text-[13px]">
           <Pill tone="info">waiting</Pill>
           <span className="min-w-0">
             {selfAttested.length} self-attested resume claims (education, achievements):{" "}
@@ -94,51 +90,20 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <Section flush title={<>Projects <Count n={projects.data?.length ?? "…"} /></>}>
-          <div className="overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Project</th>
-                  <th>Status</th>
-                  <th>Kind</th>
-                  <th>Repo @ pinned commit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(projects.data ?? []).map((p) => (
-                  <tr key={p.id} className={p.removed ? "text-muted-foreground" : undefined}>
-                    <td className="font-medium">
-                      {p.id}
-                      {p.removed && " (removed)"}
-                    </td>
-                    <td>{p.status}</td>
-                    <td className="text-muted-foreground">{p.kind}</td>
-                    <td className="font-mono text-xs">{p.repo ? `${p.repo} @ ${(p.last_sha ?? "not synced").slice(0, 12)}` : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Section>
 
-        <Section flush title={<>Conflicts <Count n={conflicts.data?.length ?? "…"} /></>} action={<span className="text-xs text-muted-foreground">listed, never auto-resolved</span>}>
-          {(conflicts.data ?? []).length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground">No conflicts.</p>
-          ) : (
-            <div className="divide-y">{(conflicts.data ?? []).map((c) => <ConflictRow key={c.key} c={c} />)}</div>
-          )}
-        </Section>
 
-      {(variants.data ?? []).map((v) => <VariantCoverage key={v.id} v={v} />)}
-
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="min-w-0 space-y-6">
+          <Segmented label="Claim state" value={state} onChange={setState} items={[{ key: "all", label: "All", count: all.length }, ...Object.entries(counts).map(([k, v]) => ({ key: k, label: k.charAt(0) + k.slice(1).toLowerCase(), count: v }))]} />
+          {claims.isLoading && <Skeleton className="h-96" />}
+          {all.length > 0 && shown.length === 0 && <Empty title="No claim matches">Try fewer words, or another state.</Empty>}
       {[...byProject.entries()].map(([project, list]) => (
         <Section
           key={project}
           flush
-          className="scroll-mt-6 target:[&>div:last-child]:ring-2 target:[&>div:last-child]:ring-primary/40"
+          className="scroll-mt-6 target:[&>div:last-child]:ring-2 target:[&>div:last-child]:ring-signal/40"
           id={`project-${project}`}
-          title={<>Claims · {project} <Count n={list.length} /></>}
+          title={<>{projects.data?.find((p) => p.id === project)?.name ?? project} <Count n={list.length} /></>}
         >
           <div className="divide-y">
             {list.map((c) => (
@@ -147,9 +112,37 @@ export default function ProfilePage() {
           </div>
         </Section>
       ))}
+        </div>
+        <div className="min-w-0 space-y-6">
+      <Section flush title={<>Projects <Count n={projects.data?.length ?? "…"} /></>}>
+          <ul className="divide-y text-[13px]">
+            {(projects.data ?? []).map((p) => (
+              <li key={p.id} className="space-y-1 px-4 py-3">
+                <p className="font-medium">{p.name}{p.removed && " (removed)"}</p>
+                <p className="text-xs text-muted-foreground">{p.kind}, {p.status}</p>
+                {p.repo && <p className="font-mono text-xs break-all text-muted-foreground">{p.repo} @ {(p.last_sha ?? "not synced").slice(0, 12)}</p>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+        <Section flush title={<>Conflicts <Count n={conflicts.data ? open.length : "…"} /></>} action={<span className="text-xs text-muted-foreground">You resolve these, never the tool</span>}>
+          {open.length === 0 ? (
+            <p className="px-4 py-3 text-[13px] text-muted-foreground">No open conflict.</p>
+          ) : (
+            <div className="divide-y">{open.map((c) => <ConflictRow key={c.key} c={c} />)}</div>
+          )}
+          {settled.length > 0 && (
+            <details className="border-t">
+              <summary className="cursor-pointer px-4 py-2.5 text-[13px] text-muted-foreground hover:text-foreground">{settled.length} settled</summary>
+              <div className="divide-y border-t">{settled.map((c) => <ConflictRow key={c.key} c={c} />)}</div>
+            </details>
+          )}
+        </Section>
+        </div>
+      </div>
       {all.length === 0 && !claims.isLoading && (
         <Section title="Claims">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             No claims yet. Pending extraction batches appear in <code>uv run ia batch list</code>; tell Claude Code{" "}
             <code>process batch &lt;id&gt;</code> for each.
           </p>
@@ -161,7 +154,7 @@ export default function ProfilePage() {
 
 function ConflictRow({ c }: { c: Conflict }) {
   return (
-    <div className="px-4 py-3 text-sm">
+    <div className="px-4 py-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge value={c.status} />
         <span className="min-w-0 font-mono text-xs break-all text-muted-foreground">{c.key}</span>
@@ -170,41 +163,6 @@ function ConflictRow({ c }: { c: Conflict }) {
       <p className="mt-1">{c.summary}</p>
       {c.resolution_note && <p className="mt-1 text-muted-foreground">Resolution: {c.resolution_note}</p>}
     </div>
-  );
-}
-
-function VariantCoverage({ v }: { v: Variant }) {
-  const ok = v.coverage.filter((r) => r.status === "OK").length;
-  return (
-    <Section flush title={<>Resume variant {v.id} <span className="font-normal text-muted-foreground">· {v.file}</span></>}>
-      <p className="border-b px-4 py-2.5 text-xs text-muted-foreground">
-        pages {v.page_count ?? "not compiled"}
-        {v.owner_page_count != null && ` · your PDF ${v.owner_page_count} page(s), text similarity ${v.owner_text_similarity}`}
-        {v.derived_from && ` · derived from ${v.derived_from}, reorder-only ${v.reorder_only ? "PASS" : "FAIL"}`}
-        {" · "}
-        {ok}/{v.coverage.length} lines backed by confirmed claims
-        {v.flagged && <span className="text-warning"> · FLAGGED: {v.flag_reason}</span>}
-      </p>
-      <div className="max-h-[32rem] overflow-auto">
-      <table className="data-table min-w-[640px]">
-        <tbody>
-          {v.coverage.map((r) => (
-            <tr key={r.line}>
-              <td className="font-mono text-xs text-muted-foreground">L{r.line}</td>
-              <td>
-                <Badge value={r.status} />
-                {r.uncovered_numbers.length > 0 && (
-                  <div className="text-xs text-warning">unbacked: {r.uncovered_numbers.join(", ")}</div>
-                )}
-              </td>
-              <td className="font-mono text-xs text-muted-foreground">{r.claims.join(" ") || "—"}</td>
-              <td>{r.text}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-    </Section>
   );
 }
 
@@ -219,16 +177,18 @@ function ClaimCard({ c, onDone, onError }: { c: Claim; onDone: () => void; onErr
   const busy = confirm.isPending || reject.isPending || edit.isPending;
 
   return (
-    <div className="px-4 py-3.5 text-sm" data-testid={`claim-${c.id}`}>
+    <div className="px-4 py-3.5 text-[13px]" data-testid={`claim-${c.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs">{c.id}</span>
         <Badge value={c.status} />
         <span className="text-xs text-muted-foreground">
-          {c.kind}
-          {c.qualifier && ` · ${c.qualifier}`}
-          {c.resume_lines.length > 0 && ` · backs resume ${c.resume_lines.map((l) => `L${l}`).join(", ")}`}
-          {c.skills.length > 0 && ` · skills: ${c.skills.join(", ")}`}
-          {c.caveats.length > 0 && ` · caveats: ${c.caveats.join(", ")}`}
+          {[
+            c.kind.replaceAll("_", " "),
+            c.qualifier,
+            c.resume_lines.length > 0 && `resume ${c.resume_lines.length === 1 ? "line" : "lines"} ${c.resume_lines.join(", ")}`,
+            c.skills.length > 0 && `skills: ${c.skills.join(", ")}`,
+            c.caveats.length > 0 && `caveats: ${c.caveats.join(", ")}`,
+          ].filter(Boolean).join("; ")}
         </span>
         {c.caveat_for.length > 0 && (
           <span title="Context, never a selling point: never cited alone in an email (SPEC §4.1)">

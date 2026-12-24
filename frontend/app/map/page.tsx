@@ -8,22 +8,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { GraduationCap, MapPin } from "lucide-react";
 import { getOpportunityMap, listMapCompanies, type MapFilter } from "@/lib/api";
-import { Count, Empty, LoadError, Page, PageHeader, Pill, Section, Select, Toolbar } from "@/components/ui";
+import { Count, Empty, LoadError, Page, PageHeader, Pill, Section, Select, Toolbar, Pips } from "@/components/ui";
 import { ZONE } from "@/components/fit";
 import { CompanyIcon } from "@/components/company-icon";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WHERE } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 type Pick = { fit_min: number; fit_max: number; reach_min: number; reach_max: number; label: string };
 
 const FITS = [0, 1, 2, 3, 4];
 const LEVELS = [4, 3, 2, 1, 0];
-const LOCATION: Record<string, string> = {
-  INDIA: "India",
-  REMOTE_FRIENDLY: "Remote-friendly",
-  ABROAD_ONSITE: "Abroad, on-site",
-  unknown: "Location unknown",
-};
 const pretty = (s: string) => s.replaceAll("_", " ");
 
 // Count -> shade step (1-4); 0 stays an empty cell. Steps are wide because counts run 1..3000.
@@ -64,7 +59,7 @@ function Grid({
     >
       <span
         className={cn(
-          "absolute left-2 bg-card px-1 text-[11px] leading-4 font-medium",
+          "absolute left-2 bg-solid px-1 text-[11px] leading-4 font-medium",
           z === "email_now" ? "-top-2.5" : "-bottom-2.5",
         )}
       >
@@ -80,7 +75,7 @@ function Grid({
       >
         {LEVELS.map((lvl) => (
           <div key={`l${lvl}`} className="flex items-center gap-2 pr-2 text-xs text-muted-foreground" style={{ gridColumn: 1, gridRow: row(lvl) }}>
-            <span className="font-medium text-foreground tabular-nums">{lvl}</span>
+            <span className="font-medium text-foreground">{lvl}</span>
             <span className="hidden max-w-36 leading-tight sm:inline">{levels[lvl]}</span>
           </div>
         ))}
@@ -99,7 +94,7 @@ function Grid({
                 title={`Fit ${fit} · ${levels[lvl]} · ${n.toLocaleString()}`}
                 onClick={() => onPick({ fit_min: fit, fit_max: fit, reach_min: lvl, reach_max: lvl, label: `Fit ${fit} · ${levels[lvl]}` })}
                 className={cn(
-                  "grid place-items-center rounded-md text-sm font-semibold tabular-nums transition-[box-shadow,transform] outline-offset-2",
+                  "grid place-items-center rounded-md text-[13px] font-semibold transition-[box-shadow,transform] outline-offset-2",
                   s === 0 ? "border border-dashed text-muted-foreground/50" : "cursor-pointer hover:-translate-y-px hover:shadow-md",
                   on && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
                 )}
@@ -121,7 +116,7 @@ function Grid({
           <span className="sm:hidden">↑ →</span>
         </span>
         {FITS.map((f) => (
-          <span key={f} className="pt-3.5 text-center text-xs font-medium tabular-nums" style={{ gridColumn: col(f), gridRow: 6 }}>
+          <span key={f} className="pt-3.5 text-center text-xs font-medium" style={{ gridColumn: col(f), gridRow: 6 }}>
             {f}
           </span>
         ))}
@@ -130,7 +125,7 @@ function Grid({
       <ol className="mt-3 grid gap-x-4 gap-y-0.5 text-xs text-muted-foreground sm:hidden">
         {LEVELS.map((l) => (
           <li key={l}>
-            <span className="font-medium text-foreground tabular-nums">{l}</span> {levels[l]}
+            <span className="font-medium text-foreground">{l}</span> {levels[l]}
           </li>
         ))}
       </ol>
@@ -151,7 +146,7 @@ function CompanyList({ f, pick }: { f: MapFilter; pick: Pick }) {
   return (
     <Section flush title={<>{label} <Count n={q.data ? (q.data.length >= 200 ? "200+" : q.data.length) : "…"} /></>}>
       {q.error ? (
-        <p className="px-4 py-3 text-sm text-destructive">{(q.error as Error).message}</p>
+        <p className="px-4 py-3 text-[13px] text-destructive">{(q.error as Error).message}</p>
       ) : !q.data ? (
         <div className="space-y-2 p-4">
           <Skeleton className="h-5" />
@@ -162,16 +157,14 @@ function CompanyList({ f, pick }: { f: MapFilter; pick: Pick }) {
           <Empty title="No companies here">Pick another cell, or clear a filter.</Empty>
         </div>
       ) : (
-        <ul className="divide-y text-sm">
+        <ul className="divide-y text-[13px]">
           {q.data.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
               <CompanyIcon id={c.id} name={c.name} icon={c.icon} size="sm" />
               <Link href={`/companies/${encodeURIComponent(c.id)}`} className="font-medium hover:underline">
                 {c.name}
               </Link>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                fit {c.fit} · reach {c.reach}
-              </span>
+              <span className="flex items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1.5">Fit <Pips value={c.fit} max={4} /></span><span className="flex items-center gap-1.5">Reach <Pips value={c.reach} max={4} /></span><span className="sr-only">{c.fit} and {c.reach} of 4</span></span>
               {c.alumni && (
                 <span className="inline-flex items-center gap-1 text-xs text-success">
                   <GraduationCap aria-hidden className="size-3.5" /> alumni
@@ -179,7 +172,7 @@ function CompanyList({ f, pick }: { f: MapFilter; pick: Pick }) {
               )}
               {c.location && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin aria-hidden className="size-3" /> {LOCATION[c.location] ?? c.location}
+                  <MapPin aria-hidden className="size-3" /> {WHERE[c.location] ?? c.location}
                 </span>
               )}
               {c.skills.length > 0 && (
@@ -233,15 +226,15 @@ export default function MapPage() {
               aria-pressed={on}
               onClick={() => setPick(p)}
               className={cn(
-                "rounded-lg border bg-card px-4 py-3 text-left shadow-panel transition-colors hover:bg-subtle",
-                on && "border-foreground/40 ring-1 ring-foreground/20",
+                "rounded-[14px] bg-card shadow-lit px-4 py-3 text-left transition-colors hover:bg-subtle",
+                on && "border-signal",
               )}
             >
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Pill tone={ZONE[z].tone}>{ZONE[z].label}</Pill>
-                {z === "email_now" ? `fit ${fz}+ · reach ${rz}+` : `fit ${fz}+ · reach below ${rz}`}
+                {z === "email_now" ? `Fit ${fz} or more, reach ${rz} or more` : `Fit ${fz} or more, reach below ${rz}`}
               </span>
-              <span className="mt-1.5 block text-2xl font-semibold tracking-tight tabular-nums">
+              <span className="mt-1.5 block figure text-3xl">
                 {m ? m.zones[z]?.toLocaleString() : "…"}
               </span>
               <span className="block text-xs text-muted-foreground">{ZONE[z].hint}</span>
@@ -266,7 +259,7 @@ export default function MapPage() {
               <option value="">All locations</option>
               {(m?.locations ?? []).map((d) => (
                 <option key={d.value} value={d.value}>
-                  {LOCATION[d.value] ?? d.value} ({d.count})
+                  {WHERE[d.value] ?? d.value} ({d.count})
                 </option>
               ))}
             </Select>

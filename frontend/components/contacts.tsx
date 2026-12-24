@@ -105,7 +105,7 @@ export function AddContactForm({
 
   if (added)
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-success/40 bg-success/10 p-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-success/40 bg-success/10 p-2 text-[13px]">
         <Check className="size-4 text-success" /> Added {added.name}
         {added.email && <span className="text-muted-foreground">{added.email}</span>}
         {added.sendable && (
@@ -144,7 +144,7 @@ export function AddContactForm({
               type="button"
               key={n.name}
               onClick={() => setF({ ...f, name: n.name, role: n.title || f.role })}
-              className={cn("rounded-full border px-2 py-0.5", f.name === n.name ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
+              className={cn("rounded-full border px-2 py-0.5", f.name === n.name ? "border-signal bg-signal text-primary-foreground" : "hover:bg-muted")}
             >
               {n.name}
             </button>
@@ -200,10 +200,10 @@ export function CompanyContacts({ id, name }: { id: string; name: string }) {
   const rows = q.data ?? [];
   return (
     <div className="space-y-3">
-      {q.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {q.data && rows.length === 0 && <p className="text-sm text-muted-foreground">No contacts yet.</p>}
+      {q.isLoading && <p className="text-[13px] text-muted-foreground">Loading…</p>}
+      {q.data && rows.length === 0 && <p className="text-[13px] text-muted-foreground">No contacts yet.</p>}
       {rows.length > 0 && (
-        <ul className="-mt-1.5 divide-y text-sm">
+        <ul className="-mt-1.5 divide-y text-[13px]">
           {rows.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span className="font-medium">{c.name}</span>
@@ -233,7 +233,7 @@ export function CompanyContacts({ id, name }: { id: string; name: string }) {
       )}
       <AddContactForm companyId={id} companyName={name} />
       <p className="text-xs text-muted-foreground">
-        Queue or blacklist from <Link href="/contacts" className="underline">Contacts</Link>.
+        Queue or block from <Link href="/contacts" className="underline">Contacts</Link>.
       </p>
     </div>
   );

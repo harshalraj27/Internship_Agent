@@ -5,7 +5,7 @@ import View from "./view";
 // <Suspense> (required with cacheComponents; otherwise the route blocks prerendering).
 export default function Page(props: PageProps<"/companies/[id]">) {
   return (
-    <Suspense fallback={<main className="p-6 text-sm text-muted-foreground">Loading…</main>}>
+    <Suspense fallback={<main className="p-6 text-[13px] text-muted-foreground">Loading…</main>}>
       <View params={props.params} />
     </Suspense>
   );

@@ -1,14 +1,9 @@
 "use client";
 // Why a job was rejected, held back, not prepared or scored lower: the requirement, the posting's
 // own words, whether it is met, the rule that decided, and what would settle it.
-import Link from "next/link";
-import { useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
 
-import { Dot, LoadError, Pill, type Tone } from "@/components/ui";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { getOpportunity, type Decision, type Finding } from "@/lib/api";
+import { Dot, Pill, type Tone } from "@/components/ui";
+import { type Decision, type Finding } from "@/lib/api";
 
 const OUTCOME: Record<Decision["outcome"], Tone> = {
   not_checked: "neutral", rejected: "danger", held_back: "warning", not_prepared: "warning", uncertain: "warning", clear: "success", started: "info",
@@ -63,32 +58,5 @@ export function DecisionView({ decision: d }: { decision: Decision }) {
       {group("What lowered the score", rest.filter((f) => f.effect === "downgraded"), false)}
       {group("Also checked", rest.filter((f) => f.effect === "none"), false)}
     </div>
-  );
-}
-
-// The reading pane beside the Opportunities list.
-export function DecisionPane({ id, onClose }: { id: number; onClose: () => void }) {
-  const q = useQuery({ queryKey: ["opportunity", String(id)], queryFn: () => getOpportunity(id) });
-  const pane = useRef<HTMLElement>(null);
-  // On a narrow screen the pane opens below the list.
-  useEffect(() => {
-    pane.current?.scrollIntoView({ block: "nearest" });
-  }, [id, q.data]);
-  return (
-    <aside ref={pane} aria-label="Selected job" className="min-w-0 overflow-y-auto rounded-lg border bg-card shadow-panel lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)]">
-      {q.error ? <LoadError error={q.error} /> : !q.data ? <Skeleton className="m-4 h-48" /> : (
-        <>
-          <div className="flex items-start justify-between gap-3 px-4 pt-3">
-            <div className="min-w-0">
-              <h2 className="font-semibold">{q.data.title}</h2>
-              <p className="text-xs text-muted-foreground">{q.data.company_name}, {q.data.location}</p>
-              <Link href={`/opportunities/${id}`} className="text-xs underline underline-offset-2">Open the whole job</Link>
-            </div>
-            <Button size="xs" variant="outline" onClick={onClose}>Close</Button>
-          </div>
-          <DecisionView decision={q.data.decision} />
-        </>
-      )}
-    </aside>
   );
 }
