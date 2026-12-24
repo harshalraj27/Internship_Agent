@@ -10,6 +10,12 @@ the Submit button are the owner's. The browser is the installed Edge or Chrome w
 profile in data/browser, so a portal sign-in lasts until the next application.
 
 The page is read again every second, so forms with several steps are filled as they appear.
+
+A page can also send itself, so from the first thing typed until the owner's next real click or
+Enter (`Guard`), a form submit, a form post and a request that carries two or more of the typed
+answers are blocked. Then, and also when the page only moves to another address by itself, the tool
+types nothing more and says so on the page. This is not a guarantee against every page: see the
+limits in decision 032.
 """
 
 from __future__ import annotations
@@ -17,9 +23,10 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote_plus, urlsplit
 
 from sqlalchemy import select
 
@@ -92,17 +99,30 @@ MARK = r"""([id, colour, note]) => {
     ? e.closest("fieldset,[role=group],[role=radiogroup],div") || e : e;
   if (box) { box.style.outline = `3px solid ${colour}`; box.title = note; }
 }"""
-# While a pass types, a page that submits itself on a change is stopped. The owner's own click comes
-# between passes.
-HOLD = r"""(on) => {
-  if (window.__iaHold === undefined) {
-    const stop = () => window.__iaHold && (window.__iaStopped = true);
-    window.addEventListener("submit", (e) => {
-      if (stop()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-    const send = HTMLFormElement.prototype.submit;
-    HTMLFormElement.prototype.submit = function () { if (!stop()) send.call(this); };
-  }
-  window.__iaHold = on;
+# Runs in every frame before the page's own scripts. The tool never clicks or presses a key, so a
+# trusted click or Enter is the owner's. Other keys are the owner typing, not sending.
+GUARD = r"""(() => {
+  let armed = false;
+  window.__iaArm = (on) => { armed = on; };
+  const stop = () => { if (armed) window.__iaBlocked(); return armed; };
+  for (const t of ["pointerdown", "keydown", "click"]) window.addEventListener(t, (e) => {
+    if (!e.isTrusted || (t === "keydown" && e.key !== "Enter")) return;
+    armed = false; window.__iaOwner(); }, true);
+  window.addEventListener("submit", (e) => {
+    if (stop()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  const send = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () { if (!stop()) send.call(this); };
+})()"""
+ARM = "(on) => window.__iaArm && window.__iaArm(on)"
+BANNER = r"""(why) => {
+  if (document.getElementById("ia-stopped")) return;
+  const b = document.createElement("div");
+  b.id = "ia-stopped"; b.setAttribute("role", "alert");
+  b.textContent = `Internship Agent stopped filling: ${why}. Check whether anything was sent, `
+    + "then finish the form yourself.";
+  b.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:12px;"
+    + "background:#dc2626;color:#fff;font:16px sans-serif;pointer-events:none";
+  document.documentElement.append(b);
 }"""
 GREEN, ORANGE, RED = "#16a34a", "#f59e0b", "#dc2626"
 
@@ -114,6 +134,7 @@ class FillReport:
     sensitive: list[str] = field(default_factory=list)
     questions: list[answers.Question] = field(default_factory=list)
     resume: bool = False
+    stopped: str | None = None  # why the tool stopped typing before the owner closed the form
 
 
 @dataclass
@@ -127,6 +148,87 @@ class Plan:
     facts: answers.Facts
     known: dict[str, tuple[str, str | None]]  # question -> (kind, answer) on this application
     remembered: dict[str, str]
+
+
+class Guard:
+    """Tells what the page does by itself from what the owner does. Armed by the tool's typing,
+    disarmed by the owner's click or Enter; in between, nothing may be sent."""
+
+    def __init__(self, rep: FillReport) -> None:
+        self.rep, self.armed, self.release = rep, False, False
+        self.answers: set[str] = set()  # what was typed, to recognise it in a request
+        self.frames: list[Any] = []  # where it was typed
+
+    def install(self, ctx: Any) -> None:
+        ctx.expose_binding("__iaOwner", lambda source: self.owner())
+        ctx.expose_binding("__iaBlocked", lambda source: self.stop(
+            "the page tried to submit the form by itself, which was blocked"))  # fmt: skip
+        ctx.add_init_script(GUARD)
+        ctx.route("**/*", self.request)
+
+    def owner(self) -> None:
+        self.armed, self.release = False, True
+
+    def stop(self, why: str) -> None:
+        self.rep.stopped = self.rep.stopped or why
+
+    def arm(self, frame: Any, answer: str = "") -> None:
+        """Before each thing typed or attached."""
+        if frame not in self.frames:
+            self.frames.append(frame)
+        if len(answer.strip()) >= 4:  # "Yes" is in too many requests to mean anything
+            self.answers.add(answer.strip())
+        if not self.armed:
+            self.armed, self.release = True, False
+            self._tell(frame.page, True)
+
+    def settle(self, page: Any) -> None:
+        """The owner clicked in one frame: the others may submit too."""
+        if self.release:
+            self._tell(page, False)
+
+    @staticmethod
+    def _tell(page: Any, on: bool) -> None:
+        from playwright.sync_api import Error
+
+        for f in page.frames:
+            with suppress(Error):  # a frame that is loading; `request` still covers it
+                f.evaluate(ARM, on)
+
+    def request(self, route: Any) -> None:
+        from playwright.sync_api import Error
+
+        block = self.armed and self._sends(route.request)
+        with suppress(Error):  # the page was closed meanwhile
+            if block:
+                route.abort("aborted")  # keeps the page and what is typed in it
+            else:
+                route.continue_()
+
+    def _sends(self, r: Any) -> bool:
+        """Whether this request must not leave. Also notes a page that only moves by itself."""
+        if r.is_navigation_request() and r.method != "GET":
+            self.stop("the page tried to post the form by itself, which was blocked")
+            return True
+        body = (r.post_data_buffer or b"").decode("utf-8", "replace")
+        sent = f"{r.url}\n{body}"
+        sent = f"{sent}\n{unquote_plus(sent)}".replace("\r\n", "\n")
+        forms = ([a, json.dumps(a)[1:-1], json.dumps(a, ensure_ascii=False)[1:-1]]
+                 for a in self.answers)  # fmt: skip
+        if sum(any(x in sent for x in f) for f in forms) >= 2:
+            self.stop("the page tried to send your answers by itself, which was blocked")
+            return True
+        if r.is_navigation_request() and self._ours(r):
+            self.stop("the page moved to another address by itself")
+        return False
+
+    def _ours(self, r: Any) -> bool:
+        from playwright.sync_api import Error
+
+        try:
+            return r.frame in self.frames or r.frame.parent_frame is None
+        except Error:  # a new tab
+            return True
 
 
 def _key(label: str) -> str:
@@ -187,7 +289,7 @@ def _question(c: dict[str, Any]) -> answers.Question:
                             c["options"], kind)  # fmt: skip
 
 
-def fill_page(page: Any, plan: Plan, rep: FillReport) -> None:
+def fill_page(page: Any, plan: Plan, guard: Guard) -> None:
     """One pass over every frame of the page: fill what is new and known, colour the rest."""
     for frame in page.frames:
         if not allowed(frame.url, plan):
@@ -195,17 +297,15 @@ def fill_page(page: Any, plan: Plan, rep: FillReport) -> None:
         found = frame.evaluate(SCAN, list(SKIPPED_TYPES))
         if found["login"]:
             continue
-        frame.evaluate(HOLD, True)
-        try:
-            for c in found["controls"]:
-                if c["label"]:
-                    _control(frame, c, plan, rep)
-        finally:
-            frame.evaluate(HOLD, False)
+        for c in found["controls"]:
+            if guard.rep.stopped:
+                return
+            if c["label"]:
+                _control(frame, c, plan, guard)
 
 
-def _control(frame: Any, c: dict[str, Any], plan: Plan, rep: FillReport) -> None:
-    q = _question(c)
+def _control(frame: Any, c: dict[str, Any], plan: Plan, guard: Guard) -> None:
+    rep, q = guard.rep, _question(c)
     at = frame.locator(f'[data-ia="{c["id"]}"]')
 
     def mark(colour: str, note: str) -> None:
@@ -214,6 +314,7 @@ def _control(frame: Any, c: dict[str, Any], plan: Plan, rep: FillReport) -> None
     if c["type"] == "file":
         if re.search(r"resume|r[ée]sum[ée]|\bcv\b", q.text, re.I) and not re.search(
                 r"cover|transcript", q.text, re.I) and not rep.resume:  # fmt: skip
+            guard.arm(frame)
             at.set_input_files({"name": plan.resume_name, "mimeType": "application/pdf",
                                 "buffer": plan.resume})  # fmt: skip
             rep.resume = True
@@ -235,10 +336,12 @@ def _control(frame: Any, c: dict[str, Any], plan: Plan, rep: FillReport) -> None
     if answer and typed:
         if c["options"]:
             if answer in c["options"]:
+                guard.arm(frame, answer)
                 at.select_option(label=answer)
                 rep.filled.append(q.text)
                 return mark(GREEN, "Internship Agent: check this")
         else:
+            guard.arm(frame, answer)
             at.fill(answer)
             rep.filled.append(q.text)
             return mark(GREEN, "Internship Agent: check this")
@@ -256,17 +359,23 @@ def run(cfg: Config, app_id: int, *, headless: bool = False,
     from playwright.sync_api import Error, sync_playwright
 
     plan, rep = load_plan(cfg, app_id), FillReport()
+    guard = Guard(rep)
     try:
         with sync_playwright() as p:
             ctx = p.chromium.launch_persistent_context(
                 cfg.data_dir / "browser", channel=cfg.apply.browser_channel, headless=headless,
-                no_viewport=True)  # fmt: skip
+                no_viewport=True, service_workers="block")  # fmt: skip  (they hide requests)
+            guard.install(ctx)
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
             page.goto(plan.url, wait_until="domcontentloaded")
             while ctx.pages:
                 for tab in list(ctx.pages):
                     try:
-                        fill_page(tab, plan, rep)
+                        guard.settle(tab)
+                        if not rep.stopped:
+                            fill_page(tab, plan, guard)
+                        if rep.stopped:
+                            tab.evaluate(BANNER, rep.stopped)
                     except Error:
                         pass  # the page is loading or was closed; the next pass reads it again
                 if after_pass and ctx.pages and after_pass(ctx.pages[0], rep):
@@ -295,9 +404,11 @@ def _save(cfg: Config, app_id: int, rep: FillReport, problem: str | None) -> Non
         n = len(set(rep.yours) | set(rep.sensitive))
         pipeline.note(app, "form", problem or (
             f"form opened: {len(rep.filled)} fields filled, resume "
-            f"{'attached' if rep.resume else 'not attached'}, {n} left for you"))  # fmt: skip
+            f"{'attached' if rep.resume else 'not attached'}, {n} left for you"
+            + (f". Filling stopped: {rep.stopped}" if rep.stopped else "")))  # fmt: skip
 
 
 def summary(rep: FillReport) -> str:
     return json.dumps({"filled": rep.filled, "resume": rep.resume, "yours": rep.yours,
-                       "sensitive": rep.sensitive}, indent=2, ensure_ascii=False)  # fmt: skip
+                       "sensitive": rep.sensitive, "stopped": rep.stopped},
+                      indent=2, ensure_ascii=False)  # fmt: skip

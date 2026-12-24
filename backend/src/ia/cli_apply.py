@@ -137,6 +137,9 @@ def fill(app_id: int) -> None:
     except pipeline.ApplyError as e:
         return _fail(e)
     console.print_json(fill_mod.summary(rep))
+    if rep.stopped:
+        console.print(f"Filling stopped: {rep.stopped}. Check whether anything was sent.",
+                      markup=False)  # fmt: skip
     console.print(f"If you submitted it: ia apply status {app_id} SUBMITTED")
 
 

@@ -51,16 +51,58 @@ for (const e of document.querySelectorAll("input,select,textarea"))
       document.forms[0].submit(); document.forms[0].requestSubmit(); });
 </script>"""
 
+# What a page does by itself once "Why Acme?" is filled. By then three answers are typed.
+ANSWERS = "[f.value, g.value, w.value]"
+SENDS = {
+    "submit event": "form.requestSubmit()",
+    "form.submit()": "form.submit()",
+    "button.click()": "form.querySelector('button').click()",
+    "own submit handler": "form.addEventListener('submit', (e) => { e.preventDefault();"
+                          " fetch('/sent', {method: 'POST', body: 'x'}); }); form.requestSubmit()",
+    "form of another realm": "HTMLFormElement.prototype.submit = null;"
+                             " document.createElement('form').constructor;"
+                             " const n = document.createElement('form'); n.method = 'post';"
+                             " n.action = '/sent'; document.body.append(n);"
+                             " document.body.append(document.createElement('iframe'));"
+                             " frames[0].HTMLFormElement.prototype.submit.call(n)",
+    "form in a new tab": "form.target = '_blank'; form.submit()",
+    "fetch": f"fetch('/sent', {{method: 'POST', body: JSON.stringify({ANSWERS})}})",
+    "xhr": "const d = new FormData(); d.append('f', f.value); d.append('w', w.value);"
+           " const x = new XMLHttpRequest(); x.open('POST', '/sent'); x.send(d)",
+    # a file the size of a real resume: the browser may hold it outside the request body
+    "answers and resume": "const d = new FormData(); d.append('f', f.value);"
+                          " d.append('cv', r.files[0] || new File(['x'.repeat(9e4)], 'a.pdf'));"
+                          " d.append('w', w.value); fetch('/sent', {method: 'POST', body: d})",
+    "beacon": "navigator.sendBeacon('/sent', new URLSearchParams({f: f.value, w: w.value}))",
+    "address": "location.href = '/sent?' + new URLSearchParams({f: f.value, w: w.value})",
+}
+
+
+def after_typing(js, delay=0):
+    return f"""<script>w.addEventListener("input", () => setTimeout(() => {{
+      const form = document.forms[0]; {js} }}, {delay}), {{once: true}});</script>"""
+
+
+EXTRA = {}  # path -> page; FORM in it is the form above
+
+
+@pytest.fixture
+def page_at(monkeypatch):
+    return lambda path, html: monkeypatch.setitem(EXTRA, path, html)
+
 
 @pytest.fixture
 def site():
-    posts = []
+    posts = []  # every form or /sent request that reached the server
 
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
             body = LOGIN if self.path.startswith("/login") else FORM
             if self.path.startswith("/eager"):
                 body = body.replace(" required", "") + EAGER
+            body = EXTRA.get(self.path, "").replace("FORM", body.replace(" required", "")) or body
+            if self.command == "GET" and self.path.startswith("/sent"):
+                posts.append(self.path)
             body = body.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -143,8 +185,138 @@ def test_a_form_that_sends_itself_is_stopped_until_the_owner_clicks(acfg, site):
         return True
 
     rep = open_form(acfg, app_id, look)
-    assert rep.resume and "First Name" in rep.filled
+    # it stops at the first field: nothing more is typed, and the resume stays here
+    assert rep.filled == ["First Name"] and not rep.resume and rep.stopped
     assert before == [] and posts == ["/submitted"]
+    with session_scope(acfg) as s:
+        assert "Filling stopped: the page tried to submit" in s.get(Application, app_id).notes_json
+
+
+def wait_for_stop(then=lambda page: None, passes=8):
+    """Passes are a second apart; the owner acts once the tool has stopped."""
+    left = iter(range(passes))
+
+    def look(page, rep):
+        if rep.stopped is None and next(left, None) is not None:
+            return False
+        then(page)
+        return True
+
+    return look
+
+
+@pytest.mark.parametrize("delay", [0, 1500], ids=["at once", "delayed"])
+@pytest.mark.parametrize("how", SENDS)
+def test_a_page_cannot_send_what_was_typed(acfg, site, page_at, how, delay):  # noqa: F811
+    url, posts = site
+    page_at("/jobs/1", "FORM" + after_typing(SENDS[how], delay))
+    app_id = approved(acfg, url + "/jobs/1")
+    seen = {}
+
+    def then(page):
+        page.wait_for_timeout(300)  # whatever got through has arrived by now
+        seen["posts"] = list(posts)
+        seen["kept"] = page.evaluate(ANSWERS)
+        seen["banner"] = page.inner_text("#ia-stopped")
+
+    rep = open_form(acfg, app_id, wait_for_stop(then))
+    assert rep.stopped and "blocked" in rep.stopped
+    assert seen["posts"] == [] and seen["kept"] == ["Test", "June 2028", "Because of the widgets."]
+    assert rep.stopped in seen["banner"]
+    assert posts == []  # closing the browser sends nothing either
+
+
+@pytest.mark.parametrize("act", ["click", "Enter"])
+def test_the_owner_can_submit_after_a_blocked_attempt(acfg, site, page_at, act):  # noqa: F811
+    url, posts = site
+    page_at("/jobs/1", "FORM" + after_typing(SENDS["submit event"], 1500))
+    app_id = approved(acfg, url + "/jobs/1")
+
+    def owner(page):
+        assert posts == []
+        page.click("button") if act == "click" else page.press("#p", "Enter")
+        page.wait_for_url("**/submitted")
+
+    assert open_form(acfg, app_id, wait_for_stop(owner)).stopped
+    assert posts == ["/submitted"]
+
+
+def test_a_page_that_moves_on_by_itself_is_not_filled(acfg, site, page_at):  # noqa: F811
+    url, posts = site
+    page_at("/jobs/1", "FORM" + after_typing("location.href = '/jobs/2'", 1500))
+    app_id = approved(acfg, url + "/jobs/1")
+    seen = {}
+
+    def then(page):
+        page.wait_for_url("**/jobs/2")
+        page.wait_for_timeout(1500)
+        seen["f"] = page.input_value("#f")
+
+    rep = open_form(acfg, app_id, wait_for_stop(then))
+    assert rep.stopped == "the page moved to another address by itself"
+    assert seen["f"] == "" and posts == []
+
+
+def test_a_normal_form_is_not_disturbed(acfg, site, page_at):  # noqa: F811
+    """A redirect before anything is typed, suggestions while typing, an upload when the resume is
+    attached, a route change, a field that appears later, and the owner's own Next button."""
+    url, posts = site
+    page_at("/start", "<script>location.replace('/jobs/1')</script>")
+    page_at("/jobs/1", "FORM" + """<script>
+      const up = (body) => fetch("/helper", {method: "POST", body});
+      f.addEventListener("input", () => up(f.value));
+      r.addEventListener("change", () => { const d = new FormData(); d.append("f", r.files[0]);
+        up(d); history.pushState({}, "", "/jobs/1#step");
+        document.forms[0].action = "/step2";
+        document.forms[0].insertAdjacentHTML("beforeend",
+          "<label for=l2>First name (as on your passport)</label><input id=l2>"); });
+    </script>""")  # fmt: skip
+    page_at("/step2", "<form method=post action=/submitted><label for=g2>First Name</label>"
+                      "<input id=g2><button>Submit</button></form>")  # fmt: skip
+    app_id = approved(acfg, url + "/start")
+    passes, seen = [], {}
+
+    def look(page, rep):
+        passes.append(1)
+        if len(passes) == 3:
+            seen["one"] = page.evaluate(ANSWERS)
+            seen["later"] = page.locator("#l2").get_attribute("data-ia")
+            page.click("button")  # the owner: Next
+            page.wait_for_url("**/step2")
+        if len(passes) < 6:
+            return False
+        seen["two"] = page.input_value("#g2")
+        return True
+
+    rep = open_form(acfg, app_id, look)
+    assert rep.stopped is None and rep.resume
+    assert seen == {"one": ["Test", "June 2028", "Because of the widgets."],
+                    "later": seen["later"], "two": "Test"} and seen["later"]  # fmt: skip
+    assert posts == ["/helper", "/helper", "/step2"]  # the suggestion, the upload, the owner's Next
+
+
+def test_a_form_inside_a_frame(acfg, site, page_at):  # noqa: F811
+    """The frame's own attempt is blocked. The owner's click may be on a button outside it."""
+    url, posts = site
+    page_at("/jobs/1", "FORM" + after_typing(SENDS["form.submit()"], 1500) + """<script>
+      addEventListener("message", () => document.forms[0].requestSubmit())</script>""")
+    page_at("/career", """<iframe src=/jobs/1 width=900 height=900></iframe>
+      <button id=out onclick="frames[0].postMessage(1, '*')">Send</button>""")
+    app_id = approved(acfg, url + "/career")
+    clicks = []
+
+    def look(page, rep):
+        if rep.stopped is None:
+            return False
+        if not clicks:
+            assert posts == []
+        clicks.append(1)
+        page.click("#out")
+        page.wait_for_timeout(500)
+        return bool(posts) or len(clicks) > 3
+
+    rep = open_form(acfg, app_id, look)
+    assert rep.stopped and posts == ["/submitted"] and len(clicks) <= 2
 
 
 def test_the_filler_has_no_way_to_click_or_press_a_key():
