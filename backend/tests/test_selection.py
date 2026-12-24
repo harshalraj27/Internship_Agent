@@ -1,4 +1,4 @@
-"""Selection and the fixed shape of speculative emails (decision 033), on SYNTHETIC data."""
+"""Selection and the fixed shape of speculative emails (decision 038), on SYNTHETIC data."""
 
 from __future__ import annotations
 

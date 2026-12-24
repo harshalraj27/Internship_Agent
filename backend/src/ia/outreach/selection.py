@@ -1,4 +1,4 @@
-"""Selection before writing (decision 033): which area, projects and lines a speculative first
+"""Selection before writing (decision 038): which area, projects and lines a speculative first
 email uses. Plain rules over facts discovery stored, each with its source; no AI, no page fetch.
 
 The result is saved in the task input (`selection`, `shape`). Every line is approved text from

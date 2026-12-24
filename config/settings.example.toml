@@ -34,7 +34,7 @@ browser_channel = "msedge"   # installed browser that fills forms: msedge | chro
 cold = 150
 referral = 170
 application = 120
-speculative = 80             # fixed shape (decision 033)
+speculative = 80             # fixed shape (decision 038)
 followup = 90
 
 # Free API providers, tried in this order; if all fail, the rules backend is used.

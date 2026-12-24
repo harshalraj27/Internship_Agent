@@ -118,7 +118,7 @@ def last_draft(session: Session, outreach_id: int) -> EmailDraft | None:
 def recent_sentences(session: Session, o: Outreach) -> list[list[str]]:
     """The non-link sentences of the RECENT emails before `o` (first emails are compared with
     first emails, follow-ups with follow-ups). None for speculative emails: their shape is fixed
-    (decision 033), so repeating is expected. Earlier ids only: rows of one batch are compared
+    (decision 038), so repeating is expected. Earlier ids only: rows of one batch are compared
     with each other, and an email's warnings don't change when later ones are written."""
     if o.kind == "speculative":
         return []
@@ -260,7 +260,7 @@ def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | 
                 kind: str | None = None) -> str:  # fmt: skip
     if kind == "x_dm":  # one line, no signature: pasted into X by the owner
         return f"Hey {greet_as}, " + " ".join(s.text.strip() for s in sentences)
-    if kind == "speculative" and not greet_as.endswith(" team"):  # one person (decision 033)
+    if kind == "speculative" and not greet_as.endswith(" team"):  # one person (decision 038)
         greet_as = re.split(r",| and ", greet_as)[0]
     paras: list[list[str]] = []
     for s in sentences:

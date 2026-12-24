@@ -48,7 +48,7 @@ class OutreachConfig(BaseModel):
         "cold": 150,
         "referral": 170,
         "application": 120,
-        "speculative": 80,  # fixed shape (decision 033)
+        "speculative": 80,  # fixed shape (decision 038)
         "followup": 90,
         "x_dm": 50,  # the 280-character limit is the real bound (validate.dm_chars)
     }

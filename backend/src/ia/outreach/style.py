@@ -21,7 +21,7 @@ REPEATS = 3  # in this many of the recent emails = a template, not a coincidence
 DM_EXAMPLES = 3  # the first DMs the owner sends become examples
 
 _URL = re.compile(r"https?://\S+")
-# The owner's fixed question (decision 032) may repeat.
+# The owner's fixed question (decision 037) may repeat.
 ASK = re.compile(r"\bopportunit(?:y|ies) for me to work with\b", re.I)
 _ITEM = r"[\w+#/'’.-]*\w[+#]*(?: [\w+#/'’.-]*\w[+#]*){0,2}"  # 1-3 words
 # "a, b and c" / "a, b, or c"; not a new clause ("..., and x or y") nor "weeks, remote or in India"

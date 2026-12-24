@@ -1,4 +1,4 @@
-# 032: Ask for any opportunity, not only an internship
+# 037: Ask for any opportunity, not only an internship
 
 **Context.** First emails and follow-ups asked whether the company takes interns. The owner wants
 the ask open to any kind of work (2026-12-24).

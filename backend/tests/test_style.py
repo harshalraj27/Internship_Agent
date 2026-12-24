@@ -131,7 +131,7 @@ def test_recent_emails_reach_the_task_and_the_gate(env, monkeypatch):  # noqa: F
         first = JOB_OUT["sentences"][0]["text"]
         assert compose.recent_sentences(s, o2)[0][0] == first
         assert compose.build_input(s, env, o2).recent_emails[0].startswith(first)
-        o2.kind = "speculative"  # fixed shape (decision 033): repeating is expected
+        o2.kind = "speculative"  # fixed shape (decision 038): repeating is expected
         assert compose.recent_sentences(s, o2) == []
         o2.kind = "referral"
         assert compose.recent_sentences(s, o1) == []  # never compared with itself or later ones

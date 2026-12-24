@@ -1,4 +1,4 @@
-# 033: Choose first, then use a fixed template
+# 038: Choose first, then use a fixed template
 
 **Context.** The owner wants first emails tailored per company without looser writing rules
 (2026-12-24): tailoring comes from which projects are shown, never from saying something about
@@ -27,7 +27,7 @@ the company.
   that has no repo in the ledger. Such a claim on an in-progress project is marked in progress.
 - Repetition warnings are off for these emails, because their shape repeats on purpose. This
   replaces decision 029 for speculative emails. Emails about a job, follow-ups and DMs keep the
-  rules of decision 032.
+  rules of decision 037.
 
 **Limits.** With two finished projects the pair is always the same and only the order changes.
 "About the company" is a word check (you/your, the company's name, "similar to"); an indirect claim

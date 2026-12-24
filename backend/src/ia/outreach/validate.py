@@ -16,7 +16,7 @@ Rules, per sentence kind:
                    (https://github.com/<owner>/<repo> from projects.yaml) of a cited claim's
                    project; every cited claim is from that project; otherwise candidate_fact
                    rules on the text without the URL.
-Fixed shape (`shape` in the task, decision 033):
+Fixed shape (`shape` in the task, decision 038):
   - the sentences and the subject are exactly the task's;
   - the ask is in the first two sentences;
   - a changed line says nothing about the company (an owner edit may still override).

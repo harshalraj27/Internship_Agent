@@ -103,7 +103,7 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
 tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
 
-With the open ask and the selection step (decisions 032 and 033, 2026-12-24, same branch): **486 passed**, 3 deselected, ruff passes.
+With the open ask and the selection step (decisions 037 and 038, 2026-12-24, same branch): **486 passed**, 3 deselected, ruff passes.
 
 On branch `feature/autopilot` (2026-12-24): **889 passed**, 3 deselected, ruff, tsc and build pass. The form
 tests use the installed Edge and are skipped without it.

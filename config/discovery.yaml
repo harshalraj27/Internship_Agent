@@ -156,7 +156,7 @@ compose:
   # Cited in every first email when CONFIRMED (owner, 2026-12-24: education, "currently enrolled";
   # it was the summer-internship availability claim C-PROFILE-017 before).
   required_claims: [C-PROFILE-001]
-  # Selection before writing (decision 033, outreach/selection.py). The area with the most
+  # Selection before writing (decision 038, outreach/selection.py). The area with the most
   # matching terms wins; under 2 matches = low confidence = `default`. Project order uses the
   # `lead_project` terms above. `claims` must back the phrase.
   selection:
