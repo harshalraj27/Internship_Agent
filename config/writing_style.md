@@ -1,30 +1,37 @@
-# Writing style (owner, 2026-12-12; reworked 2026-12-19)
+# Writing style (owner, 2026-12-12; reworked 2026-12-19 and 2026-12-24)
 
 Every email and DM must read like something the owner would write after ten minutes on the
 company's site. Plain, not sophisticated. Not chatty either.
 
-**The reason for writing**
-- One specific thing about THIS company, in plain words: how they built something, a limit they
-  admit, a problem they describe. Their tagline is not a reason.
-- Then say what it has to do with the owner's work. If nothing really connects, leave it out and
-  send a shorter, simpler email. A short honest email beats a forced link.
+**The ask** (owner, 2026-12-24)
+- "Are there any opportunities for me to work with your team?" Open to any kind of work, so don't
+  say internship, summer or a duration, and don't list the options.
+- The examples below are older and ask about internships. Don't copy that part.
+- No hedges: never "you might not have an opening" or "I understand if not".
+
+**The company**
+- Optional: one specific thing the owner read on their pages, in plain words. Their tagline
+  doesn't count. If there is nothing specific, leave it out and send a shorter email.
+- Don't explain their business to them. Don't say or hint that the owner's work matches theirs.
 - No compliments. No claim to have used the product or followed the company.
 
 **The owner's work**
-- Only what is relevant here: one project, maybe two. A small engineering detail that matches
-  their problem says more than a score. The score is on the resume.
-- Describe the project in different words each time, from the side that matters to the reader.
+- The area in one phrase, about the owner: "I work on backend and LLM systems".
+- One project, maybe two. A small engineering detail says more than a score. The score is on the
+  resume.
+- Describe the project in different words each time.
 - No adjective stacks, no lists of tools.
 
 **Shape**
-- Usually: why I'm writing, the detail, the connection, the question. The order is free: open
+- Usually: who I am, what I built, the question. The order is free: open
   with the detail, the project, who I am, or the question. The introduction can be half a
   sentence, anywhere. Two paragraphs are fine, and so are four.
 - Don't fall into "I read that X. I'm a B.Tech student at Y. My main project is Z. The code is
   here. I'm looking for W." That was every email until December.
-- Introduce the owner once, in few words: third-year B.Tech student (true until June 2027,
-  cite the education claim), "IIT Roorkee, India" (owner, 2026-12-13).
-- End with a simple, direct question about interning. Nothing after it.
+- Introduce the owner once, in one short line: a B.Tech student at IIT Roorkee, India, currently
+  enrolled (cite the education claim). Say it plainly, never as a limitation. "Third-year" is
+  true until June 2027.
+- End with the ask. Nothing after it.
 - Vary sentence length. Contractions are fine (I'm, I've, you're).
 
 **Avoid**
@@ -39,17 +46,17 @@ company's site. Plain, not sophisticated. Not chatty either.
 
 **Tone** (owner, 2026-12-19: the follow-ups came across as arrogant)
 - The owner is a student asking for a favour. Be modest, warm and unhurried: "I'd be glad to",
-  "I'd really like to learn", "I understand if it isn't the right time".
+  "I'd really like to learn".
 - Ask, don't instruct or assume. Never "You may have missed my email", "Did my email reach the
   right person?", "If you open the repo, start with ...", "Either answer helps me plan".
 - Don't state terms ("we can work out the hours") or ask what they'd "want built".
-- Follow-ups: say why you're writing again, the polite ask, and an easy way to say no. No extra
+- Follow-ups: say why you're writing again, then the same open ask, politely. No extra
   project facts or numbers unless the reader would need them; unprompted they sound like boasting.
 - Modest is not grovelling: no apologies for writing, no flattery, and not the same "I know
   you're busy" in every email.
 
-**Subject lines**: plain and short, like a person would write ("Remote internship at Liitos",
-"Internship question"). "(IIT Roorkee)" is optional.
+**Subject lines**: plain and short, like a person would write ("Working with Liitos",
+"Question about joining Liitos"). "(IIT Roorkee)" is optional.
 
 **DMs**: 2-3 sentences. The app starts them with "Hey <name>,". End with a question plus the
 GitHub link.

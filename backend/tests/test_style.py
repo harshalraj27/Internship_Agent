@@ -70,6 +70,11 @@ def test_a_template_is_flagged_but_one_reuse_is_not():
     assert len(got) == 2 and "'i read'" in got[0] and "sentences[1]" in got[1], got
 
 
+def test_the_fixed_ask_may_repeat():
+    ask = "Are there any opportunities for me to work with your team?"
+    assert w("My agent runs code.", ask, recent=[["Something else here.", ask]] * 5) == []
+
+
 def test_banned_phrases_are_errors_but_not_inside_the_company_name():
     bad = {**S_CONN, "text": "I am keen to join Acme."}
     assert any("banned phrases" in e for e in errs(out(S_JOB, bad)))

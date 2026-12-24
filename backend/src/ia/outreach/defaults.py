@@ -1,9 +1,9 @@
 """Phase 4 email defaults (config/discovery.yaml `compose`), all rules:
 
   subject   first emails: "<subject_prefix><hook><subject_suffix>", e.g.
-            "Summer 2027 intern: voice agents at Bolna (IIT Roorkee)". Follow-ups keep
+            "Opportunities at Bolna (IIT Roorkee)". Follow-ups keep
             "Re: <original subject>" (decision A); X DMs have no subject.
-  required  `required_claims` (e.g. the owner's availability claim) are cited in every first
+  required  `required_claims` (e.g. the owner's education claim) are cited in every first
             email when they are CONFIRMED.
   lead      the project to lead with: first `lead_project` rule whose terms appear in the
             company's tags, one-liner and description (directory data), else its approved pages.

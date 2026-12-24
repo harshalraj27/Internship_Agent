@@ -100,6 +100,8 @@ fix. The other rows were measured earlier that day, before the fixes of decision
 On branch `feature/resume-tailoring` (2026-12-20): **473 passed**, 3 deselected, ruff passes. The 55 new
 tests are `tests/test_tailor.py`; one needs Tectonic and is skipped without it.
 
+With the open ask (decision 032, 2026-12-24, same branch): **475 passed**, 3 deselected, ruff passes.
+
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
 baseline of 364.
 

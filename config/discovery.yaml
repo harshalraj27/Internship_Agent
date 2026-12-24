@@ -137,10 +137,11 @@ compose:
               generative ai, llm, ai]
   default_variant: ml_genai
   # A suggestion since 2026-12-12 (decision 024): a plain short subject is better.
-  subject_prefix: "Summer 2027 intern: "
+  subject_prefix: "Opportunities at "
   subject_suffix: " (IIT Roorkee)"
-  # Cited in every first email when CONFIRMED (owner, 2026-12-09: availability claim).
-  required_claims: [C-PROFILE-017]
+  # Cited in every first email when CONFIRMED (owner, 2026-12-24: education, "currently enrolled";
+  # it was the summer-internship availability claim C-PROFILE-017 before).
+  required_claims: [C-PROFILE-001]
 
 daily:
   schedule_time: "08:30"       # local time (Asia/Kolkata)
