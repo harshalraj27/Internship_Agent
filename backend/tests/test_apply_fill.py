@@ -9,7 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+import ia
+from ia import runner
+from ia.api.app import create_app
 from ia.apply import answers, fill, pipeline
 from ia.core.db import session_scope
 from ia.core.hashing import sha256_hex
@@ -194,3 +198,53 @@ def test_needs_an_approved_unchanged_resume(acfg, site):  # noqa: F811
         fill.run(acfg, app_id, headless=True)
     path.write_bytes(good)
     assert fill.load_plan(acfg, app_id).resume == good
+
+
+@pytest.mark.parametrize("status", ["PREPARING", "READY", "SUBMITTED", "INTERVIEW", "OFFER",
+                                    "REJECTED", "WITHDRAWN", "SKIPPED", "EXPIRED"])  # fmt: skip
+def test_only_an_approved_application_reaches_the_browser(acfg, monkeypatch, status):  # noqa: F811
+    """The approved PDF is still on record and unchanged, so the status alone must stop it."""
+    import playwright.sync_api
+
+    class Opened(Exception):
+        pass
+
+    def browser():
+        raise Opened
+
+    spawned = []
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", browser)
+    monkeypatch.setattr(runner, "open_form", lambda cfg, i: spawned.append(i) or 4)
+    api = TestClient(create_app(acfg), base_url="http://127.0.0.1:8000")
+    app_id = approved(acfg, "https://jobs.acme.test/1")
+
+    # approved: the command gets as far as the browser, and the dashboard's button starts it
+    with pytest.raises(Opened):
+        fill.run(acfg, app_id, headless=True)
+    assert api.post(f"/applications/{app_id}/fill", json={}).status_code == 200
+    assert spawned == [app_id]
+
+    with session_scope(acfg) as s:
+        app = s.get(Application, app_id)
+        app.status = status
+        assert app.resume_path and sha256_hex(Path(app.resume_path).read_bytes()) == \
+            app.resume_sha256  # fmt: skip
+    with pytest.raises(pipeline.ApplyError, match="approve the application first"):
+        fill.run(acfg, app_id, headless=True)
+    assert api.post(f"/applications/{app_id}/fill", json={}).status_code == 409
+    assert spawned == [app_id]
+
+
+def test_nothing_in_the_app_can_click_submit():
+    """Only fill.py drives a browser, and no module clicks, presses or posts a form."""
+    root = Path(ia.__file__).parent
+    code = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+            for p in root.rglob("*.py")}  # fmt: skip
+    drives = re.compile(r"playwright|selenium|pyautogui|pyppeteer|webbrowser")
+    assert {f for f, t in code.items() if drives.search(t)} - {"outreach/gmail.py"} == {
+        "apply/fill.py"}  # fmt: skip
+    clicks = re.compile(r"\.(click|dblclick|press|press_sequentially|tap|dispatch_event|"
+                        r"dispatchEvent|requestSubmit|submit)\(")  # fmt: skip
+    assert [f for f, t in code.items() if clicks.search(t)] == []
+    posts = re.compile(r"\bhttp\w*\.(post|put|request)\(|\bclient\.(post|put|request)\(")
+    assert [f for f, t in code.items() if f.startswith("apply/") and posts.search(t)] == []
