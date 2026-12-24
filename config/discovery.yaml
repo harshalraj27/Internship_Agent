@@ -118,8 +118,7 @@ compose:
       terms: [retrieval, rag, search, nlp, document, documents, legal, compliance,
               verification, knowledge, fact]
     - project: agentic-debugger
-      terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,
-              automation, code, coding, api, backend, b2b]
+      terms: [agent, agents, agentic, developer tools, devtools, devops, automation, code, coding]
   default_project: agentic-debugger
   # Owner rule (2026-12-09): the research internship is never the lead. At most ONE supporting
   # sentence, after a lead-project sentence, past tense, no results (no numbers), and only when
@@ -136,12 +135,51 @@ compose:
       terms: [machine learning, ml, research, data, analytics, nlp, computer vision,
               generative ai, llm, ai]
   default_variant: ml_genai
-  # A suggestion since 2026-12-12 (decision 024): a plain short subject is better.
-  subject_prefix: "Opportunities at "
-  subject_suffix: " (IIT Roorkee)"
+  # Exact for the fixed shape below, only a suggestion for emails about a job (decision 024).
+  subject_prefix: "Any opportunities at "
+  subject_suffix: "?"
   # Cited in every first email when CONFIRMED (owner, 2026-12-24: education, "currently enrolled";
   # it was the summer-internship availability claim C-PROFILE-017 before).
   required_claims: [C-PROFILE-001]
+  # Selection before writing (decision 033, outreach/selection.py). The area with the most
+  # matching terms wins; under 2 matches = low confidence = `default`. Project order uses the
+  # `lead_project` terms above. `claims` must back the phrase.
+  selection:
+    areas:
+      - phrase: backend and LLM systems
+        claims: [C-PROFILE-013, C-PROFILE-012]
+        terms: [agent, agentic, llm, rag, retrieval, search, nlp, chatbot, conversational ai,
+                ai assistant, generative ai, document, prompt, evals]
+      - phrase: backend and ML
+        claims: [C-PROFILE-013, C-PROFILE-011]
+        terms: [machine learning, ml, computer vision, deep learning, reinforcement learning,
+                robotics, analytics, data engineering, drug discovery, forecasting, data labeling, big data]
+      - phrase: ML systems and infrastructure
+        claims: [C-PROFILE-011, C-PROFILE-013, C-INFERENCE-PLATFORM-001]
+        terms: [infrastructure, infra, aiops, mlops, gpu, inference, compute, cloud computing,
+                devops, distributed systems]
+    default: {area: backend and ML, projects: [agentic-debugger, fact-verification],
+              mention_current: true}
+    current:
+      # The line is left out if any of these claims is not CONFIRMED.
+      claims: [C-INFERENCE-PLATFORM-001]
+      terms: [infrastructure, infra, inference, gpu, llm, aiops, mlops, cloud computing,
+              developer tools, compute]
+    # The owner's approved line per project, used word for word; `claims` must back it.
+    project_lines:
+      agentic-debugger:
+        text: "An agent that finds and fixes bugs, and keeps a fix only if it passes hidden tests."
+        claims: [C-AGENTIC-DEBUGGER-002, C-AGENTIC-DEBUGGER-007, C-AGENTIC-DEBUGGER-017]
+      fact-verification:
+        text: "A fact-checker that breaks a claim into parts and checks the evidence for each."
+        claims: [C-FACT-VERIFICATION-001, C-FACT-VERIFICATION-002, C-FACT-VERIFICATION-004]
+    lines:
+      intro: "I'm Harshal, a student at IIT Roorkee working on {area}."
+      ask: "Are there any opportunities for me to work with your team?"
+      lead_in: "A couple of things I've built:"
+      current: "I'm currently building an LLM inference routing platform."
+      code: "Code's here: github.com/harshalraj27"
+      close: "Resume attached. Thanks!"
 
 daily:
   schedule_time: "08:30"       # local time (Asia/Kolkata)

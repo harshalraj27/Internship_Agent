@@ -320,6 +320,37 @@ class Revision(Strict):
     errors: list[str]
 
 
+class EmailSentence(Strict):
+    text: str = Field(min_length=2, max_length=400)
+    kind: SentenceKind
+    claim_ids: list[str] = Field(default_factory=list)
+    jd_quote: str | None = None
+    page_id: int | None = None
+    page_quote: str | None = None
+    post_quote: str | None = None  # post_fact: exact substring of x_post.text
+    new_paragraph: bool = False
+
+
+class SelectionFact(Strict):
+    term: str
+    text: str  # as stored by discovery
+    source: str
+
+
+class EmailSelection(Strict):
+    """What the selection step chose for one company (outreach/selection.py)."""
+
+    area_phrase: Literal[
+        "backend and ML", "backend and LLM systems", "ML systems and infrastructure"
+    ]
+    area_claim_ids: list[str]
+    lead_projects: list[str]  # project ids
+    mention_current: bool
+    rationale: str
+    confidence: Literal["high", "low"]
+    facts: list[SelectionFact]
+
+
 class EmailComposeInput(Strict):
     kind: EmailKind
     word_limit: int
@@ -341,22 +372,13 @@ class EmailComposeInput(Strict):
     lead_project: str | None = None
     restricted_project: str | None = None  # never the lead; see restricted_allowed
     restricted_allowed: bool = False  # True: at most one supporting sentence, no numbers
+    selection: EmailSelection | None = None  # speculative emails: why these lines
+    shape: list[EmailSentence] = Field(default_factory=list)  # non-empty: the whole email
     recent_emails: list[str] = Field(default_factory=list)  # the owner's last ones: don't repeat
     revision: Revision | None = None  # second attempt: the first output and its errors
     skills_taxonomy: dict[str, list[str]]
     banned_phrases: list[str]
     comparison_terms: list[str]
-
-
-class EmailSentence(Strict):
-    text: str = Field(min_length=2, max_length=400)
-    kind: SentenceKind
-    claim_ids: list[str] = Field(default_factory=list)
-    jd_quote: str | None = None
-    page_id: int | None = None
-    page_quote: str | None = None
-    post_quote: str | None = None  # post_fact: exact substring of x_post.text
-    new_paragraph: bool = False
 
 
 class EmailComposeOutput(Strict):
@@ -405,11 +427,14 @@ Hard rules:
 - Kind guidance: `cold` (to someone at the company about a specific job), `referral` (asks
   whether they would consider referring the candidate for that job), `application` (a short
   note to accompany an application), `speculative` (no open posting;
-  see "First emails"), `followup` (one brief, polite nudge
+  see "Fixed shape"), `followup` (one brief, polite nudge
   about `previous_email`; no new claims needed, no pressure), `x_dm` (a direct message on X
   replying to `x_post`: one post_fact, one or two candidate facts, a question, and ONE
   link at the very end; the app's "Hey <name>, " plus all sentences
   must fit in 280 characters; `subject` is ignored, put "X DM").
+- Fixed shape: when `shape` is not empty it IS the email. Copy it unchanged as `sentences`, with
+  the subject `subject_prefix` + `company` + `subject_suffix`. Write nothing of your own: no other
+  rule below applies, and `selection` only records why these lines were chosen.
 - The ask (`cold`, `speculative`, `followup`, `x_dm`): "Are there any opportunities for me to
   work with your team?", as a `connective`, in these words or very close to them. It is open to
   any kind of work: don't narrow it to an internship, a season or a duration, even if

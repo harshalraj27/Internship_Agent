@@ -364,14 +364,15 @@ def profile_confirm(
 @profile_app.command("attest")
 def profile_attest(
     text: str,
-    kind: Annotated[str, typer.Option(help="availability")] = "availability",
+    kind: Annotated[str, typer.Option(help="availability|project")] = "availability",
     supersedes: Annotated[str | None, typer.Option(help="old claim to mark STALE")] = None,
+    project: Annotated[str | None, typer.Option(help="project id, with --kind project")] = None,
 ) -> None:
     """Owner statement (e.g. availability) -> PROPOSED claim; confirm it with profile confirm."""
     cfg = get_config()
     try:
         with session_scope(cfg) as s:
-            c = claims_mod.attest(s, cfg, kind, text, supersedes=supersedes)
+            c = claims_mod.attest(s, cfg, kind, text, supersedes=supersedes, project_id=project)
             console.print(f"{c.id} [{c.status}] {c.kind}: {c.text}")
     except claims_mod.LedgerError as e:
         console.print(f"[red]{e}[/]")

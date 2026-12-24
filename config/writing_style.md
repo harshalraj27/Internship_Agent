@@ -3,6 +3,9 @@
 Every email and DM must read like something the owner would write after ten minutes on the
 company's site. Plain, not sophisticated. Not chatty either.
 
+**Fixed shape** (owner, 2026-12-24): a task with a `shape` is copied exactly. The rest of this
+guide is for the other emails.
+
 **The ask** (owner, 2026-12-24)
 - "Are there any opportunities for me to work with your team?" Open to any kind of work, so don't
   say internship, summer or a duration, and don't list the options.

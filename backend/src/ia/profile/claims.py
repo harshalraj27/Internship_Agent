@@ -46,7 +46,7 @@ from ia.profile import projects as projects_mod
 from ia.profile import resume_tex, validator, wording
 
 SELF_ATTESTED_KINDS = ("education", "achievement")
-ATTEST_KINDS = ("availability",)  # owner statements: not on the resume or in a repo
+ATTEST_KINDS = ("availability", "project")  # owner statements: not on the resume or in a repo
 DOC_CATEGORIES = ("doc", "results", "config")
 
 
@@ -287,13 +287,18 @@ def ingest(
 
 
 def attest(session: Session, cfg: Config, kind: str, text: str, *,
-           supersedes: str | None = None) -> Claim:  # fmt: skip
+           supersedes: str | None = None, project_id: str | None = None) -> Claim:  # fmt: skip
     """Owner statement -> PROPOSED claim (e.g. availability). The text is stored verbatim as an
     owner_statement evidence file so the claim quotes a pinned source like every other claim.
     Idempotent: the same statement twice returns the existing claim. `supersedes`: the old
     claim of the same kind goes STALE (kept, never deleted) and the new one records it."""
     if kind not in ATTEST_KINDS:
         raise LedgerError(f"kind must be one of {ATTEST_KINDS}")
+    if (kind == "project") != (project_id is not None):
+        raise LedgerError("a project statement needs a project id, and only it can have one")
+    project = session.get(projects_mod.Project, project_id) if project_id else None
+    if project_id and (project is None or project.removed_at is not None):
+        raise LedgerError(f"unknown project {project_id!r}")
     old = _get(session, supersedes) if supersedes else None
     if old is not None and (old.kind != kind or old.status not in ("PROPOSED", "CONFIRMED")):
         raise LedgerError(f"{old.id} is a {old.status} {old.kind} claim; can't supersede it")
@@ -306,12 +311,15 @@ def attest(session: Session, cfg: Config, kind: str, text: str, *,
     if not path.exists():
         path.write_text(text + "\n", encoding="utf-8")
     ref = f"owner:{kind}@{h}"
-    src = ensure_source(session, kind="owner_statement", ref=ref, path=path, project_id=None)
+    src = ensure_source(session, kind="owner_statement", ref=ref, path=path,
+                        project_id=project_id)  # fmt: skip
     have = session.scalar(select(Claim).where(Claim.source_ref == ref, Claim.status != "REJECTED"))
     if have is not None:
         return have
-    cid = _next_id(session, None)
-    c = Claim(id=cid, project_id=None, kind=kind, text=text, status="PROPOSED", source_id=src.id,
+    cid = _next_id(session, project_id)
+    in_progress = project is not None and project.status == "in_progress"
+    c = Claim(id=cid, project_id=project_id, qualifier="in_progress" if in_progress else None,
+              kind=kind, text=text, status="PROPOSED", source_id=src.id,
               source_ref=ref, source_quote=text, supersedes=supersedes)  # fmt: skip
     session.add(c)
     session.flush()

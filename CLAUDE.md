@@ -63,7 +63,7 @@ uv run ia resume approve <job>          # owner only: type the first 8 hash char
 uv run ia profile review|confirm|coverage|conflicts|evidence   # claim ledger (owner actions)
 uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOSED claims (dry run by default)
 uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
-uv run ia profile attest "<text>" [--kind availability] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
+uv run ia profile attest "<text>" [--kind availability|project --project <id>] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
 uv run ia outreach queue ... --variant <id>; ia batch import <id> --no-drafts   # pick the resume; import without pushing
 uv run ia outreach variant <id> <variant>   # change the resume before the email is written
 uv run ia contact greet <id> "<name>"   # emails start "Hi <name>,"
