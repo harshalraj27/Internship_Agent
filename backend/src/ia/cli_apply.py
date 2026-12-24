@@ -85,10 +85,21 @@ def start(job: int) -> None:
 @apply_app.command()
 def prepare(
     only: Annotated[int | None, typer.Option(help="Only this application id")] = None,
-    new: Annotated[bool, typer.Option(help="Also start the best new jobs")] = True,
-) -> None:
-    """One pass over the open applications: research, questions, resume, answers, email queue."""
-    rep = pipeline.advance(get_config(), start_new=new and only is None, only=only)
+    new: Annotated[bool | None, typer.Option(
+        "--new/--no-new", help="Also start the best new jobs in this run. Default: `enabled` under "
+        "\\[apply] in settings.toml (off). With that off, --new asks first.")] = None,
+) -> None:  # fmt: skip
+    """One pass over the applications you started: research, questions, resume, answers, email
+    queue. It starts no new ones unless automatic preparation is on, or you pass --new."""
+    cfg = get_config()
+    if only is not None and new:
+        return _fail("--only works on one application; it cannot be used with --new")
+    if new and not cfg.apply.enabled:
+        console.print("Automatic preparation is off ([apply] enabled in settings.toml).",
+                      markup=False)  # fmt: skip
+        typer.confirm(f"Start up to {cfg.apply.per_day} new applications in this run anyway?",
+                      abort=True)  # fmt: skip
+    rep = pipeline.advance(cfg, start_new=new, only=only)
     console.print_json(json.dumps(rep.__dict__, default=str))
 
 

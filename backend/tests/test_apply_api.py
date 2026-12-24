@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from typer.testing import CliRunner
 
-from ia import runner
+from ia import cli_apply, runner
 from ia.api.app import create_app
 from ia.apply import digest, pipeline
+from ia.core.config import REPO_ROOT, load_config
 from ia.core.db import session_scope
-from ia.core.models import Application, ApplicationEvent, EligibilityResult, Opportunity
+from ia.core.models import (
+    Application,
+    ApplicationAnswer,
+    ApplicationEvent,
+    Batch,
+    EligibilityResult,
+    Opportunity,
+)
 from ia.outreach import queue
 
 from .test_apply import acfg, app_of, http, tcfg  # noqa: F401  (fixtures)
@@ -134,3 +144,59 @@ def test_an_unchecked_job_has_no_eligibility(client, acfg):  # noqa: F811
         s.delete(s.get(EligibilityResult, JOB))
     row = next(o for o in client.get("/opportunities").json() if o["id"] == JOB)
     assert row["verdict"] is None and row["eligibility"] is None
+
+
+OFF = "[apply]\nenabled = false\n"
+ON = "[apply]\nenabled = true\n"
+
+
+@pytest.mark.parametrize(
+    ("own", "args", "typed", "started"),
+    [
+        (None, [], "", 0),  # nothing configured
+        ("[apply]\nmin_score = 60\n", [], "", 0),  # the table is there, the setting is not
+        (OFF, [], "", 0),
+        (ON, [], "", 1),
+        (ON, ["--no-new"], "", 0),
+        (ON, ["--new"], "", 1),  # already the owner's setting: nothing to ask
+        (OFF, ["--new"], "y\n", 1),  # the deliberate exception, for this run only
+        (OFF, ["--new"], "n\n", 0),
+        (OFF, ["--new"], "", 0),  # a script cannot answer
+    ],
+)  # fmt: skip
+def test_the_prepare_command_follows_the_setting(acfg, monkeypatch, own, args, typed, started):  # noqa: F811
+    """The same rule as `ia daily`, read from real settings files."""
+    folder = acfg.root / "config"
+    shutil.copy(REPO_ROOT / "config" / "settings.example.toml", folder)
+    if own is not None:
+        (folder / "settings.toml").write_text(own, encoding="utf-8")
+    acfg.apply = load_config(acfg.root).apply
+    monkeypatch.setattr(cli_apply, "get_config", lambda: acfg)
+    r = CliRunner().invoke(cli_apply.apply_app, ["prepare", *args], input=typed)
+    asked = args == ["--new"] and own == OFF
+    assert ("Automatic preparation is off" in r.output) == asked
+    assert (r.exit_code == 0) == (not asked or typed == "y\n"), r.output
+    with session_scope(acfg) as s:
+        assert s.query(Application).count() == started
+    if own:  # a run never changes the setting
+        assert (folder / "settings.toml").read_text(encoding="utf-8") == own
+
+
+@pytest.mark.parametrize("only", [False, True])
+def test_a_job_the_owner_chose_is_prepared_with_the_setting_off(acfg, monkeypatch, only):  # noqa: F811
+    acfg.apply.enabled = False
+    monkeypatch.setattr(cli_apply, "get_config", lambda: acfg)
+    run = CliRunner()
+    assert run.invoke(cli_apply.apply_app, ["start", str(JOB)]).exit_code == 0
+    with session_scope(acfg) as s:
+        app_id = app_of(s).id
+        assert not json.loads(app_of(s).notes_json) and s.query(ApplicationAnswer).count() == 0
+    args = ["prepare", *(["--only", str(app_id)] if only else [])]
+    for _ in range(2):  # begun applications go on in every later run too
+        r = run.invoke(cli_apply.apply_app, args)
+        assert r.exit_code == 0 and json.loads(r.output)["started"] == [], r.output
+    with session_scope(acfg) as s:
+        assert s.query(Application).count() == 1 and s.query(ApplicationAnswer).count() > 0
+        assert s.query(Batch).count() > 0
+    assert run.invoke(cli_apply.apply_app, ["prepare", "--only", str(app_id), "--new"]
+                      ).exit_code == 1  # fmt: skip

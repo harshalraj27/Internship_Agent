@@ -237,10 +237,14 @@ def _name(opp: Opportunity) -> str:
     return f"{opp.company_name}, {opp.title}"
 
 
-def advance(cfg: Config, http: httpx.Client | None = None, *, start_new: bool = True,
-            only: int | None = None) -> Report:  # fmt: skip
-    """Move every open application as far as it goes, and start new ones."""
+def advance(cfg: Config, http: httpx.Client | None = None, *,
+            start_new: bool | None = None, only: int | None = None) -> Report:  # fmt: skip
+    """Move every open application as far as it goes. New ones are started only with
+    `[apply] enabled`, unless the caller says otherwise with `start_new`."""
     from ia.discovery import settings as dsettings
+
+    if start_new is None:
+        start_new = cfg.apply.enabled
 
     rep, st = Report(), dsettings.load(cfg)
     with session_scope(cfg) as s:

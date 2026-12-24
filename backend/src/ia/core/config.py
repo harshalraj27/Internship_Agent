@@ -57,8 +57,9 @@ class OutreachConfig(BaseModel):
 class ApplyConfig(BaseModel):
     """Preparing applications (decision 032). Nothing here ever submits one."""
 
-    # Opt-in: False = `ia daily` starts nothing by itself. A job the owner starts (Prepare
-    # application, `ia apply start`) is prepared either way.
+    # Opt-in: False = `ia daily` and `ia apply prepare` start nothing by themselves. A job the
+    # owner starts (Prepare application, `ia apply start`) is prepared either way. This does not
+    # switch off reading application emails or finding jobs (decision 032).
     enabled: bool = False
     min_score: float = 60  # `ia daily` prepares jobs at or above this fit score
     per_day: int = 3  # new applications started per run

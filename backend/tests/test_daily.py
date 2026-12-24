@@ -286,6 +286,35 @@ def test_preparing_applications_is_opt_in(tmp_path):
             default.outreach.daily_cap) == (False, 60, 3, 5)  # fmt: skip
 
 
+def test_the_setting_does_not_switch_off_gmail_or_discovery(acfg, monkeypatch):  # noqa: F811
+    """It decides only who starts an application (decision 032)."""
+    from ia.discovery import run as discover_mod
+    from ia.opportunities import scout
+    from ia.outreach import gmail
+
+    from .fake_gmail import FakeGmail
+
+    ran = []
+    monkeypatch.setattr(scout, "scout",
+                        lambda *a, **k: ran.append("scout") or type("R", (), {"boards": []})())
+    monkeypatch.setattr(discover_mod, "discover",
+                        lambda *a, **k: ran.append("discover") or {"yc": {"sources": {}}})
+    monkeypatch.setenv("IA_OWNER_ADDRESS", "owner@example.com")
+    box = FakeGmail("owner@example.com")
+    monkeypatch.setattr(gmail, "Gmail", lambda *a, **k: box)
+    box.receive_mail("Acme <no-reply@us.greenhouse-mail.io>", "Thank you for applying to Acme",
+                     "We received your application.", 1_798_100_000_000)  # fmt: skip
+    acfg.apply.enabled = False
+    with http() as h:
+        steps = daily.run(acfg, gmail_ok=True, limit=0, force=True, http=h)["steps"]
+    assert ran == ["discover", "scout"] and len(box.opened) == 1
+    # the email alone put the application on record; nothing was prepared for it
+    assert steps["mail"]["kinds"] == {"acknowledgement": 1}
+    assert steps["applications"] == {"skipped": "off ([apply] enabled)"}
+    with session_scope(acfg) as s:
+        assert app_of(s).status == "SUBMITTED"
+
+
 def test_the_daily_run_starts_applications_only_when_enabled(acfg, monkeypatch):  # noqa: F811
     from ia.apply import pipeline
     from ia.discovery import run as discover_mod
@@ -300,6 +329,7 @@ def test_the_daily_run_starts_applications_only_when_enabled(acfg, monkeypatch):
         with session_scope(acfg) as s:
             return r["steps"]["applications"], app_of(s) and app_of(s).status
 
+    acfg.apply.enabled = False
     assert step() == ({"skipped": "off ([apply] enabled)"}, None)
     acfg.apply.enabled = True
     ran, status = step()

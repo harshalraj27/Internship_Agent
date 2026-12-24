@@ -159,6 +159,7 @@ def acfg(tcfg, monkeypatch):  # noqa: F811
         s.add(Contact(name="Pat Doe", email="pat@acme.test", company_id="acme",
                       company_name="Acme", greet_as="Pat", source="test"))  # fmt: skip
         s.get(ResumeVariant, "main").owner_pdf = "main.pdf"
+    tcfg.apply.enabled = True  # off by default (test_daily.py); most tests start from a new job
     return tcfg
 
 
