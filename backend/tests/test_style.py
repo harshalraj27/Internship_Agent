@@ -70,6 +70,11 @@ def test_a_template_is_flagged_but_one_reuse_is_not():
     assert len(got) == 2 and "'i read'" in got[0] and "sentences[1]" in got[1], got
 
 
+def test_the_fixed_ask_may_repeat():
+    ask = "Are there any opportunities for me to work with your team?"
+    assert w("My agent runs code.", ask, recent=[["Something else here.", ask]] * 5) == []
+
+
 def test_banned_phrases_are_errors_but_not_inside_the_company_name():
     bad = {**S_CONN, "text": "I am keen to join Acme."}
     assert any("banned phrases" in e for e in errs(out(S_JOB, bad)))
@@ -116,9 +121,9 @@ def test_recent_emails_reach_the_task_and_the_gate(env, monkeypatch):  # noqa: F
     process(env, bid, [("T001", JOB_OUT)])
     with session_scope(env) as s:
         o1 = s.get(Outreach, oid)
-        o2 = Outreach(kind="speculative", company_name="Other", contact_id=o1.contact_id,
-                      company_id=o1.company_id, status="AWAITING_AI", batch_id=bid,
-                      task_id="T002")  # fmt: skip
+        o2 = Outreach(kind="referral", company_name="Other", contact_id=o1.contact_id,
+                      opportunity_id=o1.opportunity_id, company_id=o1.company_id,
+                      status="AWAITING_AI", batch_id=bid, task_id="T002")  # fmt: skip
         f = Outreach(kind="followup", company_name="Acme", contact_id=o1.contact_id,
                      status="QUEUED")  # fmt: skip
         s.add_all([o2, f])
@@ -126,6 +131,9 @@ def test_recent_emails_reach_the_task_and_the_gate(env, monkeypatch):  # noqa: F
         first = JOB_OUT["sentences"][0]["text"]
         assert compose.recent_sentences(s, o2)[0][0] == first
         assert compose.build_input(s, env, o2).recent_emails[0].startswith(first)
+        o2.kind = "speculative"  # fixed shape (decision 033): repeating is expected
+        assert compose.recent_sentences(s, o2) == []
+        o2.kind = "referral"
         assert compose.recent_sentences(s, o1) == []  # never compared with itself or later ones
         assert compose.recent_sentences(s, f) == []  # follow-ups only with follow-ups
         item = BatchItem(batch_id=bid, task_id="T002")  # the same email again, next company

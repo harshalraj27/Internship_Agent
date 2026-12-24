@@ -65,7 +65,7 @@ React 19, TypeScript, Tailwind 4, TanStack Query; Tectonic for LaTeX.
 |---|---|---|
 | `jd_extract` | public job text | free API (Gemini, Groq), then rules |
 | `company_domain`, `company_domain_batch` | public company text, contacts removed | free API |
-| `claim_extract`, `email_compose` | personal | Claude Code batch only |
+| `claim_extract`, `email_compose`, `resume_tailor` | personal | Claude Code batch only |
 
 **Status changes** go through one function, `core/states.py:transition()`, which checks an
 allowed-move table and writes `audit_log`. A few atomic updates in `outreach/send.py` claim a row
@@ -317,6 +317,21 @@ uv run ia resume check
 ```
 
 `retag` is a dry run that shows new skill tags after `config/skills.yaml` changes; `--apply` writes them.
+
+### Tailored resume for one job (optional)
+
+```powershell
+uv run ia resume tailor 27     # writes a batch; then tell Claude Code: process batch <id>
+uv run ia resume build 27      # draft PDF and report in data/candidate/tailored/27/
+uv run ia resume approve 27    # you type the start of the PDF's SHA-256
+uv run ia resume status 27     # is that approval still valid?
+```
+
+It chooses, orders and rewords existing bullets from confirmed claims, and lists what the job asks
+for that you have no evidence of. Your own resume files are only read, and nothing is attached to
+emails. Any failed check blocks approval. A changed PDF, resume, job description or cited claim
+cancels it. Rules: [SPEC.md](docs/SPEC.md) §4.5; reasons:
+[decision 031](docs/decisions/031-tailored-resumes.md).
 
 ## The email generation pipeline
 

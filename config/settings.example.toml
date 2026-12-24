@@ -25,7 +25,7 @@ timezone = "Asia/Kolkata"
 cold = 150
 referral = 170
 application = 120
-speculative = 150
+speculative = 80             # fixed shape (decision 033)
 followup = 90
 
 # Free API providers, tried in this order; if all fail, the rules backend is used.

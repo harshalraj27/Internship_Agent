@@ -29,7 +29,7 @@ It is a pipeline with a few AI steps and a human approval gate in front of every
 | AI routing | Free API: JD requirement extraction. Claude Code batch: anything involving the owner's facts (claim extraction, emails, follow-ups). Everything else: plain code |
 | Interface | Next.js + TypeScript dashboard over a FastAPI backend; small CLI for setup and maintenance |
 | Sending | The tool sends via the Gmail API after explicit approval in the dashboard |
-| Resume | 3–4 fixed, owner-maintained LaTeX variants (e.g. ML, GenAI/LLM, Backend/SDE). Tool picks one per job. No per-job rewriting |
+| Resume | 3–4 fixed, owner-maintained LaTeX variants (e.g. ML, GenAI/LLM, Backend/SDE). Tool picks one per job. Optional, on request: an evidence-constrained tailored copy for one job (§4.5, decision 031) |
 | Volume | Up to 5 outreach emails per day (daily cap default 5, configurable) |
 | ATS forms | Yes, as the last phase; tool fills, owner clicks Submit |
 | Database | SQLite |
@@ -166,7 +166,7 @@ Claim(id="C-DECOMP-003", text="Built relevance-weighted adversarial evidence agg
 
 ### 4.2 Resume variants
 - The owner maintains 3–4 LaTeX files in `data/candidate/resumes/` (e.g. `ml_genai.tex`, `backend_sde.tex`), each listed in **`config/variants.yaml`** (gitignored; example committed) with `id`, `file`, target role families and optional `derived_from`. A derived variant may only reorder/trim its parent's lines (plus an owner-approved headline); `ia resume check` enforces this.
-- The tool compiles each with Tectonic, records `resume_version` (file hash, PDF hash, page count, compile log), and **never edits them**.
+- The tool compiles each with Tectonic, records `resume_version` (file hash, PDF hash, page count, compile log), and **never edits them**. A tailored copy (§4.5) is a separate file.
 - Every bullet in every variant must map to ≥1 confirmed claim (checked in Phase 1). A variant with unmapped bullets is flagged until fixed.
 - Variant choice per job is deterministic (§6 Phase 2), with the owner able to override.
 
@@ -194,6 +194,18 @@ Failures are returned in the next batch once with the error list; a second failu
 ### 4.4 Untrusted input
 JDs, web pages, READMEs and emails are data, wrapped in delimited blocks marked as containing no instructions. No AI output can trigger an external action; only owner actions in the dashboard/CLI can.
 
+### 4.5 Tailored resume for one job (optional; owner request, 2026-12-19; decision 031)
+Runs only when the owner asks for it, per opportunity, from the CLI. The fixed variants, the variant pick and outreach attachments do not change.
+- **Input** (PERSONAL, `claude_code_batch` only): the stored JD, the chosen variant's bullets with the claims mapped to them, and the `CONFIRMED` claims of the projects on it.
+- **Allowed edits:** reorder projects inside their section; reorder, drop or reword existing bullets. Every bullet comes from an existing bullet. Prefer keeping, then reordering, then rewording.
+- **Never changed by the tool:** headings, dates, roles, education, achievements, skills lines, headline. A skill missing there is reported, not added.
+- **Validator** (before anything is built): each bullet cites ≥1 `CONFIRMED`, non-caveat claim of the same project, and each copied line (skills, education, headings) is mapped to one; in reworded bullets every number and skill-taxonomy term comes from a cited claim; no blocked metrics; project status wording as in the claim ledger. Every requirement listed from the JD has an exact JD quote.
+- **Output:** separate files in `data/candidate/tailored/<opportunity>/`: `.tex`, draft PDF and a report. The owner's files are never written.
+- **Report:** before/after text and evidence for every change; wording that may be unsupported, in reworded and in unchanged bullets; caveats of cited results; required, preferred and experience requirements as covered / not shown / no evidence; PDF checks. Counts with evidence, never an "ATS score".
+- **PDF checks:** text layer, section order, contact details, dates next to their headings, stray glyphs, page count, hidden text. Hidden text, invisible keywords and instructions aimed at screening software are forbidden.
+- **Approval:** the PDF is a draft until the owner approves that exact file.
+- Not included: dashboard page, automatic attachment to emails or forms.
+
 ---
 
 ## 5. AI layer (zero cost)
@@ -205,6 +217,7 @@ One interface: `run_task(task_type, input) -> validated output` (Pydantic in and
 | `jd_extract` (requirements, grad window, branch rules, location, work auth, duration, skills) | PUBLIC_JD | `free_api` | `rules` (regex + skills taxonomy), then retry later |
 | `claim_extract` (from resume/repos/reports) | PERSONAL | `claude_code_batch` | manual entry |
 | `email_compose`, `email_revise`, `followup_compose` | PERSONAL | `claude_code_batch` | owner writes manually |
+| `resume_tailor` (§4.5, optional) | PERSONAL | `claude_code_batch` | use the fixed variant |
 
 **Hard rule enforced in code:** the router refuses to send any PERSONAL task to `free_api` (unit-tested). Nothing outside `jd_extract` may call a hosted API.
 
@@ -309,7 +322,7 @@ Dashboard: **Contacts**, **Approval queue**, **Sent** (history with role, varian
 - [ ] Caveat rules (§4.1, §4.3) tested: a caveat-only sentence and a 30/40 sentence compared with published scores or another model both fail validation
 - [ ] Owner sends 5 real emails and reports time per email
 
-**As built (2026-12-08, decision 015):** rows start in `QUEUED` and move to `AWAITING_AI` when exported in a batch. Word limits per kind: cold 150, referral 170, application 120, speculative 150, follow-up 90. Contacts without an email are kept (`sendable = false`). The main screen is **Today** (approval cards, the batch command, replies, follow-ups); **Contacts**, **Pipeline** (status counts by kind + list) and an outreach detail page (edit + re-validate, resolve manual checks, events). Phase 4's sync, bounce detection and one follow-up were built in Phase 3; calendar and the analytics Overview are deferred.
+**As built (2026-12-08, decision 015):** rows start in `QUEUED` and move to `AWAITING_AI` when exported in a batch. Word limits per kind: cold 150, referral 170, application 120, speculative 150 (80 since decision 033), follow-up 90. Contacts without an email are kept (`sendable = false`). The main screen is **Today** (approval cards, the batch command, replies, follow-ups); **Contacts**, **Pipeline** (status counts by kind + list) and an outreach detail page (edit + re-validate, resolve manual checks, events). Phase 4's sync, bounce detection and one follow-up were built in Phase 3; calendar and the analytics Overview are deferred.
 
 ### Phase 4 — Discovery, daily run, X assist, email approvals (as built, 2026-12-09)
 *Rescoped by the owner on 2026-12-09 (decision 018; details and evidence in `docs/phases/PHASE_4.md`). Sync, replies, bounces and the single follow-up were built in Phase 3. Calendar events and the analytics Overview are still deferred.*
@@ -319,7 +332,8 @@ Rules carried over: zero cost; free APIs see only public job/company text; never
 - **Discovery** (`ia discover`): yc-oss `hiring.json` daily (+ `all.json` weekly, off by default), HN "Who is hiring?" via the Algolia API monthly, the owner's YC CSV (`ia company import-yc`), and X posts the owner pastes. Results go to `companies.discovered.yaml` with a location bucket (INDIA / REMOTE_FRIENDLY / ABROAD_ONSITE; abroad ranks lower and is never dropped). The owner can hide a company with a reason. Board probes (Greenhouse/Lever/Ashby) are accepted only after verification.
 - **Ranking:** the Phase 2 hiring-signal score plus additive points for location, a recent YC batch and an "intern" mention; YC team size stands in for size. The shown score is clamped to 0–100, and the raw total orders the list.
 - **Contacts** (`ia contact propose`): only addresses that appear verbatim on a fetched page, HN post or public GitHub profile, on the company's exact domain, with excluded locals (support@, sales@, …). Each is stored with the URL and the exact quote. Founders without an address are kept as `proposed` (not sendable). **Context check** (owner, 2026-12-09): if the address's own context (its sentence, between neighbouring addresses) mentions customers, sales, demo, support, introductions, claims, etc. (`discovery.yaml contacts.off_topic_terms`), the contact gets low priority and is never auto-queued.
-- **Email defaults:** the lead project is picked by rules from company tags; a required availability claim; subject prefix/suffix (only a suggestion since 2026-12-12, decision 024). The research internship is never the lead: at most one supporting sentence (past tense, no results) when the tags match.
+- **Selection and fixed shape** (owner, 2026-12-24, decision 033): speculative first emails have a fixed shape of at most 80 words. Rules choose the area, the project order and whether to mention the current project from stored company facts; the email says nothing about the company.
+- **Email defaults:** the lead project is picked by rules from company tags; a required education claim ("currently enrolled"; an availability claim until 2026-12-24, decision 032); an open ask, not only internships; subject prefix/suffix (only a suggestion since 2026-12-12, decision 024). The research internship is never the lead: at most one supporting sentence (past tense, no results) when the tags match.
 - **X manual assist:** `ia add-x` stores a pasted post. `x_dm` drafts are ≤280 characters and quote only that post; the owner copies and sends them by hand (`dm-copy / dm-sent / dm-reply`).
 - **`ia daily`** (Task Scheduler, 08:30, installed by the owner): sync → scout → discover → enrich → contacts → queue → one batch; never sends; one run per local date. The queue takes speculative targets with score ≥ `fit_threshold`, **at least 2 skills that have confirmed claims** (`auto_queue_min_skill_matches`; 1 is enough with a target domain or a careers-page address, decision 019; India/size/YC points can't carry a company alone) and a contact that passes the context check, within the daily cap. `ia daily --dry-run` lists the top candidates with reasons and stores nothing.
 - **Auto-replies** (owner, 2026-12-09): no-reply senders, `Auto-Submitted` (not "no"), `X-Autoreply`, `Precedence: auto_reply/bulk/junk`, or another address within 2 minutes of sending are recorded as an `auto_reply` event. They are not replies, so the follow-up still happens. `ia sync --recheck-replies` reclassifies replies already recorded.
@@ -368,6 +382,7 @@ claims (Phase 1), which stays owner-only because claims are the truth base.
 | Accept company pages (fetch check + generic-page rule) and quote-verified size/stage | Automatic; owner can hide, reject or edit (decision 014) |
 | Add contacts (form or CSV, source note required) | Owner; no further approval |
 | Confirm claims | Owner only |
+| Use a tailored resume (§4.5) | Owner approves that exact PDF in the CLI; never attached automatically |
 | Send each email (outreach and follow-up) | **The one blocking owner approval**: per email, in dashboard/CLI or by replying `APPROVE <hash8>` to its approval email, bound to the content hash |
 | Auto-propose contacts (verbatim, own domain, with evidence) and queue speculative emails (`ia daily`) | Automatic; nothing is sent; owner can hide companies, blacklist contacts, cancel or skip |
 | X DMs | Drafted only; the owner sends them by hand |
@@ -390,4 +405,4 @@ claims (Phase 1), which stays owner-only because claims are the truth base.
 - Daily routine: Sync → Scout → review shortlist → add contacts → run one Claude Code batch → approve ≤5 emails → done.
 
 ## 11. Out of scope
-LinkedIn/Unstop/Internshala automation, email guessing, bulk campaigns, per-job resume rewriting, multi-user, hosting, CAPTCHA/login bypass, automated final submission, any paid service.
+LinkedIn/Unstop/Internshala automation, email guessing, bulk campaigns, unattended or unevidenced resume rewriting (only §4.5 is allowed), multi-user, hosting, CAPTCHA/login bypass, automated final submission, any paid service.

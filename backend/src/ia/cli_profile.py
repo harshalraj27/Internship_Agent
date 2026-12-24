@@ -15,7 +15,7 @@ from ia.core.db import session_scope
 from ia.core.models import Claim, ClaimSkill, Project
 from ia.profile import claims as claims_mod
 from ia.profile import conflicts as conflicts_mod
-from ia.profile import github, variants, workflow
+from ia.profile import github, tailor, variants, workflow
 from ia.profile import projects as projects_mod
 
 project_app = typer.Typer(no_args_is_help=True, help="Projects (config/projects.yaml)")
@@ -230,6 +230,69 @@ def resume_check() -> None:
         raise typer.Exit(1)
 
 
+@resume_app.command("tailor")
+def resume_tailor(
+    job: int, variant: Annotated[str | None, typer.Option(help="default: recommended")] = None
+) -> None:
+    """Optional: export a batch that tailors one resume to one job (SPEC §4.5)."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            batch = tailor.export(s, cfg, job, variant)
+    except tailor.ERRORS as e:
+        _fail(str(e))
+    console.print(f"Tell Claude Code:  [bold]process batch {batch.id}[/]")
+    console.print(f"Then: ia resume build {job}")
+
+
+@resume_app.command("build")
+def resume_build(job: int) -> None:
+    """Write the tailored draft PDF and its report. Your own resume files are only read."""
+    try:
+        b = tailor.build(get_config(), job)
+    except tailor.ERRORS as e:
+        _fail(str(e))
+    console.print(f"draft:  {b.pdf}\nreport: {b.report}\nsha256: {b.pdf_sha256}", markup=False)
+    for n in b.notes:
+        console.print(f"note: {n}", markup=False)
+    if b.failures:
+        _fail("BLOCKED, cannot be approved:\n  " + "\n  ".join(b.failures).replace("[", "\\["))
+    console.print(f"Read the report and the PDF, then: ia resume approve {job}")
+
+
+@resume_app.command("approve")
+def resume_approve(job: int) -> None:
+    """Owner only: approve this exact tailored PDF by typing the start of its SHA-256."""
+    cfg = get_config()
+    try:
+        with session_scope(cfg) as s:
+            sha, errs = tailor.problems(s, cfg, job)
+        if errs or sha is None:
+            _fail("cannot approve:\n  " + "\n  ".join(errs).replace("[", "\\["))
+        d = tailor.folder(cfg, job)
+        console.print(f"{d / 'report.md'}\n{d / 'draft.pdf'}\nsha256: {sha}", markup=False)
+        typed = typer.prompt("Type the first 8 characters of the hash to approve (or 'no')")
+        if typed.strip() != sha[:8]:
+            console.print("not approved")
+            raise typer.Exit(0)
+        with session_scope(cfg) as s:
+            final = tailor.approve(s, cfg, job, sha)
+    except tailor.ERRORS as e:
+        _fail(str(e))
+    console.print(f"APPROVED: {final}", markup=False)
+
+
+@resume_app.command("status")
+def resume_status(job: int) -> None:
+    """Is the tailored resume for this job approved, and is that approval still valid?"""
+    cfg = get_config()
+    with session_scope(cfg) as s:
+        label, errs = tailor.status(s, cfg, job)
+    console.print("\n  ".join([f"job {job}: {label}", *errs]), markup=False)
+    if label != "APPROVED":
+        raise typer.Exit(1)
+
+
 # ------------------------------------------------------------------------------- profile
 
 
@@ -301,14 +364,15 @@ def profile_confirm(
 @profile_app.command("attest")
 def profile_attest(
     text: str,
-    kind: Annotated[str, typer.Option(help="availability")] = "availability",
+    kind: Annotated[str, typer.Option(help="availability|project")] = "availability",
     supersedes: Annotated[str | None, typer.Option(help="old claim to mark STALE")] = None,
+    project: Annotated[str | None, typer.Option(help="project id, with --kind project")] = None,
 ) -> None:
     """Owner statement (e.g. availability) -> PROPOSED claim; confirm it with profile confirm."""
     cfg = get_config()
     try:
         with session_scope(cfg) as s:
-            c = claims_mod.attest(s, cfg, kind, text, supersedes=supersedes)
+            c = claims_mod.attest(s, cfg, kind, text, supersedes=supersedes, project_id=project)
             console.print(f"{c.id} [{c.status}] {c.kind}: {c.text}")
     except claims_mod.LedgerError as e:
         console.print(f"[red]{e}[/]")

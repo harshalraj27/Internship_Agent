@@ -15,6 +15,7 @@ signature from data/candidate/outreach.toml. Only the sentences come from the ba
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -116,8 +117,11 @@ def last_draft(session: Session, outreach_id: int) -> EmailDraft | None:
 
 def recent_sentences(session: Session, o: Outreach) -> list[list[str]]:
     """The non-link sentences of the RECENT emails before `o` (first emails are compared with
-    first emails, follow-ups with follow-ups). Earlier ids only: rows of one batch are compared
+    first emails, follow-ups with follow-ups). None for speculative emails: their shape is fixed
+    (decision 033), so repeating is expected. Earlier ids only: rows of one batch are compared
     with each other, and an email's warnings don't change when later ones are written."""
+    if o.kind == "speculative":
+        return []
     kinds = defaults.FIRST_KINDS if o.kind in defaults.FIRST_KINDS else (o.kind,)
     latest = select(func.max(EmailDraft.id)).group_by(EmailDraft.outreach_id)
     rows = session.scalars(
@@ -182,6 +186,12 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
                 previous_output={"subject": d.subject, "sentences": json.loads(d.sentences_json)},
                 errors=json.loads(d.errors_json),
             )
+    extra = defaults.for_input(session, cfg, o.kind, o.company_id)
+    if extra.get("shape"):
+        pages = []  # the writer gets nothing it could turn into a claim about the company
+        if resolve_attachment(session, cfg, o)[0] is None:
+            raise ComposeError(f"outreach {o.id}: the email says the resume is attached, but no "
+                               "resume PDF was found")  # fmt: skip
     return EmailComposeInput(
         kind=o.kind,  # type: ignore[arg-type]
         word_limit=cfg.outreach.word_limits.get(o.kind, 150),
@@ -199,7 +209,7 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
         claims=_claims(session, top),
         previous_email=previous,
         x_post=x_post,
-        **defaults.for_input(session, cfg, o.kind, o.company_id),
+        **extra,
         recent_emails=[" ".join(m) for m in recent_sentences(session, o) if m],
         revision=revision,
         skills_taxonomy=_taxonomy(cfg),
@@ -250,12 +260,15 @@ def render_body(greet_as: str, sentences: list[EmailSentence], signature: str | 
                 kind: str | None = None) -> str:  # fmt: skip
     if kind == "x_dm":  # one line, no signature: pasted into X by the owner
         return f"Hey {greet_as}, " + " ".join(s.text.strip() for s in sentences)
+    if kind == "speculative" and not greet_as.endswith(" team"):  # one person (decision 033)
+        greet_as = re.split(r",| and ", greet_as)[0]
     paras: list[list[str]] = []
     for s in sentences:
         if s.new_paragraph or not paras:
             paras.append([])
         paras[-1].append(s.text.strip())
-    body = f"Hi {greet_as},\n\n" + "\n\n".join(" ".join(p) for p in paras)
+    body = f"Hi {greet_as},\n\n" + "\n\n".join(
+        "".join(("\n" if x.startswith("- ") else " ") + x for x in p).strip() for p in paras)
     if signature:
         body += "\n\n" + signature.strip("\n")
     return body + "\n"

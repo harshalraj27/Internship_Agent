@@ -6,9 +6,10 @@ from fastapi.testclient import TestClient
 
 from ia.api.app import create_app
 from ia.core.db import session_scope
+from ia.core.models import Outreach
 
 from .fake_gmail import FakeGmail
-from .test_outreach import JOB_OUT, OWNER, env, ids, process  # noqa: F401  (fixture)
+from .test_outreach import JOB_OUT, OWNER, add_pat, env, ids, process  # noqa: F401  (fixture)
 from .test_targets import tcfg  # noqa: F401  (fixture)
 
 JSON = {"Content-Type": "application/json"}
@@ -94,3 +95,11 @@ def test_bulk_approve_needs_opened_and_undo(env):  # noqa: F811
     assert c.post(f"/outreach/{o1}/undo", headers=JSON).status_code == 409
     assert {r["id"] for r in c.get("/today").json()["awaiting_approval"]} == {o1, o2}
     assert len(gm.sent) == 0
+
+
+def test_outreach_without_a_posting_has_an_open_role(env):  # noqa: F811
+    with session_scope(env) as s:
+        s.add(Outreach(kind="speculative", company_name="Acme", contact_id=add_pat(s).id,
+                       company_id="acme", status="QUEUED"))  # fmt: skip
+    c = TestClient(create_app(env), base_url="http://127.0.0.1:8000")
+    assert [r["role_title"] for r in c.get("/pipeline").json()["rows"]] == ["Open / any"]

@@ -488,7 +488,7 @@ def make_router(
         row = OutreachRow(
             id=o.id, kind=o.kind, status=o.status, company_id=o.company_id,  # type: ignore[arg-type]
             company_name=o.company_name, opportunity_id=opp_id,
-            role_title=opp.title if opp else None, contact_id=o.contact_id,
+            role_title=opp.title if opp else "Open / any", contact_id=o.contact_id,
             contact_name=c.name if c else "?", contact_email=c.email if c else None,
             parent_id=o.parent_id, variant_id=o.variant_id, batch_id=o.batch_id,
             sent_at=o.sent_at, replied_at=o.replied_at, updated_at=o.updated_at,

@@ -21,6 +21,8 @@ REPEATS = 3  # in this many of the recent emails = a template, not a coincidence
 DM_EXAMPLES = 3  # the first DMs the owner sends become examples
 
 _URL = re.compile(r"https?://\S+")
+# The owner's fixed question (decision 032) may repeat.
+ASK = re.compile(r"\bopportunit(?:y|ies) for me to work with\b", re.I)
 _ITEM = r"[\w+#/'’.-]*\w[+#]*(?: [\w+#/'’.-]*\w[+#]*){0,2}"  # 1-3 words
 # "a, b and c" / "a, b, or c"; not a new clause ("..., and x or y") nor "weeks, remote or in India"
 _TRIPLE = re.compile(
@@ -51,7 +53,7 @@ def _repeats(sentences: list[dict[str, Any]], recent: list[list[str]]) -> list[s
             if n >= REPEATS:
                 start = " ".join(words[:2])
                 out.append(f"sentences[0]: {n} recent emails also open with {start!r}")
-        if len(words) < 6:  # "Do you take interns?" may repeat
+        if len(words) < 6 or ASK.search(str(s.get("text", ""))):  # short lines may repeat
             continue
         n = sum(any(SequenceMatcher(None, words, w).ratio() >= 0.85 for w in m) for m in old)
         if n >= REPEATS:

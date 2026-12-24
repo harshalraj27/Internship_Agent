@@ -56,6 +56,11 @@ innovative
 stood out to me
 stuck with me
 caught my attention
+# Hedges about the answer (owner, 2026-12-24).
+might not have an opening
+may not have an opening
+might not be hiring
+may not be hiring
 # Claimed familiarity: the tool only read the company's public pages (owner, 2026-12-19).
 been following
 big fan
