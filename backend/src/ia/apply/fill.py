@@ -11,17 +11,19 @@ profile in data/browser, so a portal sign-in lasts until the next application.
 
 The page is read again every second, so forms with several steps are filled as they appear.
 
-A page can also send itself, so from the first thing typed until the owner's next real click or
-Enter (`Guard`), a form submit, a form post and a request that carries two or more of the typed
-answers are blocked. Then, and also when the page only moves to another address by itself, the tool
-types nothing more and says so on the page. This is not a guarantee against every page: see the
-limits in decision 032.
+A page can also send itself, so from the first thing typed (`Guard`) a form submit, a form post and
+a request that carries two or more of the answers are blocked. No click or key on the page changes
+that. Only the button on the tool's own tab (`Control`), which the website cannot reach, lets the
+website send; the tool types nothing while that is allowed. After a blocked attempt, or when the
+page moves to another address, it types nothing more in this run. This is not a guarantee against
+every page: see the limits in decision 032.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import secrets
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -99,32 +101,72 @@ MARK = r"""([id, colour, note]) => {
     ? e.closest("fieldset,[role=group],[role=radiogroup],div") || e : e;
   if (box) { box.style.outline = `3px solid ${colour}`; box.title = note; }
 }"""
-# Runs in every frame before the page's own scripts. The tool never clicks or presses a key, so a
-# trusted click or Enter is the owner's. Other keys are the owner typing, not sending.
+# Runs in every frame before the page's own scripts. `armed` changes only with the key, which the
+# page never sees. A closing tab is out of the network layer's reach, so scripted requests are
+# refused from `pagehide` on.
 GUARD = r"""(() => {
-  let armed = false;
-  window.__iaArm = (on) => { armed = on; };
-  const stop = () => { if (armed) window.__iaBlocked(); return armed; };
-  for (const t of ["pointerdown", "keydown", "click"]) window.addEventListener(t, (e) => {
-    if (!e.isTrusted || (t === "keydown" && e.key !== "Enter")) return;
-    armed = false; window.__iaOwner(); }, true);
+  const key = "KEY", get = window.fetch, send = HTMLFormElement.prototype.submit;
+  const beacon = Navigator.prototype.sendBeacon, xhr = XMLHttpRequest.prototype.send;
+  let armed = false, leaving = false;
+  Object.defineProperty(window, "__iaArm", { value: (k, on) => { if (k === key) armed = on; } });
+  const stop = () => {
+    if (!armed) return false;
+    try { window.__iaBlocked(); } catch { /* the page removed it; still blocked */ }
+    return true;
+  };
   window.addEventListener("submit", (e) => {
     if (stop()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-  const send = HTMLFormElement.prototype.submit;
   HTMLFormElement.prototype.submit = function () { if (!stop()) send.call(this); };
+  window.addEventListener("pagehide", () => { leaving = true; }, true);
+  window.addEventListener("pageshow", () => { leaving = false; }, true);
+  window.fetch = (...a) => armed && leaving
+    ? Promise.reject(new TypeError("Failed to fetch")) : get.apply(window, a);
+  Navigator.prototype.sendBeacon = function (...a) {
+    return armed && leaving ? false : beacon.apply(this, a); };
+  XMLHttpRequest.prototype.send = function (...a) {
+    if (!(armed && leaving)) xhr.apply(this, a); };
 })()"""
-ARM = "(on) => window.__iaArm && window.__iaArm(on)"
-BANNER = r"""(why) => {
-  if (document.getElementById("ia-stopped")) return;
-  const b = document.createElement("div");
-  b.id = "ia-stopped"; b.setAttribute("role", "alert");
-  b.textContent = `Internship Agent stopped filling: ${why}. Check whether anything was sent, `
-    + "then finish the form yourself.";
+ARM = "([key, on]) => window.__iaArm && window.__iaArm(key, on)"
+VALUES = """(ids) => ids.map((id) => {
+  const e = document.querySelector(`[data-ia="${id}"]`); return e ? e.value : ""; })"""
+# Information only: the page could remove it, and clicks go through it.
+BAR = r"""([text, colour]) => {
+  let b = document.getElementById("ia-bar");
+  if (!text) return b && b.remove();
+  if (!b) {
+    b = document.createElement("div"); b.id = "ia-bar"; b.setAttribute("role", "status");
+    document.documentElement.append(b);
+  }
+  if (b.textContent === text) return;
+  b.textContent = text;
   b.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:12px;"
-    + "background:#dc2626;color:#fff;font:16px sans-serif;pointer-events:none";
-  document.documentElement.append(b);
+    + `background:${colour};color:#fff;font:16px sans-serif;pointer-events:none`;
 }"""
+# The tool's own tab. Returned as a handle to this one document, so nothing else can answer for it.
+CONTROL = r"""() => {
+  document.body.style.cssText =
+    "font:18px/1.5 sans-serif;max-width:640px;margin:48px auto;padding:0 16px";
+  const h = document.createElement("h1"), p = document.createElement("p");
+  const b = document.createElement("button");
+  p.setAttribute("role", "status");
+  b.style.cssText = "font:inherit;padding:12px 20px";
+  document.body.append(h, p, b);
+  let shown = "", wanted = null, next = null;
+  b.addEventListener("click", (e) => {
+    if (e.isTrusted) { wanted = next; b.disabled = true; } });
+  return {
+    take: () => { const w = wanted; wanted = null; return w; },
+    show: ([title, text, button, then]) => {
+      if (shown === title + text) { b.disabled = !button; return; }
+      shown = title + text; next = then;
+      document.title = `Internship Agent: ${title}`;
+      h.textContent = title; p.textContent = text;
+      b.textContent = button; b.hidden = b.disabled = !button;
+    } };
+}"""
+TAB = 'the "Internship Agent" tab'
 GREEN, ORANGE, RED = "#16a34a", "#f59e0b", "#dc2626"
+BLUE, BROWN = "#1d4ed8", "#b45309"  # of the bar: white text is readable on them
 
 
 @dataclass
@@ -151,49 +193,58 @@ class Plan:
 
 
 class Guard:
-    """Tells what the page does by itself from what the owner does. Armed by the tool's typing,
-    disarmed by the owner's click or Enter; in between, nothing may be sent."""
+    """Blocks what the page sends, from the first thing the tool types until the owner allows it
+    in the control tab. It cannot tell a click of the owner's from the page's own doing, so no
+    event on the page changes it. Changed only between passes, so never while the tool types."""
 
     def __init__(self, rep: FillReport) -> None:
-        self.rep, self.armed, self.release = rep, False, False
-        self.answers: set[str] = set()  # what was typed, to recognise it in a request
+        self.rep, self.armed, self.allowed = rep, False, False
+        self.key = secrets.token_hex(16)
+        # (frame, field) -> what the tool typed and what is there now, to recognise it in a request
+        self.answers: dict[tuple[Any, str], tuple[str, str]] = {}
         self.frames: list[Any] = []  # where it was typed
 
     def install(self, ctx: Any) -> None:
-        ctx.expose_binding("__iaOwner", lambda source: self.owner())
-        ctx.expose_binding("__iaBlocked", lambda source: self.stop(
-            "the page tried to submit the form by itself, which was blocked"))  # fmt: skip
-        ctx.add_init_script(GUARD)
+        self.ctx = ctx
+        ctx.expose_binding("__iaBlocked", lambda source: self.stop("a form submission was blocked"))
+        ctx.add_init_script(GUARD.replace("KEY", self.key))
         ctx.route("**/*", self.request)
-
-    def owner(self) -> None:
-        self.armed, self.release = False, True
 
     def stop(self, why: str) -> None:
         self.rep.stopped = self.rep.stopped or why
 
-    def arm(self, frame: Any, answer: str = "") -> None:
-        """Before each thing typed or attached."""
+    def arm(self, frame: Any, field_id: str, answer: str = "") -> None:
+        """Before each thing typed or attached: the network first, then every frame."""
         if frame not in self.frames:
             self.frames.append(frame)
-        if len(answer.strip()) >= 4:  # "Yes" is in too many requests to mean anything
-            self.answers.add(answer.strip())
+        if answer:
+            self.answers[frame, field_id] = (answer, answer)
         if not self.armed:
-            self.armed, self.release = True, False
-            self._tell(frame.page, True)
+            self.armed = True
+            self._tell()
 
-    def settle(self, page: Any) -> None:
-        """The owner clicked in one frame: the others may submit too."""
-        if self.release:
-            self._tell(page, False)
+    def allow(self, on: bool) -> None:
+        """The owner's choice in the control tab."""
+        self.allowed, self.armed = on, not on
 
-    @staticmethod
-    def _tell(page: Any, on: bool) -> None:
+    def settle(self) -> None:
+        """Each pass: frames that loaded since the last one, and answers the owner corrected."""
         from playwright.sync_api import Error
 
-        for f in page.frames:
-            with suppress(Error):  # a frame that is loading; `request` still covers it
-                f.evaluate(ARM, on)
+        self._tell()
+        for frame in self.frames:
+            ids = [i for f, i in self.answers if f is frame]
+            with suppress(Error):  # the frame is gone or loading: what was typed still counts
+                for i, now in zip(ids, frame.evaluate(VALUES, ids), strict=True):
+                    self.answers[frame, i] = (self.answers[frame, i][0], now)
+
+    def _tell(self) -> None:
+        from playwright.sync_api import Error
+
+        for page in self.ctx.pages:
+            for f in page.frames:
+                with suppress(Error):  # a frame that is loading; `request` still covers it
+                    f.evaluate(ARM, [self.key, self.armed])
 
     def request(self, route: Any) -> None:
         from playwright.sync_api import Error
@@ -206,20 +257,25 @@ class Guard:
                 route.continue_()
 
     def _sends(self, r: Any) -> bool:
-        """Whether this request must not leave. Also notes a page that only moves by itself."""
+        """Whether this request must not leave. Also notes a page that only moves."""
         if r.is_navigation_request() and r.method != "GET":
-            self.stop("the page tried to post the form by itself, which was blocked")
+            self.stop("a form post was blocked")
             return True
         body = (r.post_data_buffer or b"").decode("utf-8", "replace")
         sent = f"{r.url}\n{body}"
         sent = f"{sent}\n{unquote_plus(sent)}".replace("\r\n", "\n")
-        forms = ([a, json.dumps(a)[1:-1], json.dumps(a, ensure_ascii=False)[1:-1]]
-                 for a in self.answers)  # fmt: skip
-        if sum(any(x in sent for x in f) for f in forms) >= 2:
-            self.stop("the page tried to send your answers by itself, which was blocked")
+
+        def carried(a: str) -> bool:  # "Yes" is in too many requests to mean anything
+            return len(a) >= 4 and any(x in sent for x in (
+                a, json.dumps(a)[1:-1], json.dumps(a, ensure_ascii=False)[1:-1]))  # fmt: skip
+
+        found = {next((a for a in both if carried(a.strip())), "")
+                 for both in self.answers.values()}  # fmt: skip
+        if len(found - {""}) >= 2:
+            self.stop("a request with your answers was blocked")
             return True
         if r.is_navigation_request() and self._ours(r):
-            self.stop("the page moved to another address by itself")
+            self.stop("the page moved to another address")
         return False
 
     def _ours(self, r: Any) -> bool:
@@ -229,6 +285,59 @@ class Guard:
             return r.frame in self.frames or r.frame.parent_frame is None
         except Error:  # a new tab
             return True
+
+
+class Control:
+    """The tool's own tab, with the only button that lets the website send. The website has no way
+    to reach another tab's page, and the tool only reads whether the owner pressed the button."""
+
+    def __init__(self, ctx: Any, page: Any) -> None:
+        self.ctx = ctx
+        self._draw(page)
+
+    def _draw(self, page: Any) -> None:
+        self.page, self.panel = page, page.evaluate_handle(CONTROL)
+
+    def pressed(self) -> str | None:
+        from playwright.sync_api import Error
+
+        try:
+            return self.panel.evaluate("(p) => p.take()")
+        except Error:  # closed, reloaded, or used for another address: that is not a yes
+            with suppress(Error):
+                self.page.close()
+            with suppress(Error):  # the whole browser is closing
+                self._draw(self.ctx.new_page())
+            return None
+
+    def show(self, guard: Guard) -> None:
+        stopped = guard.rep.stopped
+        if guard.allowed:
+            state = ("Sending is allowed", "The website can send anything on its page now, at any "
+                     "moment. The tool types nothing meanwhile.", "Protect again" if stopped else
+                     "Protect again and continue filling", "protect")  # fmt: skip
+        elif guard.armed:
+            state = ("Protected", "The tool blocks the usual ways the website could send the form, "
+                     "also when you click Submit or Next. It does not hold back the resume: some "
+                     "websites upload it as soon as it is attached. When you have checked every "
+                     "answer, allow sending here, then click the website's own button. From then on "
+                     "the website can send anything on its page, even before you click.",
+                     "Allow this website to send", "allow")  # fmt: skip
+        else:
+            state = ("Not started", "The tool has typed nothing yet, and the website works as "
+                     "usual.", "", "")  # fmt: skip
+        self.panel.evaluate("(p, state) => p.show(state)", list(state))
+
+
+def _bar(guard: Guard) -> list[str]:
+    if guard.allowed:
+        return ["Sending is allowed: this website can send anything on this page.", BROWN]
+    if why := guard.rep.stopped:
+        return [f"Internship Agent stopped filling: {why}. Check whether anything was sent, then "
+                f"finish the form yourself. To send it, first allow it in {TAB}.", RED]  # fmt: skip
+    if guard.armed:
+        return [f"Protected: check your answers. To send, first allow it in {TAB}.", BLUE]
+    return ["", ""]
 
 
 def _key(label: str) -> str:
@@ -314,7 +423,7 @@ def _control(frame: Any, c: dict[str, Any], plan: Plan, guard: Guard) -> None:
     if c["type"] == "file":
         if re.search(r"resume|r[ée]sum[ée]|\bcv\b", q.text, re.I) and not re.search(
                 r"cover|transcript", q.text, re.I) and not rep.resume:  # fmt: skip
-            guard.arm(frame)
+            guard.arm(frame, c["id"])
             at.set_input_files({"name": plan.resume_name, "mimeType": "application/pdf",
                                 "buffer": plan.resume})  # fmt: skip
             rep.resume = True
@@ -336,12 +445,12 @@ def _control(frame: Any, c: dict[str, Any], plan: Plan, guard: Guard) -> None:
     if answer and typed:
         if c["options"]:
             if answer in c["options"]:
-                guard.arm(frame, answer)
+                guard.arm(frame, c["id"], answer)
                 at.select_option(label=answer)
                 rep.filled.append(q.text)
                 return mark(GREEN, "Internship Agent: check this")
         else:
-            guard.arm(frame, answer)
+            guard.arm(frame, c["id"], answer)
             at.fill(answer)
             rep.filled.append(q.text)
             return mark(GREEN, "Internship Agent: check this")
@@ -354,7 +463,7 @@ def _control(frame: Any, c: dict[str, Any], plan: Plan, guard: Guard) -> None:
 
 def run(cfg: Config, app_id: int, *, headless: bool = False,
         after_pass: Callable[[Any, FillReport], bool] | None = None) -> FillReport:  # fmt: skip
-    """Open the form and keep filling until the owner closes the browser. `after_pass` (tests)
+    """Open the form and keep filling until the owner closes its tabs. `after_pass` (tests)
     returns True to stop."""
     from playwright.sync_api import Error, sync_playwright
 
@@ -366,26 +475,34 @@ def run(cfg: Config, app_id: int, *, headless: bool = False,
                 cfg.data_dir / "browser", channel=cfg.apply.browser_channel, headless=headless,
                 no_viewport=True, service_workers="block")  # fmt: skip  (they hide requests)
             guard.install(ctx)
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.goto(plan.url, wait_until="domcontentloaded")
-            while ctx.pages:
-                for tab in list(ctx.pages):
+            control = Control(ctx, ctx.pages[0] if ctx.pages else ctx.new_page())
+            control.show(guard)
+            ctx.new_page().goto(plan.url, wait_until="domcontentloaded")
+
+            def tabs() -> list[Any]:
+                return [p for p in ctx.pages if p is not control.page]
+
+            while tabs():
+                if pressed := control.pressed():
+                    guard.allow(pressed == "allow")
+                guard.settle()
+                for tab in tabs():
                     try:
-                        guard.settle(tab)
-                        if not rep.stopped:
+                        if not rep.stopped and not guard.allowed:
                             fill_page(tab, plan, guard)
-                        if rep.stopped:
-                            tab.evaluate(BANNER, rep.stopped)
+                        tab.evaluate(BAR, _bar(guard))
                     except Error:
                         pass  # the page is loading or was closed; the next pass reads it again
-                if after_pass and ctx.pages and after_pass(ctx.pages[0], rep):
-                    ctx.close()
+                with suppress(Error):  # closed just now: `pressed` opens it again
+                    control.show(guard)
+                if after_pass and tabs() and after_pass(tabs()[0], rep):
                     break
                 try:
-                    if ctx.pages:
-                        ctx.pages[0].wait_for_timeout(1000)
+                    if tabs():
+                        tabs()[0].wait_for_timeout(1000)
                 except Error:
                     pass
+            ctx.close()
     except Error as e:
         if not rep.filled:
             text = str(e).splitlines()[0][:200]

@@ -212,7 +212,7 @@ export default function ApplicationView({ params }: { params: Promise<{ id: stri
             <p className="text-xs text-muted-foreground">
               Approving covers exactly this PDF ({sha.slice(0, 8)}).{" "}
               <a href={resumeUrl(d.id, sha)} target="_blank" rel="noopener noreferrer" className="underline">Open it in a new tab</a>. Nothing is
-              submitted: you click Submit on the form. Some job sites upload the resume as soon as it is attached to the form.
+              submitted: you allow sending in the browser&apos;s Internship Agent tab, then click Submit on the form. Some job sites upload the resume as soon as it is attached to the form.
             </p>
           </>
         )}

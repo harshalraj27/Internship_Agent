@@ -124,7 +124,8 @@ def approve(app_id: int) -> None:
     except pipeline.ApplyError as e:
         return _fail(e)
     console.print(f"approved. `ia apply fill {app_id}` opens the form and attaches this resume "
-                  "(some portals upload it at once); you click Submit.")  # fmt: skip
+                  "(some portals upload it at once); you allow sending in the browser's "
+                  "Internship Agent tab, then click Submit.")  # fmt: skip
 
 
 @apply_app.command()
