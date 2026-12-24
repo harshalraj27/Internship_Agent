@@ -6,6 +6,10 @@ data/
 config/settings.toml
 *.token.json
 client_secret*.json
+# databases outside data/ (scratch copies can hold personal data)
+*.db
+*.db-*
+*.sqlite*
 
 # --- python ---
 __pycache__/
@@ -14,6 +18,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+.coverage
+.coverage.*
+htmlcov/
 
 # --- node / next ---
 node_modules/
@@ -27,6 +34,11 @@ next-env.d.ts
 .idea/
 Thumbs.db
 .DS_Store
+.claude/settings.local.json
+
+# --- disposable output ---
+*.log
+*.tmp
 
 # Personal project and variant lists (examples are committed)
 config/projects.yaml
