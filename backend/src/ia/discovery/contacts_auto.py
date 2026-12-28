@@ -483,8 +483,11 @@ def propose_due(session: Session, cfg: Config, settings: dict[str, Any], http: h
         DiscoveryFetch.source == "contacts", DiscoveryFetch.fetched_at >= since)))  # fmt: skip
     ids = only or [i for i in session.scalars(select(DiscoveredCompany.company_id).order_by(
         DiscoveredCompany.first_seen_at, DiscoveredCompany.company_id)) if i not in recent]
-    pos = {cid: i for i, cid in enumerate(fit.order(session))}  # best fit first
-    ids = ids if only else sorted(ids, key=lambda i: pos.get(i, len(pos)))
+    if not only:
+        # Without pages there is nothing to look at, so such a company must not use up the limit.
+        pages = set(session.scalars(select(CompanyPage.company_id).distinct()))
+        pos = fit.reading_order(session)
+        ids = sorted((i for i in ids if i in pages), key=lambda i: pos[i])
     out: dict[str, Any] = {"companies": 0, "added": [], "named": 0, "skipped": 0}
     for cid in ids[:limit] if limit is not None else ids:
         if session.scalar(select(CompanyPage.id).where(CompanyPage.company_id == cid)) is None:

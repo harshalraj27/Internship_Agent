@@ -5,8 +5,9 @@ came from a Wellfound application. At least 13 of the 42 went to on-site compani
 an internship needs a visa. The owner approved these changes that night (2026-12-29).
 
 **Choice.**
-- **Reading order** (`discovery/enrich.py`): company pages are read India first, then remote-friendly,
-  then abroad on-site. Same number of requests per run.
+- **Reading order** (`fit.reading_order`): company pages are read, and stored pages searched for
+  addresses, India first, then remote-friendly, then abroad on-site. Same number of requests per run.
+  A company without pages no longer uses up one of the run's contact searches.
 - **IIT founders** (`discovery/iit.py`): a rule finds "IIT Roorkee" or another IIT in stored public
   pages, only next to a founder. It keeps the quote and its URL. It orders the queue (Roorkee first,
   other IITs as a tie-break) and is never added to the score. It is separate from the owner's alumni

@@ -13,9 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ia.core.config import Config
-from ia.core.models import Company, CompanyTarget
+from ia.core.models import Company, CompanyTarget, DiscoveredCompany
 from ia.discovery import iit
 
+READ_ORDER = {"INDIA": 0, "ABROAD_ONSITE": 2}  # remote or unknown: 1 (decision 039)
 MAX_SKILLS = 3  # beyond this, more skills only mean more job text (large companies' boards)
 
 
@@ -63,6 +64,16 @@ def passes_skill_gate(sig: dict[str, Any], min_skills: int) -> bool:
     """The gate `ia daily` applies, without the careers-page exception (needs a contact)."""
     n = len(sig.get("skill_overlap", {}).get("matched", []))
     return n >= min_skills or (n >= 1 and bool(sig.get("_domain", {}).get("target")))
+
+
+def reading_order(session: Session) -> dict[str, tuple[int, int]]:
+    """Sort key per discovered company for reading pages and finding contacts: India first, then
+    best fit first. An unread company has no skills yet, so fit alone left Indian companies
+    behind for weeks."""
+    pos = {cid: i for i, cid in enumerate(order(session))}
+    return {cid: (READ_ORDER.get(bucket or "", 1), pos.get(cid, len(pos))) for cid, bucket in
+            session.execute(select(DiscoveredCompany.company_id,
+                                   DiscoveredCompany.location_bucket))}  # fmt: skip
 
 
 def without_contact(session: Session, cfg: Config, settings: dict[str, Any], *,

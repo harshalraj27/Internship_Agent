@@ -103,3 +103,23 @@ def test_indian_companies_are_read_first(cfg, session):
     with httpx.Client() as http:
         enrich.enrich(session, cfg, http, st, limit=2)
     assert list(dict.fromkeys(seen)) == ["zindia.example", "bremote.example"]
+
+
+def test_contacts_are_looked_for_in_india_first_and_only_where_pages_exist(cfg, session):
+    from ia.discovery import contacts_auto, registry
+
+    from .test_discovery import _settings
+
+    st = _settings(cfg)
+    registry.add(session, cfg, [
+        registry.Found(name=n, source="yc_oss", website=f"https://{n.lower()}.example",
+                       location_bucket=b)
+        for n, b in (("Aremote", "REMOTE_FRIENDLY"), ("Munread", "INDIA"),
+                     ("Zindia", "INDIA"))])  # fmt: skip
+    for cid in ("aremote", "zindia"):
+        session.add(CompanyPage(company_id=cid, kind="product", status="approved",
+                                content_hash=cid, url=f"https://{cid}.example/",
+                                text=f"Write to founders@{cid}.example"))
+    session.flush()
+    r = contacts_auto.propose_due(session, cfg, st, None, limit=1)
+    assert r["added"] == ["zindia: founders@zindia.example"]
