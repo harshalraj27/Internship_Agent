@@ -80,7 +80,7 @@ def _repos(api: github._Api, org: str, languages: set[str], now: datetime) -> di
 def _search(api: github._Api, org: str, extra: str, pause: float) -> list[dict[str, Any]]:
     time.sleep(pause)  # search has its own limit per minute
     q = f"org:{org} is:issue is:open no:assignee -linked:pr archived:false {extra}".strip()
-    return api.get(f"/search/issues?q={quote_plus(q)}&sort=updated&per_page=50")[1]["items"]
+    return api.get(f"/search/issues?q={quote_plus(q)}&sort=updated&per_page=100")[1]["items"]
 
 
 def for_org(api: github._Api, c: Company, org: str, languages: set[str], contact: str, *,

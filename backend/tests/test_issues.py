@@ -96,9 +96,9 @@ def test_another_organisation_is_never_shown_as_the_companys(session, acme):
 
 
 @respx.mock
-def test_the_rate_limit_stops_it_with_a_message(session, acme):
-    respx.get(url__startswith=API).mock(return_value=httpx.Response(
-        403, headers={"x-ratelimit-remaining": "0"}))
+@pytest.mark.parametrize("header", [{"x-ratelimit-remaining": "0"}, {"retry-after": "60"}])
+def test_a_rate_limit_stops_it_with_a_message(session, acme, header):
+    respx.get(url__startswith=API).mock(return_value=httpx.Response(403, headers=header))
     with pytest.raises(github.RateLimited, match="rate limit"):
         run(session, acme)
 

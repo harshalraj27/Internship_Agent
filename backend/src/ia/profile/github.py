@@ -257,7 +257,9 @@ class _Api:
             self.not_modified += 1
             return 304, cached["body"]
         if r.status_code in (403, 429) and (
-            r.headers.get("x-ratelimit-remaining") == "0" or r.status_code == 429
+            r.headers.get("x-ratelimit-remaining") == "0"
+            or r.status_code == 429
+            or "retry-after" in r.headers  # GitHub's second limit, on bursts
         ):
             raise RateLimited(_rate_limit_message(r))
         if r.status_code == 404:
