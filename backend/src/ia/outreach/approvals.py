@@ -221,7 +221,8 @@ def _request_body(cfg: Config, s: Session, o: Outreach, n: dict[str, Any], full:
         f"Reply APPROVE {full[:8]}, SKIP, or REVISE: <notes>",
         "",
         "Put the command alone on the first line, above the quoted text. "
-        f"Valid for {st['valid_hours']} h. Approved emails go out {w0}-{w1} IST only and count "
+        f"Valid for {st['valid_hours']} h. Approved emails go out {w0}-{w1} IST only, in the "
+        "recipient's morning where it is known, and count "
         f"toward the daily cap ({queue.sent_today(s, cfg, now)}/{cfg.outreach.daily_cap} "
         "sent today). You can also approve it on the dashboard.",
     ]

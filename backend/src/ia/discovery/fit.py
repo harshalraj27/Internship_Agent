@@ -81,6 +81,8 @@ def without_contact(session: Session, cfg: Config, settings: dict[str, Any], *,
     for t, c in sorted(rows, key=lambda r: key(r[0])):
         if not above_cutoff(t, threshold) or c.id.lower() in done or c.name.lower() in done:
             continue
+        if abroad_onsite(signals(t)):  # not queued either, so no address is needed
+            continue
         if passes_skill_gate(signals(t), min_skills) and not daily.good_contacts(
                 session, cfg, c.id, settings):  # fmt: skip
             yield t, c

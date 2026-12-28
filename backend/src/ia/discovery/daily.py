@@ -162,7 +162,8 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
 
     out: dict[str, Any] = {"queued": [], "no_contact": [], "below_threshold": 0,
                            "no_skill_match": 0, "one_skill_only": [],
-                           "off_topic_contact": [], "room": 0}  # fmt: skip
+                           "off_topic_contact": [], "abroad_onsite": 0,
+                           "room": 0}  # fmt: skip
     if dry_run:
         out["candidates"] = []
     n = out["room"] = room(session, cfg)
@@ -181,6 +182,9 @@ def queue_targets(session: Session, cfg: Config, threshold: float, *, min_skills
             out["below_threshold"] += 1
             continue
         if c.id.lower() in done or c.name.lower() in done:
+            continue
+        if fit.abroad_onsite(fit.signals(t)):
+            out["abroad_onsite"] += 1  # never queued by itself (decision 039); the owner still can
             continue
         n_skills = len(skills_matched(t))
         if n_skills == 0 < min_skills:

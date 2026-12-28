@@ -152,6 +152,21 @@ def test_skill_gate_two_skills_or_one_with_domain_or_careers_page(dcfg, session)
     assert sorted(x.split(":")[0] for x in r["one_skill_only"]) == ["one", "unknown"]
 
 
+def test_on_site_abroad_is_never_queued_or_searched_by_itself(dcfg, session):
+    """Decision 039. It stays in the lists, and the owner can still queue it by hand."""
+    st = dsettings.load(dcfg)
+    for name, bucket in (("Here", "INDIA"), ("Far", "ABROAD_ONSITE")):
+        for suffix in ("", "2"):  # "2": no address known yet
+            t = session.get(CompanyTarget, company(session, dcfg, name + suffix, ("python", "llm")))
+            t.signals_json = json.dumps({**json.loads(t.signals_json), "_discovery": {"items": [
+                {"name": "location", "value": 0, "note": bucket}]}})  # fmt: skip
+        contact(session, name.lower(), f"jobs@{name.lower()}.example")
+    r = daily.queue_targets(session, dcfg, 55, min_skills=2, settings=st, dry_run=True)
+    assert [c["company"] for c in r["candidates"]] == ["here"] and r["abroad_onsite"] == 2
+    todo = fit.without_contact(session, dcfg, st, threshold=55, min_skills=2)
+    assert [c.id for _, c in todo] == ["here2"]
+
+
 # ---------------------------------------------------------------- domain classification
 
 
