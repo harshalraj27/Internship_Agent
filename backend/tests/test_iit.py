@@ -75,7 +75,7 @@ def test_the_scout_stores_the_founder_without_changing_the_score(cfg, session):
                                 for n in ("Nuco", "Xico")])  # fmt: skip
     for cid, school in (("nuco", "IIT Roorkee"), ("xico", "Some College")):
         session.add(CompanyPage(company_id=cid, kind="product", status="approved",
-                                url=f"https://www.ycombinator.com/companies/{cid}", content_hash=cid,
+                                content_hash=cid, url=f"https://www.ycombinator.com/companies/{cid}",
                                 text=f"Python APIs.\nActive Founders\nA B\nFounder\n{school}"))
     session.flush()
     targets.compute(session, cfg)

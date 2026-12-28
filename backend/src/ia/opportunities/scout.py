@@ -475,8 +475,9 @@ def process_all(
     prof = scoring.load_profile(session, cfg)
     settings = scoring.load_settings(cfg)
     opps = session.scalars(select(Opportunity).where(Opportunity.status != "CLOSED")).all()
-    # The free API has a daily budget: India first, then the newest postings.
+    # The free API has a daily budget: India, then remote anywhere, then the newest postings.
     for opp in sorted(opps, key=lambda o: (not roles.is_india(o.location),
+                                           not roles.is_remote_unspecified(o.location),
                                            -(o.posted_on or o.first_seen_at.date()).toordinal())):
         r = process(session, cfg, opp, prof, settings, backends=backends, client=client)
         rep.extraction[r.extraction] += 1

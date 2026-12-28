@@ -64,7 +64,8 @@ class ApplyConfig(BaseModel):
     min_score: float = 60  # `ia daily` prepares jobs at or above this fit score
     per_day: int = 3  # new applications started per run
     # False: a job outside India is prepared by itself only if it is remote with no country named or
-    # its JD offers visa sponsorship. Others stay listed; shortlist one and it is prepared too.
+    # its JD offers visa sponsorship. Others stay listed with their Prepare button, also when
+    # shortlisted (decision 039).
     abroad: bool = False
     max_waiting: int = 9  # stop starting new ones while this many wait for the owner
     # True: the app runs `claude -p` (the owner's Claude plan, no tools) on its own batches.

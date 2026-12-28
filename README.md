@@ -365,8 +365,8 @@ exist as `ia apply list|show|start|prepare|approve|fill|status`.
 
 **Automatic preparation** is off by default. Set `enabled = true` under `[apply]` in
 `config/settings.toml` to let `ia daily` and `ia apply prepare` also start the best new jobs, up to 3 per
-run: jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
-([decision 034](docs/decisions/034-fit-evidence-and-automatic-preparation.md)). While it is off:
+run, your shortlist first: jobs in India, remote jobs, and jobs that offer visa sponsorship
+([decision 039](docs/decisions/039-india-first-and-better-targets.md)). While it is off:
 
 - applications you started still move on;
 - `ia apply prepare --new` is the exception for one run, and asks before it starts anything;

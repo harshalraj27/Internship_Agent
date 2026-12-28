@@ -37,7 +37,7 @@ from ia.core.models import (
     Outreach,
     utcnow,
 )
-from ia.opportunities import roles
+from ia.opportunities import roles, scoring
 from ia.opportunities.scout import stored_text
 from ia.outreach import compose, queue
 from ia.profile import tailor
@@ -77,22 +77,25 @@ def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult
     """Every (rule, reason) that keeps a job from being prepared without the owner asking: an
     unknown that decides everything. The job stays in the list with its Prepare button. A
     shortlisted job is held back only by a condition its posting names, which the owner may not
-    have seen when choosing it."""
+    have seen when choosing it, or for being abroad with no visa offered (decision 039)."""
     unsure = {r["rule"] for r in json.loads(el.reasons_json) if r["verdict"] == "UNCERTAIN"}
     out = []
     if unsure.intersection(CONDITIONS):
         out.append(("condition", "the posting names a condition you may not meet"))
+    home = roles.is_india(o.location) or roles.is_remote_unspecified(o.location)
+    if not (cfg.apply.abroad or home or "visa_offered" in unsure):
+        out.append(("abroad", "outside India, and the posting does not promise visa sponsorship"))
     if o.status == "SHORTLISTED":
         return out
     if m.score < cfg.apply.min_score:
         out.append(("min_score", f"scores {m.score:g}, below {cfg.apply.min_score:g}"))
     if el.is_research:
         out.append(("research", "a research internship (excluded in your preferences)"))
-    if not json.loads(m.matched_json):
+    if json.loads(m.dims_json).get("skill_overlap", {}).get("note") == scoring.NOT_READ:
+        out.append(("not_read", "its description has not been read yet"))
+    elif not json.loads(m.matched_json) and (json.loads(m.missing_json) or not home):
+        # In India or remote, a posting that asks for no skill at all is not a mismatch.
         out.append(("no_skills", "no skill you have was found in the posting"))
-    if not (cfg.apply.abroad or roles.is_india(o.location) or "visa_offered" in unsure
-            or roles.is_remote_unspecified(o.location)):  # fmt: skip
-        out.append(("abroad", "outside India, and the posting does not promise visa sponsorship"))
     return out
 
 

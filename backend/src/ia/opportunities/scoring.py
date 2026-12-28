@@ -28,6 +28,7 @@ from ia.core.hashing import hash_json
 from ia.core.models import BulletClaim, Claim, ClaimCaveat, ClaimSkill, VariantBullet
 from ia.opportunities import roles
 
+NOT_READ = "JD not extracted yet"  # skill_overlap note while no reader has seen the text
 DIMENSIONS = ("skill_overlap", "project_relevance", "role_alignment", "experience", "preference")
 _YEARS = re.compile(r"\b(\d{1,2})\+?\s*(?:years?|yrs)\b[^.\n]{0,40}\bexperience\b", re.I)
 
@@ -193,7 +194,7 @@ def assess(
             dims["skill_overlap"] = {"score": 0.5, "note": "no skills extracted"}
     else:
         units = []
-        dims["skill_overlap"] = {"score": 0.5, "note": "JD not extracted yet"}
+        dims["skill_overlap"] = {"score": 0.5, "note": NOT_READ}
 
     # project relevance + top claims
     proj = prof.project_skills()
