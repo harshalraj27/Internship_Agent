@@ -6813,6 +6813,16 @@
             "type": "string",
             "title": "Zone"
           },
+          "iit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IitFounder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "alumni": {
             "type": "boolean",
             "title": "Alumni"
@@ -6872,6 +6882,7 @@
           "reach_label",
           "rungs",
           "zone",
+          "iit",
           "alumni",
           "alumni_note",
           "snoozed_until",
@@ -7276,6 +7287,29 @@
           "reason"
         ],
         "title": "HideIn"
+      },
+      "IitFounder": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "quote",
+          "url"
+        ],
+        "title": "IitFounder"
       },
       "ImportOut": {
         "properties": {

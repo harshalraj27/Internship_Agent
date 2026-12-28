@@ -2414,6 +2414,7 @@ export interface components {
             rungs: components["schemas"]["RungOut"][];
             /** Zone */
             zone: string;
+            iit: components["schemas"]["IitFounder"] | null;
             /** Alumni */
             alumni: boolean;
             /** Alumni Note */
@@ -2545,6 +2546,15 @@ export interface components {
             hidden: boolean;
             /** Reason */
             reason: string;
+        };
+        /** IitFounder */
+        IitFounder: {
+            /** Value */
+            value: string;
+            /** Quote */
+            quote: string;
+            /** Url */
+            url: string;
         };
         /** ImportOut */
         ImportOut: {

@@ -66,6 +66,12 @@ class SkillChip(BaseModel):
     project_names: list[str]
 
 
+class IitFounder(BaseModel):
+    value: str  # "IIT Roorkee" | "IIT"
+    quote: str  # verbatim, from `url`
+    url: str
+
+
 class FitSignal(BaseModel):
     key: str
     value: float  # 0..1
@@ -93,6 +99,7 @@ class FitOut(BaseModel):
     reach_label: str
     rungs: list[RungOut]
     zone: str
+    iit: IitFounder | None  # found on a public page; the alumni tick below is the owner's
     alumni: bool
     alumni_note: str | None
     snoozed_until: str | None
@@ -213,6 +220,7 @@ def make_router(cfg: Config) -> APIRouter:
                      for k in SIGNALS if isinstance(sig.get(k), dict)],
             reach=r.level, reach_label=reach.LEVEL_LABEL[r.level],
             rungs=[RungOut(**vars(x)) for x in r.rungs], zone=reach.zone(f, r.level),
+            iit=sig.get("_iit"),
             alumni=bool(st and st.alumni), alumni_note=st.alumni_note if st else None,
             snoozed_until=st.snoozed_until.isoformat() if st and st.snoozed_until else None,
             snooze_followups=bool(st and st.snoozed_until and st.snooze_followups),
