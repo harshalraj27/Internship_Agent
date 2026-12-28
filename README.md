@@ -295,7 +295,14 @@ the application tables.
 rank, enrich, domains, contacts, deeper contact search, queue, one batch, and a "Batch ready" email
 to the owner. It never contacts anyone else. A company is queued only if it passes the skill and
 contact gates in `scoring.yaml` and `discovery.yaml`, and only while there is room under the daily
-cap. `uv run ia daily --dry-run` lists the candidates with reasons and stores nothing.
+cap. Indian companies are read first, a founder from IIT Roorkee puts a company at the front, and
+on-site companies abroad are left for you to queue by hand
+([decision 039](docs/decisions/039-india-first-and-better-targets.md)). `uv run ia daily --dry-run`
+lists the candidates with reasons and stores nothing.
+
+`uv run ia issues` lists open issues in those companies' public code that you could fix before writing
+to them. It only reads GitHub and posts nothing. Check the comments before you start: someone may
+already be on it.
 
 ```powershell
 uv run ia opp list
@@ -503,8 +510,10 @@ Without `--no-drafts`, importing an email batch also creates Gmail drafts if Gma
 
 ### Sending safeguards (`outreach/send.py`)
 
-- Waits for the undo period (60 seconds) and the send window (09:00–21:00 IST). The CLI skips only
-  the undo period, because the owner has just typed the hash.
+- Waits for the undo period (60 seconds) and the send window (09:00–21:00 IST). Inside the window it
+  also waits for the recipient's morning when the company's place is known, for a day at most
+  ([decision 039](docs/decisions/039-india-first-and-better-targets.md)). The CLI skips the undo period
+  and that last wait, because the owner has just typed the hash.
 - Daily cap: 5 by default, shared by all kinds, set by `outreach.daily_cap`.
 - Re-reads the Gmail draft. Any edit after approval voids it and the email returns to DRAFTED.
 - Rechecks contact status, cool-down, validator errors and claim status.
