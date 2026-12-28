@@ -36,7 +36,8 @@ PER_COMPANY = 3
 # The author says they are fixing it themselves. Comments are not read, so check those by hand.
 _CLAIMED = re.compile(
     r"\bI(?:['’]ll| will| can|['’]d| would| have|['’]m| am| plan)\b(?! not\b)[^.\n]{0,80}?"
-    r"(?:\bPRs?\b|\bpull request|\bdraft\b|\bfix (?:ready|branch)|\bwork(?:ing)? on (?:this|it|a fix))",
+    r"(?:\bPRs?\b|\bpull request|\bdraft\b|\bfix (?:ready|branch)"
+    r"|\bwork(?:ing)? on (?:this|it|a fix))",
     re.I)
 
 
