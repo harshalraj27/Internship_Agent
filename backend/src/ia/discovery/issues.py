@@ -2,10 +2,10 @@
 (decision 039). Read-only GitHub API calls about public repositories; nothing is posted, and
 nothing about the owner is sent. Issue titles are untrusted text: shown, never followed.
 
-Kept: open, nobody assigned, no pull request linked, in a repository that is active and written
-in a language the owner has a CONFIRMED claim for. First the ones maintainers labelled for
-newcomers, then recent ones a maintainer opened. The organisation must be the company's own:
-its login looks like the company's name, or its profile links to the company's site.
+Kept: open, nobody assigned, no pull request linked or promised by the author, in a repository
+that is active and written in a language the owner has a CONFIRMED claim for. First the ones
+maintainers labelled for newcomers, then recent ones a maintainer opened. The organisation must be
+the company's own: its login looks like the company's name, or its profile links to its site.
 """
 
 from __future__ import annotations
@@ -33,6 +33,11 @@ LABELS = ("good first issue", "good-first-issue", "help wanted", "help-wanted")
 MAINTAINER = ("OWNER", "MEMBER", "COLLABORATOR")
 ACTIVE = timedelta(days=90)  # repository pushed, or an unlabelled issue opened, within this
 PER_COMPANY = 3
+# The author says they are fixing it themselves. Comments are not read, so check those by hand.
+_CLAIMED = re.compile(
+    r"\bI(?:['’]ll| will| can|['’]d| would| have|['’]m| am| plan)\b(?! not\b)[^.\n]{0,80}?"
+    r"(?:\bPRs?\b|\bpull request|\bdraft\b|\bfix (?:ready|branch)|\bwork(?:ing)? on (?:this|it|a fix))",
+    re.I)
 
 
 @dataclass
@@ -88,7 +93,8 @@ def for_org(api: github._Api, c: Company, org: str, languages: set[str], contact
         for i in rows:
             r = repos.get(i["repository_url"].split("/repos/", 1)[1].lower())
             reason = why(i)
-            if r is not None and reason and len(found) < PER_COMPANY:
+            if r is not None and reason and len(found) < PER_COMPANY and \
+                    not _CLAIMED.search(i["body"] or ""):  # fmt: skip
                 found.setdefault(i["html_url"], Issue(
                     c.id, c.name, i["title"], i["html_url"], reason, r["language"],
                     r["stargazers_count"], i["comments"], i["created_at"][:10], contact))

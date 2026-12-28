@@ -26,9 +26,10 @@ def repo(name, language="Python", pushed="2026-12-20T00:00:00Z", **kw):
             "archived": False, "stargazers_count": 7, **kw}  # fmt: skip
 
 
-def issue(name, n, labels=(), by="NONE"):
-    return {"repository_url": f"{API}/repos/{name}", "html_url": f"https://github.com/{name}/issues/{n}",
-            "title": f"Issue {n}", "labels": [{"name": x} for x in labels], "comments": 0,
+def issue(name, n, labels=(), by="NONE", body=None):
+    return {"repository_url": f"{API}/repos/{name}", "title": f"Issue {n}", "body": body,
+            "html_url": f"https://github.com/{name}/issues/{n}",
+            "labels": [{"name": x} for x in labels], "comments": 0,
             "created_at": "2026-12-01T00:00:00Z", "author_association": by}  # fmt: skip
 
 
@@ -100,3 +101,16 @@ def test_the_rate_limit_stops_it_with_a_message(session, acme):
         403, headers={"x-ratelimit-remaining": "0"}))
     with pytest.raises(github.RateLimited, match="rate limit"):
         run(session, acme)
+
+
+@pytest.mark.parametrize("body, taken", [
+    ("I have a working draft of this and will open it as a draft PR for discussion.", True),
+    ("I'd like to work on this if the approach sounds right.", True),
+    ("Happy to help. I can open a pull request for either.", True),
+    ("I'm not working on this, so it's open for anyone to pick up.", False),
+    ("I can test a fix on two machines.", False),
+    ("The draft PR template is out of date.", False),
+    (None, False),
+])  # fmt: skip
+def test_an_issue_its_author_is_fixing_is_not_offered(body, taken):
+    assert bool(issues._CLAIMED.search(body or "")) is taken

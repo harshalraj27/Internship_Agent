@@ -41,6 +41,7 @@ company's jobs.
 - Newer Keka pages don't show their portal ID, so they stay unread. Companies probed before this change
   are not probed again for Keka.
 - A company's place comes from its listed locations. "Remote" alone gives no time zone, so no wait.
+- The issue finder skips an issue whose author says they are fixing it, but it doesn't read comments.
 - Without `GITHUB_TOKEN`, GitHub allows 60 requests an hour and 10 searches a minute: about 20 companies
   an hour.
 - Whether any of this brings more replies is unknown until emails go out.
