@@ -82,7 +82,10 @@ contacts:
                     help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon,
                     care, customercare, customer, customersupport, developers, dev, api,
                     feedback, grievance, grievances, orders, returns, refunds, partners,
-                    partnerships, investors, ir, admin, demo, root, notifications, alerts]
+                    partnerships, investors, ir, admin, demo, root, notifications, alerts,
+                    # shared inboxes seen on Indian company sites, 2026-12-29
+                    partner, marketing, cs, wecare, grievanceofficer, complaints, escalations,
+                    investor, alliances, bulkorders, bookings, export, events, communications]
   # press@ may be kept (low priority) only when it's the company's only address AND the page
   # invites general contact.
   press_fallback_locals: [press]

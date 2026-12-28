@@ -8,6 +8,10 @@ an internship needs a visa. The owner approved these changes that night (2026-12
 - **Reading order** (`fit.reading_order`): company pages are read, and stored pages searched for
   addresses, India first, then remote-friendly, then abroad on-site. Same number of requests per run.
   A company without pages no longer uses up one of the run's contact searches.
+- **Shared inboxes** (`contacts_auto.is_excluded`): an address made of several words is refused when
+  one of them is an excluded inbox (`billing-support@`, `help-events@`). Words of up to three letters
+  count only alone, because "dev" is also a first name. A few more inbox names were added to
+  `excluded_locals`. Contacts already stored are checked again when a company is picked.
 - **IIT founders** (`discovery/iit.py`): a rule finds "IIT Roorkee" or another IIT in stored public
   pages, only next to a founder. It keeps the quote and its URL. It orders the queue (Roorkee first,
   other IITs as a tie-break) and is never added to the score. It is separate from the owner's alumni

@@ -116,6 +116,19 @@ def test_fraud_terms_also_match_the_page_address(dcfg, session):
     assert ca.off_topic("Careers: a@b.co", st) is None
 
 
+def test_mixed_shared_inboxes_are_excluded_but_people_are_not(dcfg, session):
+    st = dsettings.load(dcfg)
+    cid = company(session, dcfg, "Mix")
+    for local in ("help-events", "billing-support", "customer.care", "partner_support"):
+        c = contact(session, cid, f"{local}@mix.example")
+        assert ca.low_reason(session, c, st) == f"excluded inbox ({local}@)"
+    person = contact(session, cid, "dev.patel@mix.example")  # dev@ alone is excluded
+    assert [c.id for c in daily.good_contacts(session, dcfg, cid, st)] == [person.id]
+    page(session, cid, "https://mix.example/about", "Write to order-support@mix.example")
+    assert "order-support@mix.example: excluded (order-support@)" in ca.propose(
+        session, dcfg, cid, st)["skipped"]
+
+
 def test_generic_inboxes_are_low_unless_on_a_careers_page(dcfg, session):
     st = dsettings.load(dcfg)
     cid = company(session, dcfg, "Gen")

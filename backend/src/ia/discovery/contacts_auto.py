@@ -161,6 +161,13 @@ def on_careers_page(session: Session, contact: Contact) -> bool:
                    CompanyPage.status != "rejected")))  # fmt: skip
 
 
+def is_excluded(local: str, settings: dict[str, Any]) -> bool:
+    """support@, and mixed inboxes such as billing-support@ or customer.care@. Words of up to three
+    letters count only as the whole name: "dev.patel@" is a person."""
+    words = {x.lower() for x in settings.get("contacts", {}).get("excluded_locals", [])}
+    return local in words or any(len(p) > 3 and p in words for p in re.split(r"[-._]", local))
+
+
 def low_reason(session: Session, contact: Contact, settings: dict[str, Any]) -> str | None:
     """Why an auto contact is low priority and never auto-queued, or None. Contacts the owner
     added are never flagged."""
@@ -174,7 +181,7 @@ def low_reason(session: Session, contact: Contact, settings: dict[str, Any]) -> 
             return f"page address mentions '{term}'"
     local = (contact.email or "").split("@", 1)[0].split("+", 1)[0]
     cs = settings.get("contacts", {})
-    if local in cs.get("excluded_locals", []) and local not in cs.get("press_fallback_locals", []):
+    if is_excluded(local, settings) and local not in cs.get("press_fallback_locals", []):
         # added before this inbox was on the list (or before plus-tags were understood)
         return f"excluded inbox ({local}@)"
     generic = settings.get("contacts", {}).get("generic_locals", [])
@@ -384,7 +391,6 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
     info = json.loads(meta.links_json or "{}") if meta else {}
     fnames += [(f["name"], f.get("title") or "Founder") for f in info.get("founders", [])
                if f["name"].split() and f["name"] not in [n for n, _ in fnames]]  # fmt: skip
-    excluded = {x.lower() for x in cs.get("excluded_locals", [])}
     press = {x.lower() for x in cs.get("press_fallback_locals", [])}
     good: dict[str, Seen] = {}
     press_only: dict[str, Seen] = {}
@@ -393,11 +399,11 @@ def propose(session: Session, cfg: Config, company_id: str, settings: dict[str, 
         local = e.split("@", 1)[0].split("+", 1)[0]  # support+yc@ is support@
         if "noreply" in e:
             continue
-        if not on_domain(e, domain) and not (s.founder and local not in excluded):
+        if not on_domain(e, domain) and not (s.founder and not is_excluded(local, settings)):
             out["skipped"].append(f"{e}: not on {domain or 'the company domain'}")
         elif local in press:
             press_only.setdefault(e, s)
-        elif local in excluded:
+        elif is_excluded(local, settings):
             out["skipped"].append(f"{e}: excluded ({local}@)")
         else:
             good.setdefault(e, s)
