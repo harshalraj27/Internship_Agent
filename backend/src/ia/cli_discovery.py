@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -412,6 +413,34 @@ def favicons_cmd(
             if i + 1 < len(ids):
                 time.sleep(0.5)  # be gentle with small sites
     console.print(f"{got} of {len(ids)} icons cached in {favicons.folder(cfg)}")
+
+
+def issues_cmd(
+    limit: Annotated[int, typer.Option(help="Companies with public code to look at")] = 20,
+    company: Annotated[str | None, typer.Option(help="Only this company id")] = None,
+) -> None:
+    """Open issues in target startups' public code that you could fix (read-only GitHub search;
+    nothing is posted). Best-fit companies first."""
+    from ia.discovery import issues
+    from ia.profile import github
+
+    cfg = get_config()
+    n = 0
+    last = None
+    with session_scope(cfg) as s, httpx.Client(timeout=30, follow_redirects=True) as http:
+        try:
+            for i in issues.find(s, cfg, http, limit=limit, company=company):
+                if i.company_id != last:
+                    console.print(f"[bold]{i.company_id}[/] ({i.contact})")
+                    last = i.company_id
+                n += 1
+                console.print(f"  {i.title[:90]}\n    {i.url}\n    {i.why} · {i.language} · "
+                              f"{i.stars} stars · {i.comments} comments · opened {i.opened}",
+                              markup=False, soft_wrap=True)  # fmt: skip
+        except github.RateLimited as e:
+            console.print(str(e), markup=False)
+    console.print(f"{n} open issues. Read the project's CONTRIBUTING file first: some want you to "
+                  "claim an issue, and some refuse code written by AI.")  # fmt: skip
 
 
 approvals_app = typer.Typer(

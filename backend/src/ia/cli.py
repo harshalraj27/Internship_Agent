@@ -69,6 +69,7 @@ def _add_discovery_commands() -> None:
         domains_cmd,
         favicons_cmd,
         import_yc,
+        issues_cmd,
         propose_contacts,
         schedule_app,
         x_founders,
@@ -87,6 +88,7 @@ def _add_discovery_commands() -> None:
     app.command()(daily)
     app.command("domains")(domains_cmd)
     app.command("favicons")(favicons_cmd)
+    app.command("issues")(issues_cmd)
     app.add_typer(schedule_app, name="schedule")
     app.add_typer(approvals_app, name="approvals")
     outreach_app.command("dm-copy")(dm_copy)
