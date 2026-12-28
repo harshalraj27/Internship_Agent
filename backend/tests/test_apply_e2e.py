@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from email import policy
 from email.parser import BytesParser
 
@@ -90,7 +91,7 @@ def test_from_a_new_posting_to_an_interview(tcfg, monkeypatch):  # noqa: F811
         assert kind == "tailored"
         pipeline.approve(s, cfg, app.id, sha256_hex(pdf.read_bytes()))
 
-    at = 1_798_100_000_000
+    at = int(time.time() * 1000)  # the daily email lists only what is new since the last run
     box.receive_mail("Acme <no-reply@us.greenhouse-mail.io>", "Thank you for applying to Acme",
                      "Hi Test, we received your application for the Backend Engineering Intern "
                      "(Summer 2027) role at Acme.", at)  # fmt: skip
