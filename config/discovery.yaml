@@ -72,7 +72,7 @@ locations:
 
 probe:
   enabled: true
-  kinds: [greenhouse, lever, ashby]
+  kinds: [greenhouse, lever, ashby, keka]   # keka: only when the company's site links to it
   max_slugs: 4                 # slug guesses per company per ATS
 
 contacts:

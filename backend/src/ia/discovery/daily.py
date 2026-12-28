@@ -142,6 +142,9 @@ def reasons(t: CompanyTarget) -> str:
                      + ("" if sig["_domain"]["target"] else " (not a target)"))  # fmt: skip
     else:
         parts.insert(1, "domain not classified")
+    if "_iit" in sig:
+        parts.insert(0, f"{sig['_iit']['value']} founder: \"{sig['_iit']['quote']}\" "
+                        f"({sig['_iit']['url']})")  # fmt: skip
     return " · ".join(parts)
 
 

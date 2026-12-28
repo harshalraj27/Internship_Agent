@@ -155,6 +155,24 @@ def test_linked_boards_and_slugs():
 
 
 @respx.mock
+def test_probe_follows_a_linked_keka_page_and_never_guesses_one(cfg):
+    st = _settings(cfg)
+    st["probe"]["kinds"] = ["keka"]
+    portal = "367fa333-7734-4f0e-a727-5019b1d2acb3"
+    page = respx.get("https://acme.keka.com/careers/").mock(return_value=httpx.Response(
+        200, text=f"<script>fetch('/ats/documents/{portal}/careerportal/x.html')</script>"))
+    respx.get(f"https://acme.keka.com/careers/api/embedjobs/default/active/{portal}").mock(
+        return_value=httpx.Response(200, json=[]))
+    links = ["https://acme.keka.com/careers/jobdetails/12"]
+    with httpx.Client() as http:
+        assert probe.probe("Acme", "https://acme.example", [], http, st)["tried"] == []
+        got = probe.probe("Acme", "https://acme.example", links, http, st)["board"]
+        assert (got["kind"], got["token"]) == ("keka", f"acme/{portal}")
+        page.mock(return_value=httpx.Response(200, text="<html>newer page, no id</html>"))
+        assert probe.probe("Acme", "https://acme.example", links, http, st)["board"] is None
+
+
+@respx.mock
 def test_probe_rejects_same_slug_other_company(cfg):
     st = _settings(cfg)
     st["probe"]["kinds"] = ["lever"]

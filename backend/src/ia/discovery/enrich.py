@@ -23,6 +23,7 @@ from ia.discovery import fit, probe, registry, sitepages
 from ia.opportunities import companies, pages
 
 RETRY_PAGES_DAYS = 30
+READ_ORDER = {"INDIA": 0, "ABROAD_ONSITE": 2}  # remote or unknown: 1 (decision 039)
 
 
 def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str, Any],
@@ -37,8 +38,11 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
         select(DiscoveredCompany).where(DiscoveredCompany.company_id.in_(want))
         .order_by(DiscoveredCompany.first_seen_at, DiscoveredCompany.company_id)
     ).all()
-    pos = {cid: i for i, cid in enumerate(fit.order(session))}  # best fit first
-    rows = sorted(rows, key=lambda m: pos.get(m.company_id, len(pos)))
+    # India first, then best fit first. An unread company has no skills yet, so fit alone left
+    # Indian companies behind for weeks.
+    pos = {cid: i for i, cid in enumerate(fit.order(session))}
+    rows = sorted(rows, key=lambda m: (READ_ORDER.get(m.location_bucket or "", 1),
+                                       pos.get(m.company_id, len(pos))))  # fmt: skip
     since = utcnow() - timedelta(days=RETRY_PAGES_DAYS)
     recent = set(session.scalars(select(DiscoveryFetch.key).where(
         DiscoveryFetch.source == "pages", DiscoveryFetch.fetched_at >= since)))  # fmt: skip

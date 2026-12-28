@@ -86,6 +86,36 @@ def test_greenhouse_normalize_unescapes_html_and_summarizes():
     assert s["interns"][0]["title"] == "Software Engineering Intern"
 
 
+KEKA = "acme/367fa333-7734-4f0e-a727-5019b1d2acb3"
+
+
+@respx.mock
+def test_keka_is_read_from_its_careers_path_only(tmp_path):
+    route = respx.get("https://acme.keka.com/careers/api/embedjobs/default/active/"
+                      "367fa333-7734-4f0e-a727-5019b1d2acb3").mock(
+        return_value=httpx.Response(200, json=[{
+            "id": 7, "title": "Backend Intern", "description": "<p>Python</p>",
+            "jobLocations": [{"name": "Bengaluru", "countryName": "India"}, {"name": "Remote"}],
+            "publishedOn": "2026-12-24T09:15:00.183Z"}]))  # fmt: skip
+    with httpx.Client() as c:
+        res = boards.fetch("keka", KEKA, c)
+    [p] = res.postings
+    assert res.status == "ok" and route.called
+    assert (p.external_id, p.title, p.location, p.extra_locations, p.text) == (
+        "acme/7", "Backend Intern", "Bengaluru, India", ["Remote"], "Python")
+    assert p.india and p.intern and p.url == "https://acme.keka.com/careers/jobdetails/7"
+    assert str(p.posted_on) == "2026-12-24"
+    path, _ = boards.snapshot(res.raw, tmp_path, "keka", KEKA, boards.utcnow())
+    assert boards.load_snapshot(path, "keka") == res.postings  # a stored copy still has the links
+
+
+def test_keka_token_needs_company_and_portal():
+    companies.Ats(kind="keka", token=KEKA)
+    for bad in ("acme", "acme/x", "evil.com/367fa333-7734-4f0e-a727-5019b1d2acb3"):
+        with pytest.raises(ValueError, match="keka token"):
+            companies.Ats(kind="keka", token=bad)
+
+
 @respx.mock
 def test_lever_and_ashby_normalize():
     respx.get(boards.URLS["lever"].format(token="acme")).mock(

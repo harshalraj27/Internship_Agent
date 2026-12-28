@@ -1,5 +1,6 @@
-"""Public job-board APIs (Greenhouse, Lever, Ashby, Oracle Recruiting, Amazon): fetch, snapshot,
-normalize. Oracle's list has no description, so `detail` reads it for the postings that are kept.
+"""Public job-board APIs (Greenhouse, Lever, Ashby, Oracle Recruiting, Amazon, Keka): fetch,
+snapshot, normalize. Oracle's list has no description, so `detail` reads it for the postings
+that are kept.
 
 All are unauthenticated, read-only JSON endpoints that the companies publish for their
 own careers pages. Only the board token goes out. Each fetch is saved gzipped under
@@ -35,16 +36,19 @@ URLS = {
     # token: country code, e.g. "IND"
     "amazon": "https://www.amazon.jobs/en/search.json?base_query=intern"
               "&normalized_country_code%5B%5D={token}&result_limit=100&sort=recent",
+    # token "<company>/<portal id>"; Keka's robots.txt allows /careers/ and nothing else
+    "keka": "https://{host}.keka.com/careers/api/embedjobs/default/active/{portal}",
 }  # fmt: skip
 ORACLE_DETAIL = ("https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails"
                  "?expand=all&onlyData=true&finder=ById;Id=%22{id}%22,siteNumber={site}")
 ORACLE_JOB = "https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{id}"
+KEKA_JOB = "https://{host}.keka.com/careers/jobdetails/{id}"
 ORACLE_PAGES = 5  # 200 postings each; "intern" also matches "international"
 
 
 @dataclass
 class Posting:
-    source: str  # greenhouse | lever | ashby | oracle | amazon
+    source: str  # greenhouse | lever | ashby | oracle | amazon | keka
     external_id: str
     title: str
     location: str
@@ -187,8 +191,29 @@ def _amazon(data: dict[str, Any]) -> list[Posting]:
     return out
 
 
+def _keka(data: dict[str, Any]) -> list[Posting]:
+    host = data["host"]
+    out = []
+    for j in data["jobs"]:
+        places = [", ".join(x for x in (p.get("name"), p.get("countryName")) if x)
+                  for p in j.get("jobLocations") or []]  # fmt: skip
+        out.append(
+            Posting(
+                source="keka",
+                external_id=f"{host}/{j['id']}",
+                title=(j.get("title") or "").strip(),
+                location=places[0] if places else "",
+                url=KEKA_JOB.format(host=host, id=j["id"]),
+                text=html_to_text(j.get("description") or "")[0],
+                extra_locations=places[1:],
+                posted_on=dates.parse(j.get("publishedOn")),
+            )
+        )
+    return out
+
+
 NORMALIZE = {"greenhouse": _greenhouse, "lever": _lever, "ashby": _ashby, "oracle": _oracle,
-             "amazon": _amazon}  # fmt: skip
+             "amazon": _amazon, "keka": _keka}  # fmt: skip
 
 
 def normalize(kind: str, data: Any) -> list[Posting]:
@@ -269,7 +294,8 @@ def detail(p: Posting, client: httpx.Client) -> Posting:
 def fetch(kind: str, token: str, client: httpx.Client) -> FetchResult:
     if kind == "oracle":
         return _fetch_oracle(token, client)
-    url = URLS[kind].format(token=token)
+    host, _, portal = token.partition("/")
+    url = URLS[kind].format(token=token, host=host, portal=portal)
     try:
         r = client.get(url, follow_redirects=True)
     except httpx.HTTPError as e:
@@ -278,11 +304,16 @@ def fetch(kind: str, token: str, client: httpx.Client) -> FetchResult:
         return FetchResult(
             kind, token, "http_error", r.status_code, None, [], f"HTTP {r.status_code}"
         )
+    raw = r.content
     try:
-        postings = normalize(kind, r.json())
+        data = r.json()
+        if kind == "keka":  # the list does not say whose it is; the job links need it
+            data = {"host": host, "jobs": data}
+            raw = json.dumps(data).encode()
+        postings = normalize(kind, data)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        return FetchResult(kind, token, "error", 200, r.content, [], f"bad payload: {e!r}")
-    return FetchResult(kind, token, "ok", 200, r.content, postings)
+        return FetchResult(kind, token, "error", 200, raw, [], f"bad payload: {e!r}")
+    return FetchResult(kind, token, "ok", 200, raw, postings)
 
 
 def summarize(postings: list[Posting]) -> dict[str, Any]:

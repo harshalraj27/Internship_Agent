@@ -1,5 +1,6 @@
 """Fit-first order for speculative companies (owner, 2026-12-10): domain + skills, then contact
-quality, then hiring signals; at equal fit, India/remote before abroad-onsite. No posting or
+quality, then hiring signals; at equal fit, India/remote before abroad-onsite. A founder from
+IIT Roorkee comes before everything else, another IIT breaks ties (decision 039). No posting or
 "hiring" flag is ever required."""
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ia.core.config import Config
 from ia.core.models import Company, CompanyTarget
+from ia.discovery import iit
 
 MAX_SKILLS = 3  # beyond this, more skills only mean more job text (large companies' boards)
 
@@ -33,13 +35,14 @@ def abroad_onsite(sig: dict[str, Any]) -> bool:
 
 
 def key(t: CompanyTarget, contact_priority: int | None = None) -> tuple:
-    """Sort key, best first: fit, then India/remote-friendly before abroad-onsite (owner,
-    2026-12-11), then the best contact's priority (lower is better; no contact last), then
-    the hiring-signal score."""
+    """Sort key, best first: a Roorkee founder, then fit, then India/remote-friendly before
+    abroad-onsite (owner, 2026-12-11), then a founder from another IIT, then the best contact's
+    priority (lower is better; no contact last), then the hiring-signal score."""
     sig = signals(t)
     raw = sig.get("_raw_score", {}).get("value")
     domain, skills = points(sig)
-    return (-domain, -skills, abroad_onsite(sig),
+    founder = sig.get("_iit", {}).get("value")
+    return (founder != iit.ROORKEE, -domain, -skills, abroad_onsite(sig), founder is None,
             999 if contact_priority is None else contact_priority,
             -(raw if raw is not None else t.score or 0), t.company_id)  # fmt: skip
 

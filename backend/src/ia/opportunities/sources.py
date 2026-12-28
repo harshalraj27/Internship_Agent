@@ -31,6 +31,7 @@ MAX_REST_DAYS = 16
 PORTALS: list[tuple[str, str]] = [
     ("greenhouse", r"greenhouse\.io$"), ("lever", r"lever\.co$"), ("ashby", r"ashbyhq\.com$"),
     ("oracle", r"oraclecloud\.com$"), ("amazon", r"amazon\.jobs$"),
+    ("keka", r"keka\.com$"),
     ("workday", r"(myworkdayjobs|myworkdaysite)\.com$"),
     ("smartrecruiters", r"smartrecruiters\.com$"), ("icims", r"icims\.com$"),
     ("successfactors", r"(successfactors\.(com|eu)|jobs\.sap\.com)$"),
