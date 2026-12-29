@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ia.apply.pipeline import OPEN
+from ia.apply.pipeline import OPEN, next_up
 from ia.apply.report import urgency
 from ia.core.config import Config
 from ia.core.models import (
@@ -29,6 +29,7 @@ from ia.outreach import gmail, queue
 
 SOON_DAYS = 10
 NEW_JOBS = 8
+NEXT_UP = 5
 
 
 class JobLine(BaseModel):
@@ -57,6 +58,9 @@ class Digest(BaseModel):
     to_submit: list[JobLine]
     interviews: list[JobLine]
     new_jobs: list[JobLine]
+    next_up: list[JobLine]  # what to apply to now, best first
+    applied_today: int
+    daily_target: int
     deadlines: list[JobLine]
     mail: list[MailLine]  # recent emails about applications
     unlinked: list[MailLine]  # emails that need the owner to say which job they are about
@@ -119,11 +123,16 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
         return session.scalar(select(func.count(Outreach.id)).where(*where)) or 0
 
     warning = gmail.token_warning(cfg)
+    applied = session.scalar(select(func.count(Application.id)).where(
+        Application.submitted_at >= queue.local_day_start(cfg))) or 0  # fmt: skip
     return Digest(
         preparing=by["PREPARING"], ready=by["READY"], to_submit=by["APPROVED"],
         interviews=by["INTERVIEW"],
         new_jobs=sorted(new, key=lambda x: (not roles.is_india(x.location),
                                             -(x.score or 0)))[:NEW_JOBS],
+        next_up=[_line(o, None, score, "; ".join(filter(None, (known, urgency(o, today)[1]))))
+                 for o, score, known in next_up(session, cfg)[:NEXT_UP]],
+        applied_today=applied, daily_target=cfg.apply.daily_target,
         deadlines=[x for _, x in sorted(due, key=lambda d: d[0])],
         mail=[_mail(e) for e in events if e.application_id and queue.as_utc(e.at) >= since],
         unlinked=[_mail(e) for e in events if e.application_id is None
@@ -160,6 +169,12 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
     section("New jobs that fit", [job(x) for x in d.new_jobs])
     if not parts:
         return None
+    if d.next_up and d.applied_today < d.daily_target:
+        rest = parts[:]
+        parts.clear()
+        section(f"Apply to these next ({d.applied_today} of {d.daily_target} today)",
+                [job(x) for x in d.next_up])  # fmt: skip
+        parts += rest
     if d.batches and not cfg.apply.run_claude:
         section("Waiting for Claude Code. Type in the Internship_Agent folder",
                 [f"process batch {b}" for b in d.batches])  # fmt: skip

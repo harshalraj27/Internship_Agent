@@ -130,6 +130,39 @@ function ApplicationsStrip() {
   );
 }
 
+// What to apply to now, above everything the tool found. The count is applications you submitted.
+function ApplyNext() {
+  const d = useQuery({ queryKey: ["digest"], queryFn: getDigest }).data;
+  if (!d || (!d.next_up.length && !d.applied_today)) return null;
+  const done = d.applied_today >= d.daily_target;
+  return (
+    <section aria-labelledby="apply-next">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <h2 id="apply-next" className="display text-[1.75rem] leading-none">Apply to these next</h2>
+        <span className={cn("flex items-center gap-2.5 text-[13px]", done ? "text-success" : "text-muted-foreground")}>
+          {d.daily_target > 0 && <Pips value={Math.min(d.applied_today, d.daily_target)} max={Math.min(12, d.daily_target)} />}
+          {d.applied_today} of {d.daily_target} applied today
+        </span>
+      </div>
+      <ol>
+        {d.next_up.map((x) => (
+          <li key={x.opportunity_id} className="border-b">
+            <Link href={`/opportunities/${x.opportunity_id}`} className="group flex items-center gap-4 py-3">
+              <Score value={x.score} className="w-11 text-2xl" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium decoration-signal underline-offset-4 group-hover:underline">{x.title}, {x.company}</span>
+                <span className="block truncate text-[13px] text-muted-foreground">{shortPlace(x.location)} · {x.note}</span>
+              </span>
+              <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-[13px] text-muted-foreground">Open one, choose Prepare application, and mark it submitted once you have sent it. That is what the count goes by.</p>
+    </section>
+  );
+}
+
 function Roles({ open, now, loading, deadlines }: { open: OpportunityRow[]; now: number; loading: boolean; deadlines?: Map<number, Deadline> }) {
   const [tab, setTab] = useState<"best" | "new">("best");
   const fresh = open.filter((o) => isFresh(o, now));
@@ -310,6 +343,7 @@ function Loaded({ t, extra, read, waiting, reviewing, setReviewing, review, open
 
       <div className="mx-auto max-w-[101rem] space-y-12 px-4 py-9 sm:px-6 lg:px-10">
         {failed ? <Notice tone="danger" title="The pipeline could not be loaded">{(failed as Error).message}</Notice> : <Pipeline items={items} />}
+        <ApplyNext />
         <ApplicationsStrip />
 
         {waiting > 0 && <Section flush id="approvals" title={<>Waiting for your approval <Count n={waiting} /></>}><ApprovalQueue rows={t.awaiting_approval} /></Section>}

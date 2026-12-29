@@ -2133,6 +2133,12 @@ export interface components {
             interviews: components["schemas"]["JobLine"][];
             /** New Jobs */
             new_jobs: components["schemas"]["JobLine"][];
+            /** Next Up */
+            next_up: components["schemas"]["JobLine"][];
+            /** Applied Today */
+            applied_today: number;
+            /** Daily Target */
+            daily_target: number;
             /** Deadlines */
             deadlines: components["schemas"]["JobLine"][];
             /** Mail */

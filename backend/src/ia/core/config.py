@@ -63,6 +63,7 @@ class ApplyConfig(BaseModel):
     enabled: bool = False
     min_score: float = 60  # `ia daily` prepares jobs at or above this fit score
     per_day: int = 3  # new applications started per run
+    daily_target: int = 2  # applications you aim to submit a day; shown, never enforced
     # False: a job outside India is prepared by itself only if it is remote with no country named or
     # its JD offers visa sponsorship. Others stay listed with their Prepare button, also when
     # shortlisted (decision 039).

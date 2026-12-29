@@ -5887,6 +5887,21 @@
             "type": "array",
             "title": "New Jobs"
           },
+          "next_up": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Next Up"
+          },
+          "applied_today": {
+            "type": "integer",
+            "title": "Applied Today"
+          },
+          "daily_target": {
+            "type": "integer",
+            "title": "Daily Target"
+          },
           "deadlines": {
             "items": {
               "$ref": "#/components/schemas/JobLine"
@@ -5959,6 +5974,9 @@
           "to_submit",
           "interviews",
           "new_jobs",
+          "next_up",
+          "applied_today",
+          "daily_target",
           "deadlines",
           "mail",
           "unlinked",
