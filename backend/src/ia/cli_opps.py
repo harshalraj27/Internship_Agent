@@ -45,6 +45,23 @@ def _fail(msg: str) -> None:
     raise typer.Exit(1)
 
 
+def alerts(days: Annotated[int, typer.Option(help="how far back to read")] = 7) -> None:
+    """Read job-alert emails (LinkedIn, Wellfound, Internshala, Unstop) and list their
+    internships. Opens only those senders' mail, and never the sites."""
+    import httpx
+
+    from ia.opportunities import alerts as alerts_mod
+    from ia.outreach import gmail
+
+    cfg = get_config()
+    try:
+        with httpx.Client(timeout=30) as http:
+            rep = alerts_mod.scan(cfg, gmail.Gmail(cfg, http), days=days)
+    except gmail.GmailError as e:
+        _fail(str(e))
+    console.print_json(json.dumps(rep.__dict__))
+
+
 def scout(
     company: Annotated[list[str] | None, typer.Option(help="Only these company ids")] = None,
 ) -> None:

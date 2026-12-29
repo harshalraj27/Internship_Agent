@@ -36,7 +36,7 @@ from ia.apply import answers, pipeline
 from ia.core.config import Config
 from ia.core.db import session_scope
 from ia.core.models import Application, ApplicationAnswer
-from ia.opportunities import sources
+from ia.opportunities import scout, sources
 
 SHARED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable")
 JOB_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{6,}", re.I)
@@ -396,6 +396,8 @@ def load_plan(cfg: Config, app_id: int) -> Plan:
         pdf = pipeline.approved_resume(app)
         if not app.portal_url:
             raise pipeline.ApplyError("this job has no application link")
+        if host := scout.blocked(app.portal_url):
+            raise pipeline.ApplyError(f"{host} is never automated: open the job there yourself")
         rows = s.scalars(select(ApplicationAnswer).where(
             ApplicationAnswer.application_id == app_id)).all()  # fmt: skip
         return Plan(url=form_url(app.portal_url, app.portal_kind), portal_kind=app.portal_kind,

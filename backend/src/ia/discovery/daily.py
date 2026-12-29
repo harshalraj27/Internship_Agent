@@ -3,6 +3,7 @@ the owner and never submits an application.
 
   1 sync      Gmail replies/bounces; due follow-ups are queued (skipped if Gmail isn't set up)
   2 mail      emails about applications -> the right application's status (apply/mail.py)
+              then internships named in job-alert emails (opportunities/alerts.py)
   3 discover  yc-oss (weekly), HN "Who is hiring?" (monthly), public internship list (daily)
   4 scout     boards -> opportunities -> extraction -> eligibility -> score -> targets
   5 enrich    pages + board probes for at most `limit` companies
@@ -274,7 +275,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
     from ia.discovery import contact_sources, contacts_auto, domains, enrich, fit, needs_contact
     from ia.discovery import run as discover_mod
     from ia.discovery import settings as dsettings
-    from ia.opportunities import scoring, scout, targets, web
+    from ia.opportunities import alerts, scoring, scout, targets, web
     from ia.outreach import batch_mail, compose, gmail, personal, send, sync
 
     day = local_date(cfg, now)
@@ -321,6 +322,12 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 return {"skipped": "Gmail not connected"}
             with httpx.Client(timeout=30) as gh:
                 return mail.scan(cfg, gmail.Gmail(cfg, gh)).__dict__
+
+        def do_alerts() -> Any:
+            if not connected:
+                return {"skipped": "Gmail not connected"}
+            with httpx.Client(timeout=30) as gh:
+                return alerts.scan(cfg, gmail.Gmail(cfg, gh)).__dict__
 
         def do_applications() -> Any:
             # Off: nothing new is started, but what the owner started still moves on.
@@ -424,6 +431,7 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
 
         step("sync", do_sync)
         step("mail", do_mail)
+        step("alerts", do_alerts)
         step("discover", do_discover)  # first: today's new boards are read by today's scout
         step("scout", do_scout)
         step("rank", do_rank)
