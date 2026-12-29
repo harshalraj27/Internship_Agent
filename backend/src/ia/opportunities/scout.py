@@ -57,8 +57,8 @@ from ia.opportunities import (
 )
 
 # Sites the tool must never automate (CLAUDE.md rule 8): paste the JD text instead.
-BLOCKED_HOSTS = ("linkedin.com", "unstop.com", "internshala.com", "claude.ai", "x.com",
-                 "twitter.com")
+BLOCKED_HOSTS = ("linkedin.com", "unstop.com", "internshala.com", "wellfound.com",
+                 "claude.ai", "x.com", "twitter.com")
 
 
 # ---------------------------------------------------------------------------- helpers
@@ -96,6 +96,12 @@ def prefilter(p: boards.Posting) -> str | None:
     if years and "2027" not in years:
         return f"year {'/'.join(years)}"
     return None
+
+
+def blocked(url: str | None) -> str | None:
+    """The site of this link, if the tool must never automate it."""
+    host = urlsplit(url or "").netloc.lower()
+    return next((h for h in BLOCKED_HOSTS if host == h or host.endswith("." + h)), None)
 
 
 def store_jd(cfg: Config, text: str) -> tuple[str, str]:
@@ -472,7 +478,7 @@ def process_all(
     backends: tuple[Backend, ...] | None = None,
     client: httpx.Client | None = None,
 ) -> None:
-    prof = scoring.load_profile(session, cfg)
+    prof = scoring.load_profile(session, cfg, implied=True)
     settings = scoring.load_settings(cfg)
     opps = session.scalars(select(Opportunity).where(Opportunity.status != "CLOSED")).all()
     # The free API has a daily budget: India, then remote anywhere, then the newest postings.
@@ -508,8 +514,7 @@ def add_manual(
     """Add a job by URL (public page is fetched) or by pasted text. Never fetches sites the
     tool must not automate; for those, paste the JD text."""
     if url and not text:
-        host = urlsplit(url).netloc.lower()
-        if any(host == h or host.endswith("." + h) for h in BLOCKED_HOSTS):
+        if host := blocked(url):
             raise AddError(f"{host} is never fetched by this tool; paste the JD text (--file)")
         own = http is None
         http = http or web.client()
@@ -531,7 +536,7 @@ def add_manual(
     u = upsert(session, cfg, source="manual", external_id=ext,
                company_id=row.id if row else None, company_name=company, title=title,
                location=location, url=url, text=text)  # fmt: skip
-    prof = scoring.load_profile(session, cfg)
+    prof = scoring.load_profile(session, cfg, implied=True)
     p = process(session, cfg, u.opp, prof, scoring.load_settings(cfg),
                 backends=backends, client=client)  # fmt: skip
     return u, p

@@ -172,10 +172,9 @@ def _direct_jobs(session: Session, cfg: Config, http: httpx.Client, st: dict[str
         if scout.prefilter(boards.Posting(SOURCE, str(r["id"]), r["title"], loc, r["url"])):
             n["not relevant"] += 1
             continue
-        kind, host = sources.portal_kind(r["url"]), urlsplit(r["url"]).netloc.lower()
+        kind = sources.portal_kind(r["url"])
         page = web.JobPage("blocked", r["url"])
-        if kind not in sources.MANUAL and not any(
-                host == h or host.endswith("." + h) for h in scout.BLOCKED_HOSTS):  # fmt: skip
+        if kind not in sources.MANUAL and not scout.blocked(r["url"]):
             if budget <= 0:
                 n["left for the next run"] += 1
                 continue

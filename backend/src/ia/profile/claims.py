@@ -46,7 +46,8 @@ from ia.profile import projects as projects_mod
 from ia.profile import resume_tex, validator, wording
 
 SELF_ATTESTED_KINDS = ("education", "achievement")
-ATTEST_KINDS = ("availability", "project")  # owner statements: not on the resume or in a repo
+# owner statements: not on the resume or in a repo
+ATTEST_KINDS = ("availability", "project", "achievement")
 DOC_CATEGORIES = ("doc", "results", "config")
 
 
@@ -323,6 +324,8 @@ def attest(session: Session, cfg: Config, kind: str, text: str, *,
               source_ref=ref, source_quote=text, supersedes=supersedes)  # fmt: skip
     session.add(c)
     session.flush()
+    session.add_all(ClaimSkill(claim_id=cid, skill=k) for k, names in load_taxonomy(cfg).items()
+                    if validator.skill_mentioned(k, names, text))  # fmt: skip
     audit.record(session, actor="owner", action="claim_attest", entity_type="claim",
                  entity_id=cid, after="PROPOSED",
                  details={"kind": kind, "ref": ref, "supersedes": supersedes})  # fmt: skip

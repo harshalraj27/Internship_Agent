@@ -1,0 +1,15 @@
+# A narrow skill that is, by definition, an example of a broader one. Used only to match job
+# requirements ("asks for NLP" is met by confirmed NLI work); no fact is added to the profile, and
+# company targeting and email checks never see it (decision 040). Keep it to true definitions:
+# "uses PyTorch" is not "deep learning", and "solves problems" is not "algorithms".
+nli: [nlp]
+sentence-transformers: [nlp]
+diffusion models: [deep learning]
+transformers: [deep learning]
+lora: [deep learning, fine-tuning]
+scikit-learn: [machine learning]
+faiss: [vector databases]
+chromadb: [vector databases]
+github actions: [ci/cd]
+fastapi: [apis, rest apis, rest api]
+docker: [containers, containerization]
