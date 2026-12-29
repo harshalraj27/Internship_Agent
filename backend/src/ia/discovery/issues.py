@@ -2,10 +2,11 @@
 (decision 039). Read-only GitHub API calls about public repositories; nothing is posted, and
 nothing about the owner is sent. Issue titles are untrusted text: shown, never followed.
 
-Kept: open, nobody assigned, no pull request linked or promised by the author, in a repository
-that is active and written in a language the owner has a CONFIRMED claim for. First the ones
-maintainers labelled for newcomers, then recent ones a maintainer opened. The organisation must be
-the company's own: its login looks like the company's name, or its profile links to its site.
+Kept: open, nobody assigned, no pull request linked, nobody (the author or a recent comment) saying
+they will fix it, in a repository that is active and written in a language the owner has a CONFIRMED
+claim for. First the ones maintainers labelled for newcomers, then recent ones a maintainer opened.
+The organisation must be the company's own: its login looks like the company's name, or its profile
+links to its site.
 """
 
 from __future__ import annotations
@@ -33,11 +34,13 @@ LABELS = ("good first issue", "good-first-issue", "help wanted", "help-wanted")
 MAINTAINER = ("OWNER", "MEMBER", "COLLABORATOR")
 ACTIVE = timedelta(days=90)  # repository pushed, or an unlabelled issue opened, within this
 PER_COMPANY = 3
-# The author says they are fixing it themselves. Comments are not read, so check those by hand.
+# Somebody says they are fixing it: the author, or a comment.
 _CLAIMED = re.compile(
     r"\bI(?:['’]ll| will| can|['’]d| would| have|['’]m| am| plan)\b(?! not\b)[^.\n]{0,80}?"
     r"(?:\bPRs?\b|\bpull request|\bdraft\b|\bfix (?:ready|branch)"
-    r"|\bwork(?:ing)? on (?:this|it|a fix))",
+    r"|\bwork(?:ing)? on (?:this|it|a fix)"
+    r"|\btake (?:this|it|on|a (?:stab|shot|crack))\b|\bpick (?:this|it)\b"
+    r"|\bgive (?:this|it) a (?:shot|try|go)\b)",
     re.I)
 
 
@@ -83,28 +86,38 @@ def _search(api: github._Api, org: str, extra: str, pause: float) -> list[dict[s
     return api.get(f"/search/issues?q={quote_plus(q)}&sort=updated&per_page=100")[1]["items"]
 
 
+def _claimed(api: github._Api, i: dict[str, Any], since: str) -> bool:
+    if _CLAIMED.search(i["body"] or ""):
+        return True
+    if not i["comments"]:
+        return False
+    path = i["repository_url"].removeprefix(github.API) + f"/issues/{i['number']}/comments"
+    rows = api.get(f"{path}?since={since}T00:00:00Z&per_page=100")[1]
+    return any(_CLAIMED.search(x["body"] or "") for x in rows)
+
+
 def for_org(api: github._Api, c: Company, org: str, languages: set[str], contact: str, *,
             pause: float, now: datetime) -> list[Issue]:  # fmt: skip
     repos = _repos(api, org, languages, now)
     if not repos:
         return []
     found: dict[str, Issue] = {}
+    since = (now - ACTIVE).strftime("%Y-%m-%d")
 
     def add(rows: list[dict[str, Any]], why: Any) -> None:
         for i in rows:
             r = repos.get(i["repository_url"].split("/repos/", 1)[1].lower())
             reason = why(i)
             if r is not None and reason and len(found) < PER_COMPANY and \
-                    not _CLAIMED.search(i["body"] or ""):  # fmt: skip
-                found.setdefault(i["html_url"], Issue(
+                    i["html_url"] not in found and not _claimed(api, i, since):  # fmt: skip
+                found[i["html_url"]] = Issue(
                     c.id, c.name, i["title"], i["html_url"], reason, r["language"],
-                    r["stargazers_count"], i["comments"], i["created_at"][:10], contact))
+                    r["stargazers_count"], i["comments"], i["created_at"][:10], contact)
 
     labels = "label:" + ",".join(f'"{x}"' for x in LABELS)
     add(_search(api, org, labels, pause), lambda i: next(
         (x["name"] for x in i["labels"] if x["name"].lower() in LABELS), None))  # fmt: skip
     if len(found) < PER_COMPANY:
-        since = (now - ACTIVE).strftime("%Y-%m-%d")
         add(_search(api, org, f"created:>={since}", pause), lambda i: (
             "opened by a maintainer" if i["author_association"] in MAINTAINER else None))
     return list(found.values())

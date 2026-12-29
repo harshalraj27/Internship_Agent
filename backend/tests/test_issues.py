@@ -28,7 +28,7 @@ def repo(name, language="Python", pushed="2026-12-20T00:00:00Z", **kw):
 
 def issue(name, n, labels=(), by="NONE", body=None):
     return {"repository_url": f"{API}/repos/{name}", "title": f"Issue {n}", "body": body,
-            "html_url": f"https://github.com/{name}/issues/{n}",
+            "number": n, "html_url": f"https://github.com/{name}/issues/{n}",
             "labels": [{"name": x} for x in labels], "comments": 0,
             "created_at": "2026-12-01T00:00:00Z", "author_association": by}  # fmt: skip
 
@@ -107,6 +107,12 @@ def test_a_rate_limit_stops_it_with_a_message(session, acme, header):
     ("I have a working draft of this and will open it as a draft PR for discussion.", True),
     ("I'd like to work on this if the approach sounds right.", True),
     ("Happy to help. I can open a pull request for either.", True),
+    ("I'd like to pick this one up. Tests to follow.", True),
+    ("I'd like to take this. I'll compare both accounts first.", True),
+    ("I'd love to take on step 4 or any part of it!", True),
+    ("I am keen to give this a shot if that is OK.", True),
+    ("I'm also happy to take a stab at this.", True),
+    ("I'll take a look at the logs.", False),
     ("I'm not working on this, so it's open for anyone to pick up.", False),
     ("I can test a fix on two machines.", False),
     ("The draft PR template is out of date.", False),
@@ -114,3 +120,23 @@ def test_a_rate_limit_stops_it_with_a_message(session, acme, header):
 ])  # fmt: skip
 def test_an_issue_its_author_is_fixing_is_not_offered(body, taken):
     assert bool(issues._CLAIMED.search(body or "")) is taken
+
+
+@respx.mock
+def test_an_issue_somebody_claimed_in_a_recent_comment_is_not_offered(session, acme):
+    respx.get(url__startswith=f"{API}/orgs/acme-labs/repos").mock(
+        return_value=httpx.Response(200, json=[repo("acme-labs/core")]))
+    rows = [{**issue("acme-labs/core", n, ["help wanted"]), "comments": c}
+            for n, c in ((1, 2), (2, 1), (3, 0))]
+    respx.get(url__startswith=f"{API}/search/issues").mock(
+        return_value=httpx.Response(200, json={"items": rows}))
+
+    def comments(req):
+        assert req.url.params["since"] == "2026-09-30T00:00:00Z"  # an old claim has lapsed
+        text = ["Thanks!", "I'd like to take this."] if "/1/" in req.url.path else [None]
+        return httpx.Response(200, json=[{"body": t} for t in text])
+
+    read = respx.get(url__regex=rf"{API}/repos/acme-labs/core/issues/\d/comments").mock(
+        side_effect=comments)
+    assert [i.url[-1] for i in run(session, acme)] == ["2", "3"]
+    assert {c.request.url.path.split("/")[-2] for c in read.calls} == {"1", "2"}  # none for 3

@@ -118,7 +118,7 @@ and `npm test` (7 tests) pass. No backend file changed, so the backend suite was
 On branch `integration/consolidation` (2026-12-25): **990 passed**, 3 deselected, ruff,
 eslint, tsc, build and `npm test` (10 tests) pass. The pages were checked in a browser on a copy of the database.
 
-On branch `feature/targeting` (2026-12-29): **1023 passed**, 3 deselected, ruff, eslint, tsc, build and
+On branch `feature/targeting` (2026-12-29): **1030 passed**, 3 deselected, ruff, eslint, tsc, build and
 `npm test` (10 tests) pass.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
