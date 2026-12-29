@@ -276,7 +276,13 @@ the application tables.
    remaining jobs wait for the next run.
 4. Eligibility by rules: ELIGIBLE, INELIGIBLE or UNCERTAIN, with the quote. Missing information is
    UNCERTAIN, never a guess.
-5. Score from confirmed claims and the weights in `scoring.yaml`, and recommend a resume variant.
+5. Score from confirmed claims and the weights in `scoring.yaml`, and recommend a resume variant. A
+   broader skill counts when a confirmed one is an example of it (`config/implied_skills.yaml`).
+
+`uv run ia alerts` adds internships named in the job-alert emails LinkedIn, Wellfound, Internshala and
+Unstop send you. It reads only those emails and never opens the sites. Create the alerts on each site
+first, to the Gmail account this tool reads; `ia daily` then does it by itself. The dashboard's "Apply to
+these next" shows what to apply to today, against `[apply] daily_target` ([decision 040](docs/decisions/040-more-suitable-roles-and-applying-first.md)).
 
 **Companies without a posting** (`uv run ia discover`)
 
@@ -306,6 +312,7 @@ already be on it.
 
 ```powershell
 uv run ia opp list
+uv run ia profile gaps
 uv run ia opp show <id>
 uv run ia opp shortlist <id>
 uv run ia targets
@@ -633,7 +640,9 @@ After changing an API model, run `npm run gen:api` in `frontend/` to regenerate
 - Free-tier quotas and model names change without notice.
 - The Gmail token must be renewed about weekly while the Google app is in Testing mode.
 - Company text can be thin or marketing-heavy, which weakens domain fit and scores.
-- Workday, SmartRecruiters, SAP and LinkedIn jobs cannot be read automatically: add them by hand.
+- Workday, SmartRecruiters, SAP and LinkedIn jobs cannot be read automatically: add them by hand. An
+  alert email gives only a job's title, company and place, and the alert reader has not been checked on
+  a real alert yet.
 - Calendar events are not built.
 
 [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) has the current list, with evidence.

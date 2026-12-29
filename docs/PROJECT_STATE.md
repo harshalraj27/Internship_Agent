@@ -2,7 +2,7 @@
 
 **Snapshot: 2026-12-29.** `main` is `6676e08`, which joined `feature/autopilot`,
 `feature/resume-tailoring`, `feature/ui-redesign` and `chore/repo-hygiene` (PR #7), and the live app runs
-it. Branch `feature/targeting` (decision 039) is ahead of `main` and is not merged. Sections that name no
+it. Branch `feature/targeting` (decisions 039, 040) is ahead of `main` and is not merged. Sections that name no
 branch describe 2026-12-19.
 
 - This file records what was found by reading the code and running the checks named here. It is not
@@ -25,6 +25,7 @@ branch describe 2026-12-19.
 | Optional tailored resume for one job (CLI only; from `feature/resume-tailoring`) | built, tested, tried on one real job in an isolated copy | [decision 031](decisions/031-tailored-resumes.md), `tests/test_tailor.py` |
 | Applications: wider discovery, fit reports, form answers, form filling, tracking from Gmail, daily summary (from `feature/autopilot`, needs migration `0011`) | built and tested; tried on 3 real jobs in a copy; no real form filled | [PHASE_5](phases/PHASE_5.md), decisions 032 to 035, [review](phases/PHASE_5_REVIEW.md) |
 | India first, IIT founders, recipient's morning, open-issue finder (`feature/targeting`, no migration) | built and tested; tried on a copy of the live data | [decision 039](decisions/039-india-first-and-better-targets.md) |
+| Broader skills, remote-country limits, job-alert emails, "Apply to these next" (`feature/targeting`, no migration) | built and tested; the alert reader has not seen a real alert | [decision 040](decisions/040-more-suitable-roles-and-applying-first.md) |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
 | Dashboard redesign: eight sections, applications board, resume studio, automation centre (from `feature/ui-redesign`) | built, checked in a browser on a copy of the database | [decision 036](decisions/036-dashboard-redesign.md), [how it was joined](phases/UI_INTEGRATION.md) |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
@@ -118,7 +119,7 @@ and `npm test` (7 tests) pass. No backend file changed, so the backend suite was
 On branch `integration/consolidation` (2026-12-25): **990 passed**, 3 deselected, ruff,
 eslint, tsc, build and `npm test` (10 tests) pass. The pages were checked in a browser on a copy of the database.
 
-On branch `feature/targeting` (2026-12-29): **1030 passed**, 3 deselected, ruff, eslint, tsc, build and
+On branch `feature/targeting` (2026-12-29): **1052 passed**, 3 deselected, ruff, eslint, tsc, build and
 `npm test` (10 tests) pass.
 
 Any new failure is a regression. The `live` tests were not run. `DASHBOARD.md` records an earlier
