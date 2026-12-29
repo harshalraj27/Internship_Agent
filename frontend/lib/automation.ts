@@ -52,6 +52,7 @@ const STEPS: Record<string, [string, (o: Record<string, unknown>) => string]> = 
   batch: ["Batch for Claude Code", (o) => (o.batch ? String(o.batch) : "Nothing to write")],
   needs_contact: ["Missing contacts", (o) => `${n(o.top)} best fits have no address`],
   mail: ["Application emails", (o) => `${n(o.linked)} linked to an application, ${n(o.unlinked)} for you to link`],
+  alerts: ["Job-alert emails", (o) => `${n(o.emails)} read, ${n(obj(o.jobs).new)} new internships, ${n(o.unreadable)} emails I could not read`],
   applications: ["Applications", (o) => `${n(o.started)} started, ${n(o.ready)} ready for your approval, ${n(o.expired)} expired`],
   claude: ["Claude Code batches", (o) => { const r = obj(o.run); return `${n(r.tasks)} tasks done${typeof r.stopped === "string" ? `. Stopped: ${r.stopped}` : ""}`; }],
   owner_email: ["Summary email to you", () => "Sent"],

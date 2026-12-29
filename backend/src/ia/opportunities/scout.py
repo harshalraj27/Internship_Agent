@@ -100,7 +100,7 @@ def prefilter(p: boards.Posting) -> str | None:
 
 def blocked(url: str | None) -> str | None:
     """The site of this link, if the tool must never automate it."""
-    host = urlsplit(url or "").netloc.lower()
+    host = urlsplit(url or "").hostname or ""
     return next((h for h in BLOCKED_HOSTS if host == h or host.endswith("." + h)), None)
 
 

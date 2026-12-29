@@ -68,8 +68,10 @@ def test_each_layout():
     assert [x[:3] for x in got] == [
         ("Python Development Internship", "Pixel Forge", "Remote"),
         ("Machine Learning Internship", "Deep Co", "Pune")]  # fmt: skip
-    assert seen(UNSTOP, "unstop", html=False)[0][0][:2] == (
-        "Software Development Internship", "Gridline")  # fmt: skip
+    # a heading above the job is not its title, nor is a blank line the end of a job
+    for body in (UNSTOP, UNSTOP.replace("\nGridline", "\n\nGridline\n").replace("New for you", "")):
+        assert seen(body, "unstop", html=False)[0][0][:2] == (
+            "Software Development Internship", "Gridline")  # fmt: skip
 
 
 @pytest.mark.parametrize("company", ["", "<p>Pune, India</p>", "<p>Remote</p>",
@@ -77,6 +79,21 @@ def test_each_layout():
 def test_a_job_without_a_readable_company_is_counted_not_guessed(company):
     body = f'<a href="https://wellfound.com/jobs/123456-x">ML Intern</a>{company}'
     assert seen(body, "wellfound") == ([], 1)
+
+
+@pytest.mark.parametrize(("title", "after", "company"), [
+    ("Image Processing Intern", "<p>Orbit</p><p>Pune</p>", "Orbit"),
+    ("ML Intern", "<p>ML Intern</p><p>Orbit</p>", "Orbit"),  # the title twice
+    ("<b>ML</b> Intern", "<p>Orbit</p>", "Orbit"),
+    ("ML Intern", "<p>24/7 AI</p><p>4.1</p><p>Pune</p>", "24/7 AI"),
+    ("ML Intern", "<p>Hiring Labs</p><p>Pune</p>", "Hiring Labs"),
+    ("ML Intern", "<p>Actively hiring</p><p>at Orbit</p><p>3 days ago</p>", "Orbit"),
+])  # fmt: skip
+def test_odd_cards(title, after, company):
+    body = f'<a href="https://wellfound.com/jobs/123456-x">{title}</a>{after}'
+    (got,), unread = seen(body, "wellfound")
+    assert (got[1], unread) == (company, 0) and "4.1" not in got[2]
+    assert got[0] == title.replace("<b>", "").replace("</b>", "")
 
 
 def test_only_the_four_senders_count():
@@ -125,6 +142,28 @@ def test_an_alert_for_a_job_we_have_keeps_its_own_link_and_status(acfg, box):  #
     assert rep.jobs == {} and rep.skipped["already found on the company's own board"] == 1
     with session_scope(acfg) as s:
         assert s.get(Opportunity, JOB).status == "CLOSED"
+
+
+def test_a_job_being_applied_to_does_not_go_stale(acfg, box):  # noqa: F811
+    alerts.scan(acfg, box)
+    with session_scope(acfg) as s:
+        o = s.scalar(select(Opportunity).where(Opportunity.company_name == "Orbit Labs"))
+        o.last_seen_at = utcnow() - timedelta(days=31)
+        pipeline.start(s, o.id, actor="owner")
+        s.flush()
+        assert alerts.close_stale(s) == 0
+
+
+@pytest.mark.parametrize("site", ["wellfound.com", "internshala.com", "unstop.com", "linkedin.com"])
+def test_the_form_filler_never_types_into_those_sites(site):
+    """Also when another employer's page shows them in a frame, or the address has a port."""
+    from types import SimpleNamespace
+
+    from ia.apply import fill
+
+    plan = SimpleNamespace(url="https://careers.acme.test/jobs/1", portal_kind="other")
+    assert not fill.allowed(f"https://www.{site}/apply", plan)
+    assert scout.blocked(f"https://{site}:443/jobs/1") == site
 
 
 def test_a_job_no_alert_names_any_more_closes_unless_you_chose_it(acfg, box):  # noqa: F811

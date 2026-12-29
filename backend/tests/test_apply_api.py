@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -223,3 +223,8 @@ def test_apply_next_ranks_and_counts(acfg):  # noqa: F811
         pipeline.owner_status(s, app.id, "SUBMITTED")
         s.flush()
         assert digest.build(s, acfg).applied_today == 1
+        midnight = queue.local_day_start(acfg)  # the owner's, not UTC's
+        for minutes, counted in ((1, 1), (-1, 0)):
+            app.submitted_at = (midnight + timedelta(minutes=minutes)).astimezone(UTC)
+            s.flush()
+            assert digest.build(s, acfg).applied_today == counted

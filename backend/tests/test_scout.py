@@ -465,3 +465,15 @@ def test_gaps_lists_what_suitable_open_jobs_miss(acfg):  # noqa: F811
         assert scoring.gaps(s) == [("algorithms", 1, 1)]
         s.get(EligibilityResult, JOB).verdict = "INELIGIBLE"
         assert scoring.gaps(s) == []
+
+
+def test_an_achievement_you_state_is_tagged_but_waits_for_your_confirmation(acfg):  # noqa: F811
+    from ia.profile import claims
+
+    with session_scope(acfg) as s:
+        c = claims.attest(s, acfg, "achievement", "Solved SYNTHETIC problems in Python.")
+        s.flush()
+        assert c.status == "PROPOSED"
+        assert s.scalars(select(ClaimSkill.skill).where(
+            ClaimSkill.claim_id == c.id)).all() == ["python"]  # fmt: skip
+        assert c.id not in scoring.load_profile(s, acfg).claim_text

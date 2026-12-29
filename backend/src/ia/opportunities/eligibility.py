@@ -296,12 +296,19 @@ _MAY_SPONSOR = re.compile(
 _ELSEWHERE = re.compile(r"\b(?:must|only|required to|need to)\b[^.;]{0,40}\b(?:reside|residents?|"
                         r"live|based|located)\b[^.;]{0,15}\b(?:in|of|within)\b", re.I)  # fmt: skip
 # e9: where a remote job is open to, said without a "must": "Remote (Europe)", "can be based
-# anywhere in the U.S.", "remote within Canada".
-_REMOTE_IN = (r"(?:\bremote\s*\(\s*|"
-              r"\b(?:based|located|living|live|work(?:ing)?)\s+(?:remotely\s+)?(?:from\s+)?"
-              r"anywhere\s+(?:in|within|across)\s+(?:the\s+)?|"
-              r"\bremote(?:ly)?\s*,?\s+(?:from\s+)?(?:anywhere\s+)?(?:only\s+)?(?:in|within)\s+"
-              r"(?:the\s+)?)")
+# anywhere in the U.S.", "remote within Canada". A label must end after its places ("Remote (US time
+# zones)" is about hours), and prose about the company's own people says nothing about applicants.
+_ANY_PLACE = rf"(?:{'|'.join(_PLACES.values())}|north america|EMEA)(?!\w)"
+_REMOTE_IN = re.compile(
+    rf"\bremote\s*[(,:–—-]\s*(?:the\s+)?{_ANY_PLACE}"
+    rf"(?:\s*(?:,|/|&|\bor\b|\band\b)\s*(?:the\s+)?{_ANY_PLACE})*(?:\s*-?\s*(?:only|based))?"
+    r"\s*(?:[).;|]|$)|"
+    r"(?:\b(?:based|located|living|live|work(?:ing)?)\s+(?:remotely\s+)?(?:from\s+)?"
+    r"anywhere\s+(?:in|within|across)|"
+    r"\bremote(?:ly)?\s*,?\s+(?:from\s+)?(?:anywhere\s+)?(?:only\s+)?(?:in|within))\s+(?:the\s+)?"
+    rf"{_ANY_PLACE}(?!\s+(?:time|hours|eastern|pacific|central|business))", re.I)
+_OWN_PEOPLE = re.compile(r"\b(?:our|we|teams?|employees|colleagues|customers|clients|users|"
+                         r"offices?)\b", re.I)  # fmt: skip
 _WORLDWIDE = re.compile(r"\b(?:global(?:ly)?|worldwide|world|international(?:ly)?|asia|apac|"
                         r"any(?:where)? country|other countries|outside)\b", re.I)  # fmt: skip
 _CGPA = re.compile(r"\bc?\.?gpa\b(?=.*\d)|\d[^.;]{0,12}\bc?gpa\b", re.I)
@@ -725,14 +732,14 @@ def evaluate(
     listed_remote = remote or not in_home and roles.is_remote_unspecified(location)
     where = [s for s in jd_rules._sentences(jd_text) if _ELSEWHERE.search(s)
              and home_country.lower() not in s.lower()] if listed_remote else []  # fmt: skip
-    place = rf"(?:{'|'.join(_PLACES.values())}|north america|EMEA)(?!\w)"
-    where += [s for s in jd_rules._sentences(jd_text)
-              if re.search(_REMOTE_IN + place, s, re.I) and not _WORLDWIDE.search(s)
-              and home_country.lower() not in s.lower()] if listed_remote else []  # fmt: skip
+    own = jd_rules._sentences(jd_text)
+    if listed_remote and not any("remote" in s.lower() and roles.is_india(s) for s in own):
+        where += [s for s in own if _REMOTE_IN.search(s) and not (
+            _WORLDWIDE.search(s) or _OWN_PEOPLE.search(s) or _OPTIONAL.search(s))]  # fmt: skip
     if in_home:
         add(Reason("location", "ELIGIBLE", f"located in {home_country}"))
     elif abroad := listed_remote and next((s for s in where if re.search(
-            rf"(?<!\w){place}", s, re.I)), None):  # fmt: skip
+            rf"(?<!\w){_ANY_PLACE}", s, re.I)), None):  # fmt: skip
         add(Reason("applicant_location", "INELIGIBLE", "remote, but only from another country",
                    abroad))  # fmt: skip
     elif said := permission(jd_text, ex.work_authorization if ex else []):
@@ -773,7 +780,6 @@ def evaluate(
     out += [r for r in unread_studies(jd_text) if r.quote not in quoted]
 
     # 4. branch / degree restriction, CGPA: never decided against the owner
-    own = jd_rules._sentences(jd_text)
     if q := next((s for s in own if _CGPA.search(s) and not _OPTIONAL.search(s)), None):
         add(Reason("cgpa", "UNCERTAIN", "asks for a minimum CGPA; compare it with yours", q))
     named_only = next((s for s in own if _BRANCH_ONLY.search(s)), None)

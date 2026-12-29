@@ -373,7 +373,7 @@ def form_url(url: str, kind: str) -> str:
 def allowed(frame_url: str, plan: Plan) -> bool:
     """Only the job's own portal, or an application system it embeds or hands over to."""
     host, home = urlsplit(frame_url).netloc.lower(), urlsplit(plan.url).netloc.lower()
-    if not host:
+    if not host or scout.blocked(frame_url):
         return False
     kind = sources.portal_kind(frame_url)
     if kind in SHARED:  # one site for many employers: the address must name this job

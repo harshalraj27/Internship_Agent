@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel
@@ -124,7 +124,7 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
 
     warning = gmail.token_warning(cfg)
     applied = session.scalar(select(func.count(Application.id)).where(
-        Application.submitted_at >= queue.local_day_start(cfg))) or 0  # fmt: skip
+        Application.submitted_at >= queue.local_day_start(cfg).astimezone(UTC))) or 0  # fmt: skip
     return Digest(
         preparing=by["PREPARING"], ready=by["READY"], to_submit=by["APPROVED"],
         interviews=by["INTERVIEW"],

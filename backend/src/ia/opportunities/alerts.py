@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from ia.core import states
 from ia.core.config import Config
 from ia.core.db import session_scope
-from ia.core.models import Opportunity, OpportunitySource, utcnow
+from ia.core.models import Application, Opportunity, OpportunitySource, utcnow
 from ia.discovery import registry
 from ia.opportunities import boards, roles, scoring, scout
 from ia.outreach.queue import as_utc
@@ -62,11 +62,13 @@ QUERY = "-in:spam newer_than:{days}d from:({senders})"
 
 # Lines of a card that are not its title, company or place.
 _NOISE = re.compile(
-    r"^(?:(?:view|see|apply|save|easy apply|quick apply|actively|be an early|promoted|new\b|hiring|"
-    r"logo|image|posted|stipend|duration|start date|deadline|school alum|connections?|"
+    r"^(?:(?:view|see|apply|easy apply|quick apply|actively|be an early|promoted|save job|"
+    r"new (?:jobs?|internships?|match(?:es)?)|hiring (?:multiple|now|fast|urgently)|posted|stipend|"
+    r"duration|start date|deadline|school alum|connections?|"
     r"fast growing|your job alert|jobs? (?:for|similar)|recommended|top match)\b.*|"
-    r"[₹$€£].*|\d[\d,.+\s–-]*(?:applicants?|minutes?|hours?|days?|weeks?|months?|school|alumni|"
-    r"connections?|employees|k\b|/).*|\d+|\W*)$", re.I)  # fmt: skip
+    r"(?:new|hiring|save|logo|image)|[₹$€£].*|\d[\d,.+\s–-]*(?:applicants?|minutes?|hours?|days?|weeks?|months?|school|alumni|"
+    r"connections?|employees|k\b).*|[\d.,/]+|\W*)$", re.I)  # fmt: skip
+_INLINE = ("b", "strong", "i", "em", "mark")
 _HOME = re.compile(r"\bwork from home\b|\bwfh\b", re.I)
 
 
@@ -87,17 +89,22 @@ class _Tokens(HTMLParser):
         super().__init__()
         self.out: list[tuple[str, str]] = []
         self.skip = 0
+        self.inline = False  # only bold or italics since the last text: the same line goes on
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.skip += tag in ("style", "script", "title")
+        self.inline = tag in _INLINE
         if tag == "a":
             self.out.append(("link", dict(attrs).get("href") or ""))
 
     def handle_endtag(self, tag: str) -> None:
         self.skip -= tag in ("style", "script", "title") and self.skip > 0
+        self.inline = tag in _INLINE
 
     def handle_data(self, data: str) -> None:
         if not self.skip and (line := " ".join(data.split())):
+            if self.inline and self.out and self.out[-1][0] == "text":
+                line = f"{self.out.pop()[1]} {line}"
             self.out.append(("text", line))
 
 
@@ -120,17 +127,21 @@ def _tokens(raw: bytes) -> list[tuple[str, str]]:
         t = _Tokens()
         t.feed(text)
         return t.out
-    out = []  # plain text names a job first and gives its link below
-    block: list[tuple[str, str]] = []
-    for line in text.splitlines():
-        links = [("link", u) for u in re.findall(r"https?://\S+", line)]
-        if links:
-            out += [*links, *block]
-            block = []
-        elif re.fullmatch(r"\W*", line) and line.strip():  # a ruler between jobs
-            block = []
-        elif line.strip():
-            block.append(("text", " ".join(line.split())))
+    out: list[tuple[str, str]] = []  # plain text names a job first and gives its link below
+    paras: list[list[str]] = [[]]
+    for line in map(str.strip, text.splitlines()):
+        if links := re.findall(r"https?://\S+", line):
+            paras = [x for x in paras if x]
+            # the paragraph above the link, or all of them when it is a single line
+            card = paras[-1] if paras and len(paras[-1]) > 1 else sum(paras, [])
+            out += [*(("link", u) for u in links), *(("text", x) for x in card)]
+            paras = [[]]
+        elif not line:
+            paras.append([])
+        elif re.fullmatch(r"\W*", line):  # a ruler between jobs
+            paras = [[]]
+        else:
+            paras[-1].append(" ".join(line.split()))
     return out
 
 
@@ -163,12 +174,12 @@ def read(raw: bytes, site: str) -> tuple[list[Job], int]:
     jobs, unread = [], 0
     for ext, lines in cards.items():
         title, place, company = _slug(ext) if site == "internshala" else ("", "", "")
-        real = [x for x in lines if not _NOISE.match(x)]
+        real = list(dict.fromkeys(x for x in lines if not _NOISE.match(x)))  # some repeat it
         home = any(_HOME.search(x) for x in lines)
         if real:
             title = real[0]
             rest = [p.strip() for x in real[1:4] for p in re.split(r"\s+[·•|]\s+", x) if p.strip()]
-            company = rest[0] if rest else company
+            company = rest[0].removeprefix("at ") if rest else company
             place = rest[1] if len(rest) > 1 else place
         if not title or not company or roles.is_india(company) or (
                 roles.is_remote_unspecified(company) or roles.is_intern(company)):  # fmt: skip
@@ -252,7 +263,9 @@ def _on_a_board(session: Session, o: Opportunity) -> bool:
 def close_stale(session: Session) -> int:
     """No board tells when these jobs end, so an untouched one closes when alerts stop naming it."""
     n = 0
-    for o in session.scalars(select(Opportunity).where(Opportunity.status == "NEW")):
+    for o in session.scalars(select(Opportunity).where(
+            Opportunity.status == "NEW",
+            Opportunity.id.not_in(select(Application.opportunity_id)))):  # fmt: skip
         if as_utc(o.last_seen_at) > utcnow() - STALE:
             continue
         found = session.scalar(select(OpportunitySource.id).where(

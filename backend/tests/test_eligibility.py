@@ -634,6 +634,16 @@ def test_a_line_of_dashes_is_no_sentence():
     ("Work from anywhere in the world, remote in the US or abroad worldwide.", False),
     ("We are a remote company with an office in the United States.", False),
     ("Remote (we use Slack in US hours)", False),
+    ("Location: Remote, USA", True),
+    ("Remote - Europe", True),
+    ("Remote (US or Canada)", True),
+    ("Our team is fully remote within Europe.", False),
+    ("Remote (US time zones)", False),
+    ("Remote (US preferred)", False),
+    ("Remote (American company)", False),
+    ("Remote (Bangalore) or remote (US)", False),
+    ("Remote (Europe).\nRemote (India).", False),
+    ("You will work with customers remote in the US.", False),
 ])  # fmt: skip
 def test_remote_jobs_open_only_to_another_country(jd, ruled_out):
     state, rules = check(f"{GRAD}\n{jd}", "Remote")

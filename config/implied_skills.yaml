@@ -1,6 +1,7 @@
 # A narrow skill that is, by definition, an example of a broader one. Used only to match job
-# requirements ("asks for NLP" is met by confirmed NLI work); no fact is added to the profile, and
-# company targeting and email checks never see it (decision 040). Keep it to true definitions:
+# requirements ("asks for NLP" is met by confirmed NLI work), and so to choose which confirmed claims
+# fit a job. No fact is added to the profile, and company targeting and the email checks never see it
+# (decision 040). Keep it to true definitions:
 # "uses PyTorch" is not "deep learning", and "solves problems" is not "algorithms".
 nli: [nlp]
 sentence-transformers: [nlp]
