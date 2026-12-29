@@ -18,7 +18,7 @@ from ia.core.ai import rules as jd_rules
 from ia.core.ai.schemas import JdExtractOutput
 from ia.opportunities import roles
 
-RULES_VERSION = "e8"
+RULES_VERSION = "e9"
 _ORDER = {"ELIGIBLE": 0, "UNCERTAIN": 1, "INELIGIBLE": 2}
 _BRANCH = re.compile(
     r"\b(computer science|computer engineering|software engineering|electrical|"
@@ -295,6 +295,15 @@ _MAY_SPONSOR = re.compile(
     r"\b(?:offer|provide)s?\b[^.;]{0,30}\b(?:visa|immigration) (?:sponsorship|support)", re.I)
 _ELSEWHERE = re.compile(r"\b(?:must|only|required to|need to)\b[^.;]{0,40}\b(?:reside|residents?|"
                         r"live|based|located)\b[^.;]{0,15}\b(?:in|of|within)\b", re.I)  # fmt: skip
+# e9: where a remote job is open to, said without a "must": "Remote (Europe)", "can be based
+# anywhere in the U.S.", "remote within Canada".
+_REMOTE_IN = (r"(?:\bremote\s*\(\s*|"
+              r"\b(?:based|located|living|live|work(?:ing)?)\s+(?:remotely\s+)?(?:from\s+)?"
+              r"anywhere\s+(?:in|within|across)\s+(?:the\s+)?|"
+              r"\bremote(?:ly)?\s*,?\s+(?:from\s+)?(?:anywhere\s+)?(?:only\s+)?(?:in|within)\s+"
+              r"(?:the\s+)?)")
+_WORLDWIDE = re.compile(r"\b(?:global(?:ly)?|worldwide|world|international(?:ly)?|asia|apac|"
+                        r"any(?:where)? country|other countries|outside)\b", re.I)  # fmt: skip
 _CGPA = re.compile(r"\bc?\.?gpa\b(?=.*\d)|\d[^.;]{0,12}\bc?gpa\b", re.I)
 _BRANCH_ONLY = re.compile(r"\bbranch(?:es)?\s+only\b|\bonly\b[^.;]{0,40}\bbranch(?:es)?\b", re.I)
 _STARTS = re.compile(r"\bfull[- ]time (?:start|role|job|position)", re.I)
@@ -712,12 +721,18 @@ def evaluate(
     locs = " | ".join([location, *(ex.locations if ex else [])])
     in_home = roles.is_india(locs) if home_country == "India" else home_country in locs
     remote = roles.is_remote_unspecified(locs)
+    # The extractor files "anywhere in the U.S." as a location, so the posting's own field counts.
+    listed_remote = remote or not in_home and roles.is_remote_unspecified(location)
     where = [s for s in jd_rules._sentences(jd_text) if _ELSEWHERE.search(s)
-             and home_country.lower() not in s.lower()] if remote else []  # fmt: skip
+             and home_country.lower() not in s.lower()] if listed_remote else []  # fmt: skip
+    place = rf"(?:{'|'.join(_PLACES.values())}|north america|EMEA)(?!\w)"
+    where += [s for s in jd_rules._sentences(jd_text)
+              if re.search(_REMOTE_IN + place, s, re.I) and not _WORLDWIDE.search(s)
+              and home_country.lower() not in s.lower()] if listed_remote else []  # fmt: skip
     if in_home:
         add(Reason("location", "ELIGIBLE", f"located in {home_country}"))
-    elif abroad := remote and next((s for s in where if re.search(
-            rf"(?<!\w)(?:{'|'.join(_PLACES.values())})(?!\w)", s, re.I)), None):  # fmt: skip
+    elif abroad := listed_remote and next((s for s in where if re.search(
+            rf"(?<!\w){place}", s, re.I)), None):  # fmt: skip
         add(Reason("applicant_location", "INELIGIBLE", "remote, but only from another country",
                    abroad))  # fmt: skip
     elif said := permission(jd_text, ex.work_authorization if ex else []):
