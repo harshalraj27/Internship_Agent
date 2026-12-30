@@ -84,13 +84,13 @@ def next_open(cfg: Config, now: datetime) -> datetime:
     return start
 
 
-def _morning(cfg: Config, t: datetime, tz: ZoneInfo) -> bool:
+def _morning(w0: str, w1: str, t: datetime, tz: ZoneInfo) -> bool:
     """Is `t` in the window and in the recipient's morning? Where their morning starts after the
     window closes (US west coast), the window's last hour counts: it is there when they wake."""
-    if not in_window(cfg, t):
-        return False
-    h, m = map(int, bounds(cfg)[1].split(":"))
     local = _utc(t).astimezone(IST)
+    if not w0 <= local.strftime("%H:%M") < w1:
+        return False
+    h, m = map(int, w1.split(":"))
     end = local.replace(hour=h, minute=m, second=0, microsecond=0)
     if end.astimezone(tz).hour < MORNING.start:
         return local >= end - timedelta(hours=1)
@@ -103,8 +103,9 @@ def eta(cfg: Config, approved_at: datetime, now: datetime,
     after_grace = _utc(approved_at) + timedelta(seconds=undo_seconds(cfg))
     first = t = next_open(cfg, max(after_grace, _utc(now)))
     last = _utc(approved_at) + MAX_WAIT
+    w0, w1 = bounds(cfg)  # read once: the loop below takes up to 144 steps
     while tz is not None and t < last:
-        if _morning(cfg, t, tz):
+        if _morning(w0, w1, t, tz):
             return t
         t = t.replace(second=0, microsecond=0) + timedelta(minutes=10 - t.minute % 10)
     return first if tz is None else next_open(cfg, max(first, last))

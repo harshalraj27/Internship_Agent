@@ -60,6 +60,13 @@ def test_it_never_leaves_the_window_and_waits_a_day_at_most(cfg, session):
     assert window.eta(cfg, ist(15, 13), late, tz) == late
 
 
+def test_the_settings_file_is_not_read_at_every_step(cfg, monkeypatch):
+    reads, load = [], window.dsettings.load
+    monkeypatch.setattr(window.dsettings, "load", lambda c: reads.append(1) or load(c))
+    window.eta(cfg, ist(15, 13), ist(15, 13), window.ZoneInfo("Asia/Kolkata"))  # waits till 09:00
+    assert len(reads) < 10  # each read takes about 10 ms, and the dashboard asks per email
+
+
 def test_send_due_holds_it_and_the_typed_command_does_not(env):  # noqa: F811
     gm, o1, _ = drafted(env)
     with session_scope(env) as s:

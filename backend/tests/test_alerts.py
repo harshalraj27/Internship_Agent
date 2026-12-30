@@ -164,6 +164,7 @@ def test_the_form_filler_never_types_into_those_sites(site):
     plan = SimpleNamespace(url="https://careers.acme.test/jobs/1", portal_kind="other")
     assert not fill.allowed(f"https://www.{site}/apply", plan)
     assert scout.blocked(f"https://{site}:443/jobs/1") == site
+    assert scout.blocked(f"https://{site}./jobs/1") == site
 
 
 def test_a_job_no_alert_names_any_more_closes_unless_you_chose_it(acfg, box):  # noqa: F811
