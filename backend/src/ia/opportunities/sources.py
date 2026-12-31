@@ -31,14 +31,20 @@ MAX_REST_DAYS = 16
 PORTALS: list[tuple[str, str]] = [
     ("greenhouse", r"greenhouse\.io$"), ("lever", r"lever\.co$"), ("ashby", r"ashbyhq\.com$"),
     ("oracle", r"oraclecloud\.com$"), ("amazon", r"amazon\.jobs$"),
+    ("keka", r"keka\.com$"),
     ("workday", r"(myworkdayjobs|myworkdaysite)\.com$"),
     ("smartrecruiters", r"smartrecruiters\.com$"), ("icims", r"icims\.com$"),
     ("successfactors", r"(successfactors\.(com|eu)|jobs\.sap\.com)$"),
     ("workable", r"workable\.com$"), ("linkedin", r"linkedin\.com$"),
+    ("wellfound", r"wellfound\.com$"), ("internshala", r"internshala\.com$"),
+    ("unstop", r"unstop\.com$"),
 ]  # fmt: skip
 MANUAL = {
     "workday": "Workday shows a bot check to automated readers",
     "linkedin": "LinkedIn does not allow automated access",
+    "wellfound": "read only through its alert emails; open it yourself",
+    "internshala": "read only through its alert emails; open it yourself",
+    "unstop": "read only through its alert emails; open it yourself",
 }
 
 

@@ -193,7 +193,7 @@ def fit(session: Session, cfg: Config, opp: Opportunity,
     from ia.discovery import settings as dsettings
     from ia.discovery.daily import good_contacts
 
-    prof = prof or scoring.load_profile(session, cfg)
+    prof = prof or scoring.load_profile(session, cfg, implied=True)
     names = {p.id: p.name for p in session.scalars(select(Project))}
     row = session.get(JdExtraction, opp.id)
     ex = JdExtractOutput.model_validate_json(row.output_json) if row else None

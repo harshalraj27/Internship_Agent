@@ -90,7 +90,13 @@ def test_map_fit_and_alumni_api(env):  # noqa: F811
     assert c.get("/map?domain=nope").json()["total"] == 0
 
     f = c.get("/companies/delta/fit").json()
-    assert f["alumni"] is False and len(f["rungs"]) == 7
+    assert f["alumni"] is False and len(f["rungs"]) == 7 and f["iit"] is None
+    founder = {"value": "IIT Roorkee", "quote": "Founder, IIT Roorkee", "url": "https://d.example"}
+    with session_scope(env) as s:
+        t = s.get(CompanyTarget, "delta")
+        t.signals_json = json.dumps({**json.loads(t.signals_json), "_iit": founder})
+    f = c.get("/companies/delta/fit").json()
+    assert f["iit"] == founder and f["alumni"] is False  # never the owner's own tick
     assert c.post("/companies/delta/alumni", content='{"alumni": true}').status_code == 415
     f2 = c.post("/companies/delta/alumni", json={"alumni": True, "note": "  Sam, 2024  "},
                 headers=JSON).json()  # fmt: skip

@@ -364,7 +364,7 @@ def profile_confirm(
 @profile_app.command("attest")
 def profile_attest(
     text: str,
-    kind: Annotated[str, typer.Option(help="availability|project")] = "availability",
+    kind: Annotated[str, typer.Option(help="availability|project|achievement")] = "availability",
     supersedes: Annotated[str | None, typer.Option(help="old claim to mark STALE")] = None,
     project: Annotated[str | None, typer.Option(help="project id, with --kind project")] = None,
 ) -> None:
@@ -377,6 +377,19 @@ def profile_attest(
     except claims_mod.LedgerError as e:
         console.print(f"[red]{e}[/]")
         raise typer.Exit(1) from e
+
+
+@profile_app.command("gaps")
+def profile_gaps(top: Annotated[int, typer.Option()] = 15) -> None:
+    """Skills open jobs ask for that no confirmed fact shows. If one is true of you, state it with
+    `profile attest`; if not, it is something to learn. Changes nothing."""
+    from ia.opportunities import scoring
+
+    with session_scope(get_config()) as s:
+        t = Table("skill", "jobs asking", "in India or remote")
+        for name, n, home in scoring.gaps(s)[:top]:
+            t.add_row(name, str(n), str(home))
+    console.print(t)
 
 
 @profile_app.command("reject")

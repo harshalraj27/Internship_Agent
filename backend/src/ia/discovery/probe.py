@@ -1,5 +1,6 @@
-"""Board probing: try Greenhouse/Lever/Ashby slugs derived from the company's name and
-domain, and accept a board only if it is verifiably the company's:
+"""Board probing: read a board the company's site links to (Keka only this way), or try
+Greenhouse/Lever/Ashby slugs derived from the company's name and domain, and accept a board
+only if it is verifiably the company's:
   - the company's own site links to that board, or
   - its postings mention the company's own domain.
 A name match is not enough: on 2026-12-09 `ashby:apollo` (Apollo.io) matched "Apollo" for
@@ -50,6 +51,22 @@ def linked_boards(links: list[str]) -> list[tuple[str, str]]:
     return out
 
 
+def linked_keka(links: list[str], http: httpx.Client) -> str | None:
+    """Token of a Keka careers page the company links to. The portal id is only in that page.
+    Newer Keka pages carry no id; those stay unread."""
+    host = next((m.group(1).lower() for h in links
+                 if (m := re.match(r"https?://([a-z0-9-]+)\.keka\.com/careers\b", h, re.I))),
+                None)  # fmt: skip
+    if host is None:
+        return None
+    try:
+        r = http.get(f"https://{host}.keka.com/careers/", follow_redirects=True)
+    except httpx.HTTPError:
+        return None
+    m = re.search(r"/ats/documents/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/", r.text)
+    return f"{host}/{m.group(1)}" if r.status_code == 200 and m else None
+
+
 def _mentions_domain(postings: list[boards.Posting], website: str | None) -> bool:
     host = (urlparse(website or "").hostname or "").removeprefix("www.").lower()
     if not host:
@@ -64,7 +81,10 @@ def probe(name: str, website: str | None, site_links: list[str], http: httpx.Cli
     p = settings.get("probe", {})
     kinds = p.get("kinds", ["greenhouse", "lever", "ashby"])
     out: dict[str, Any] = {"board": None, "tried": [], "unverified": []}
-    for kind, token in linked_boards(site_links):
+    linked = linked_boards(site_links)
+    if "keka" in kinds and (keka := linked_keka(site_links, http)):
+        linked.append(("keka", keka))
+    for kind, token in linked:
         if kind not in kinds:
             continue
         res = boards.fetch(kind, token, http)
@@ -74,6 +94,8 @@ def probe(name: str, website: str | None, site_links: list[str], http: httpx.Cli
                             "jobs": len(res.postings)}  # fmt: skip
             return out
     for kind in kinds:
+        if kind == "keka":
+            continue  # its address needs the portal id, so it cannot be guessed
         for token in slugs(name, website, int(p.get("max_slugs", 4))):
             res = boards.fetch(kind, token, http)
             out["tried"].append(f"{kind}:{token} {res.status}")

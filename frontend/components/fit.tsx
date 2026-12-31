@@ -54,6 +54,15 @@ function FitPanel({ f }: { f: CompanyFit }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {f.iit && (
+          <p className="basis-full text-[13px]">
+            <span className="font-medium">{f.iit.value === "IIT" ? "Founder from an IIT" : `Founder from ${f.iit.value}`}</span>{" "}
+            <q className="text-muted-foreground">{f.iit.quote}</q>{" "}
+            <a href={f.iit.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2">
+              Source <ExternalLink aria-hidden className="size-3" />
+            </a>
+          </p>
+        )}
         <p className="figure text-3xl">
           {f.fit}
           <span className="text-base font-normal text-muted-foreground"> / 4</span>

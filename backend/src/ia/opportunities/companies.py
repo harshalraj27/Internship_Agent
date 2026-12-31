@@ -23,11 +23,13 @@ from ia.core.config import Config
 from ia.core.hashing import canonical_json, sha256_hex
 from ia.core.models import Company, utcnow
 
-AtsKind = Literal["greenhouse", "lever", "ashby", "oracle", "amazon"]
+AtsKind = Literal["greenhouse", "lever", "ashby", "oracle", "amazon", "keka"]
 Mode = Literal["auto", "speculative_only", "ignore"]
 PageKind = Literal["careers", "blog", "engineering", "product"]
 _ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _TOKEN = re.compile(r"^[A-Za-z0-9._-]+$")
+# "<company>/<portal id>"
+_KEKA = re.compile(r"^[a-z0-9-]+/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 _ORACLE = re.compile(r"^[a-z0-9.-]+\.oraclecloud\.com/[A-Za-z0-9_-]+$")  # "<host>/<site>"
 
 
@@ -42,6 +44,9 @@ class Ats(BaseModel):
         if self.kind == "oracle":
             if not _ORACLE.match(self.token):
                 raise ValueError("oracle token must be <name>.oraclecloud.com/<site>")
+        elif self.kind == "keka":
+            if not _KEKA.match(self.token):
+                raise ValueError("keka token must be <company>/<portal id>")
         elif not _TOKEN.match(self.token):
             raise ValueError("ats token may contain only letters, digits, '.', '_' and '-'")
         return self

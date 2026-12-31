@@ -203,7 +203,7 @@ export function ReviewMode({ rows, open, onOpenChange }: { rows: OutreachRow[]; 
                   <h2 className="text-lg font-semibold tracking-tight">All {total} reviewed</h2>
                   <p className="text-sm text-muted-foreground">
                     {counts.approved} approved · {counts.skipped} skipped · {total - counts.approved - counts.skipped} left as they were.
-                    {counts.approved > 0 && " Approved emails go out inside the send window; Undo is in the Approved list."}
+                    {counts.approved > 0 && " Approved emails go out inside the send window, in the recipient's morning if we know it. Undo is in the Approved list."}
                   </p>
                   <div className="flex justify-center gap-2 pt-1">
                     <Button variant="outline" onClick={() => setI(0)}>Back to the first</Button>

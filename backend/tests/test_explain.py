@@ -14,7 +14,7 @@ from ia.apply import explain, pipeline
 from ia.core.ai.schemas import JdExtractOutput
 from ia.core.db import session_scope
 from ia.core.models import EligibilityResult, MatchAssessment, Opportunity
-from ia.opportunities import eligibility
+from ia.opportunities import eligibility, scoring
 
 from .test_apply import acfg, http, tcfg  # noqa: F401  (fixtures)
 from .test_tailor import JOB
@@ -94,6 +94,9 @@ def test_unstated_visa_is_unknown_and_says_nothing_was_found(acfg):  # noqa: F81
     assert f.evidence == [] and "No sentence about visas" in f.evidence_note
     assert "sponsor a visa" in f.action and "Prepare application" in f.action
     d = explained(acfg, "Build things.", loc="New York, NY", status="SHORTLISTED")
+    assert d.outcome == "not_prepared"  # also when shortlisted (decision 039)
+    acfg.apply.abroad = True
+    d = explained(acfg, "Build things.", loc="New York, NY", status="SHORTLISTED")
     assert d.outcome == "uncertain" and of(d, "location").effect == "uncertain"
 
 
@@ -164,7 +167,9 @@ def test_missing_experience_and_skills_lower_the_score_but_fail_nothing(acfg):  
 @pytest.mark.parametrize(("kw", "rule", "state"), [
     ({"score": 40}, "min_score", "not_a_requirement"),
     ({"title": "Research Intern"}, "research", "not_a_requirement"),
-    ({"matched": ()}, "no_skills", "unknown"),
+    ({"matched": (), "missing": ["kubernetes"]}, "no_skills", "unknown"),
+    ({"dims": {"skill_overlap": {"score": 0.5, "weight": 30, "note": scoring.NOT_READ}}},
+     "not_read", "unknown"),
     ({"role_family": "marketing"}, "role_family", "not_a_requirement"),
     ({"status": "SKIPPED"}, "status", "not_a_requirement"),
     ({"status": "CLOSED"}, "status", "not_a_requirement"),

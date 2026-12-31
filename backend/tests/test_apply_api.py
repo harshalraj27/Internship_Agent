@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -200,3 +200,31 @@ def test_a_job_the_owner_chose_is_prepared_with_the_setting_off(acfg, monkeypatc
         assert s.query(Batch).count() > 0
     assert run.invoke(cli_apply.apply_app, ["prepare", "--only", str(app_id), "--new"]
                       ).exit_code == 1  # fmt: skip
+
+
+def test_apply_next_ranks_and_counts(acfg):  # noqa: F811
+    with session_scope(acfg) as s:
+        o = s.get(Opportunity, JOB)
+        o.location = "Pune, India"
+        d = digest.build(s, acfg)
+        assert [x.opportunity_id for x in d.next_up] == [JOB]
+        assert (d.applied_today, d.daily_target) == (0, 2)
+        assert "Apply to these next (0 of 2 today)" in digest.text(d, acfg)[1]
+        o.location = "Berlin"  # abroad: only when the owner shortlisted it
+        assert pipeline.next_up(s, acfg) == []
+        o.status = "SHORTLISTED"
+        assert "abroad" in pipeline.next_up(s, acfg)[0][2]
+        el = s.get(EligibilityResult, JOB)
+        el.reasons_json = json.dumps([{"rule": "work_authorization", "verdict": "UNCERTAIN",
+                                       "reason": "x", "quote": None}])  # fmt: skip
+        assert pipeline.next_up(s, acfg) == []  # probably ruled out
+        app = pipeline.start(s, JOB, actor="owner")
+        s.flush()
+        pipeline.owner_status(s, app.id, "SUBMITTED")
+        s.flush()
+        assert digest.build(s, acfg).applied_today == 1
+        midnight = queue.local_day_start(acfg)  # the owner's, not UTC's
+        for minutes, counted in ((1, 1), (-1, 0)):
+            app.submitted_at = (midnight + timedelta(minutes=minutes)).astimezone(UTC)
+            s.flush()
+            assert digest.build(s, acfg).applied_today == counted

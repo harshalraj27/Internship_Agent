@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ from ia.core.models import (
     Outreach,
     utcnow,
 )
-from ia.opportunities import roles
+from ia.opportunities import eligibility, roles, scoring
 from ia.opportunities.scout import stored_text
 from ia.outreach import compose, queue
 from ia.profile import tailor
@@ -77,22 +78,25 @@ def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult
     """Every (rule, reason) that keeps a job from being prepared without the owner asking: an
     unknown that decides everything. The job stays in the list with its Prepare button. A
     shortlisted job is held back only by a condition its posting names, which the owner may not
-    have seen when choosing it."""
+    have seen when choosing it, or for being abroad with no visa offered (decision 039)."""
     unsure = {r["rule"] for r in json.loads(el.reasons_json) if r["verdict"] == "UNCERTAIN"}
     out = []
     if unsure.intersection(CONDITIONS):
         out.append(("condition", "the posting names a condition you may not meet"))
+    home = roles.is_india(o.location) or roles.is_remote_unspecified(o.location)
+    if not (cfg.apply.abroad or home or "visa_offered" in unsure):
+        out.append(("abroad", "outside India, and the posting does not promise visa sponsorship"))
     if o.status == "SHORTLISTED":
         return out
     if m.score < cfg.apply.min_score:
         out.append(("min_score", f"scores {m.score:g}, below {cfg.apply.min_score:g}"))
     if el.is_research:
         out.append(("research", "a research internship (excluded in your preferences)"))
-    if not json.loads(m.matched_json):
+    if json.loads(m.dims_json).get("skill_overlap", {}).get("note") == scoring.NOT_READ:
+        out.append(("not_read", "its description has not been read yet"))
+    elif not json.loads(m.matched_json) and (json.loads(m.missing_json) or not home):
+        # In India or remote, a posting that asks for no skill at all is not a mismatch.
         out.append(("no_skills", "no skill you have was found in the posting"))
-    if not (cfg.apply.abroad or roles.is_india(o.location) or "visa_offered" in unsure
-            or roles.is_remote_unspecified(o.location)):  # fmt: skip
-        out.append(("abroad", "outside India, and the posting does not promise visa sponsorship"))
     return out
 
 
@@ -124,6 +128,39 @@ def candidates(session: Session, cfg: Config) -> list[Opportunity]:
         keyed.append(((o.status != "SHORTLISTED", not close, not roles.is_india(o.location),
                        not roles.is_remote_unspecified(o.location), -m.score, -fresh), o))
     return [o for _, o in sorted(keyed, key=lambda x: x[0])]
+
+
+def next_up(session: Session, cfg: Config) -> list[tuple[Opportunity, float, str]]:
+    """(job, score, what to know) of every open job worth the owner's own application, best first:
+    India or remote before abroad, then the shortlist, close deadlines and fit. Wider than
+    `candidates`: a low score or an unread description is said, not hidden. Jobs abroad count
+    only when shortlisted, and none may be ruled out, even probably."""
+    today = queue.local_day_start(cfg).date()
+    keyed = []
+    for o, m, el in session.execute(select(Opportunity, MatchAssessment, EligibilityResult).join(
+            MatchAssessment, MatchAssessment.opportunity_id == Opportunity.id).join(
+            EligibilityResult, EligibilityResult.opportunity_id == Opportunity.id).where(
+            Opportunity.status.in_(("NEW", "SHORTLISTED")),
+            EligibilityResult.verdict != "INELIGIBLE",
+            Opportunity.id.not_in(select(Application.opportunity_id)))):  # fmt: skip
+        why = dict(holds(cfg, o, m, el))
+        home = roles.is_india(o.location) or roles.is_remote_unspecified(o.location)
+        if not roles.is_target(o.role_family) or (o.deadline and o.deadline < today) or (
+                why.keys() & {"condition", "no_skills"}) or eligibility.status(
+                el.verdict, json.loads(el.reasons_json)) == "likely_ineligible" or not (
+                home or o.status == "SHORTLISTED"):  # fmt: skip
+            continue
+        close = o.deadline is not None and (o.deadline - today).days <= 10
+        said = [text for on, text in (
+            (utcnow() - queue.as_utc(o.first_seen_at) < timedelta(days=3), "newly found"),
+            (roles.is_india(o.location), "in India"),
+            ("abroad" in why, "abroad, visa not promised"),
+            ("research" in why, "research, which you usually skip"),
+            (not stored_text(o), "description not read, open the posting")) if on]  # fmt: skip
+        keyed.append(((not home, "research" in why, o.status != "SHORTLISTED", not close,
+                       -m.score, o.id),
+                      (o, m.score, "; ".join(said))))  # fmt: skip
+    return [x for _, x in sorted(keyed, key=lambda k: k[0])]
 
 
 def start(session: Session, opp_id: int, *, actor: str) -> Application:

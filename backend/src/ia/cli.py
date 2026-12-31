@@ -35,10 +35,11 @@ def _add_profile_commands() -> None:
 
 
 def _add_opportunity_commands() -> None:
-    from ia.cli_opps import add, company_app, eval_app, opp_app, scout, targets
+    from ia.cli_opps import add, alerts, company_app, eval_app, opp_app, scout, targets
 
     app.command()(scout)
     app.command()(add)
+    app.command()(alerts)
     app.command()(targets)
     app.add_typer(opp_app, name="opp")
     app.add_typer(company_app, name="company")
@@ -69,6 +70,7 @@ def _add_discovery_commands() -> None:
         domains_cmd,
         favicons_cmd,
         import_yc,
+        issues_cmd,
         propose_contacts,
         schedule_app,
         x_founders,
@@ -87,6 +89,7 @@ def _add_discovery_commands() -> None:
     app.command()(daily)
     app.command("domains")(domains_cmd)
     app.command("favicons")(favicons_cmd)
+    app.command("issues")(issues_cmd)
     app.add_typer(schedule_app, name="schedule")
     app.add_typer(approvals_app, name="approvals")
     outreach_app.command("dm-copy")(dm_copy)

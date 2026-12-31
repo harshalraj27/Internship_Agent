@@ -72,7 +72,7 @@ locations:
 
 probe:
   enabled: true
-  kinds: [greenhouse, lever, ashby]
+  kinds: [greenhouse, lever, ashby, keka]   # keka: only when the company's site links to it
   max_slugs: 4                 # slug guesses per company per ATS
 
 contacts:
@@ -82,7 +82,10 @@ contacts:
                     help, dpo, gdpr, compliance, webmaster, postmaster, mailer-daemon,
                     care, customercare, customer, customersupport, developers, dev, api,
                     feedback, grievance, grievances, orders, returns, refunds, partners,
-                    partnerships, investors, ir, admin, demo, root, notifications, alerts]
+                    partnerships, investors, ir, admin, demo, root, notifications, alerts,
+                    # shared inboxes seen on Indian company sites, 2026-12-29
+                    partner, marketing, cs, wecare, grievanceofficer, complaints, escalations,
+                    investor, alliances, bulkorders, bookings, export, events, communications]
   # press@ may be kept (low priority) only when it's the company's only address AND the page
   # invites general contact.
   press_fallback_locals: [press]
@@ -135,13 +138,12 @@ compose:
     - project: agentic-debugger
       terms: [agent, agents, agentic, developer tools, devtools, devops, automation, code, coding]
   default_project: agentic-debugger
-  # Owner rule (2026-12-09): the research internship is never the lead. At most ONE supporting
-  # sentence, after a lead-project sentence, past tense, no results (no numbers), and only when
-  # the company's tags/description match these terms. Otherwise it is not cited at all.
+  # The research internship is not cited in any first email (owner, 2026-12-29: not confident in
+  # it). No terms = never allowed; the validator refuses an email that cites this project. With
+  # terms, a matching company gets at most ONE supporting sentence, never the lead, no numbers.
   supporting:
     project: research-internship-ddpm
-    terms: [ev, electric vehicle, energy, battery, batteries, time series, time-series,
-            generative ai, generative, machine learning, ml, modelling, modeling]
+    terms: []
   variant:
     - variant: backend_sde
       terms: [agent, agents, agentic, developer tools, devtools, infrastructure, infra, devops,

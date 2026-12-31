@@ -515,10 +515,10 @@ def make_router(
             a = send.current_approval(s, o.id)
             now = utcnow()
             if a is not None:
-                why = send.hold_reason(cfg, s, a.approved_at, now)
+                why = send.hold_reason(cfg, s, a.approved_at, now, o.company_id)
                 capped = why is not None and why.startswith("held: daily cap")
                 row.send_label = why if capped else window.label(
-                    window.eta(cfg, a.approved_at, now), now)
+                    window.eta(cfg, a.approved_at, now, window.zone(s, o.company_id)), now)
         return row
 
     def _draft(s: Session, d: EmailDraft) -> DraftOut:

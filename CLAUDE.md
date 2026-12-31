@@ -63,10 +63,12 @@ uv run ia resume approve <job>          # owner only: type the first 8 hash char
 uv run ia profile review|confirm|coverage|conflicts|evidence   # claim ledger (owner actions)
 uv run ia profile retag [--apply]       # after adding skill aliases: tag PROPOSED claims (dry run by default)
 uv run ia profile caveat <id> --on <id> [--remove]   # owner: mark a confirmed limitation as a caveat on results
-uv run ia profile attest "<text>" [--kind availability|project --project <id>] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
+uv run ia profile attest "<text>" [--kind availability|achievement|project --project <id>] [--supersedes <id>]   # owner statement -> PROPOSED claim; old one STALE
 uv run ia outreach queue ... --variant <id>; ia batch import <id> --no-drafts   # pick the resume; import without pushing
 uv run ia outreach variant <id> <variant>   # change the resume before the email is written
 uv run ia contact greet <id> "<name>"   # emails start "Hi <name>,"
+uv run ia profile gaps                  # skills open jobs ask for that no confirmed claim shows (read-only)
+uv run ia alerts [--days 7]             # internships named in job-alert emails; never opens the sites
 uv run ia scout [--company <id>]        # boards -> opportunities -> jd_extract -> eligibility -> score -> company flags
 uv run ia opp list|show <id>|shortlist <id>|skip <id>   # open roles
 uv run ia add --company --title --location --url|--file  # manual job (never fetches LinkedIn/Unstop/Internshala)
@@ -97,6 +99,7 @@ uv run ia favicons [--limit N] [--company C]   # icons from each company's own s
 uv run ia company snooze <id> --until YYYY-MM-DD --reason R [--pause-followups] | --wake   # skip a company until then
 uv run ia apply list|show <id>|start <job>|prepare|digest   # applications: prepare (never submits), what needs you
 uv run ia apply approve <id> | fill <id> | status <id> S | answer <qid> "T" | mail   # owner: approve the PDF, open the form, record
+uv run ia issues [--limit N] [--company C]   # open issues in target startups' public code; read-only, posts nothing
 uv run ia sources [--state unavailable]  # where jobs come from and which places are not read
 uv run ia batch run [<id>...]           # process batches with `claude -p` (owner's plan; decision 033)
 uv run ia schedule show|install|remove|status   # Task Scheduler (owner installs)

@@ -276,7 +276,13 @@ the application tables.
    remaining jobs wait for the next run.
 4. Eligibility by rules: ELIGIBLE, INELIGIBLE or UNCERTAIN, with the quote. Missing information is
    UNCERTAIN, never a guess.
-5. Score from confirmed claims and the weights in `scoring.yaml`, and recommend a resume variant.
+5. Score from confirmed claims and the weights in `scoring.yaml`, and recommend a resume variant. A
+   broader skill counts when a confirmed one is an example of it (`config/implied_skills.yaml`).
+
+`uv run ia alerts` adds internships named in the job-alert emails LinkedIn, Wellfound, Internshala and
+Unstop send you. It reads only those emails and never opens the sites. Create the alerts on each site
+first, to the Gmail account this tool reads; `ia daily` then does it by itself. The dashboard's "Apply to
+these next" shows what to apply to today, against `[apply] daily_target` ([decision 040](docs/decisions/040-more-suitable-roles-and-applying-first.md)).
 
 **Companies without a posting** (`uv run ia discover`)
 
@@ -295,10 +301,18 @@ the application tables.
 rank, enrich, domains, contacts, deeper contact search, queue, one batch, and a "Batch ready" email
 to the owner. It never contacts anyone else. A company is queued only if it passes the skill and
 contact gates in `scoring.yaml` and `discovery.yaml`, and only while there is room under the daily
-cap. `uv run ia daily --dry-run` lists the candidates with reasons and stores nothing.
+cap. Indian companies are read first, a founder from IIT Roorkee puts a company at the front, and
+on-site companies abroad are left for you to queue by hand
+([decision 039](docs/decisions/039-india-first-and-better-targets.md)). `uv run ia daily --dry-run`
+lists the candidates with reasons and stores nothing.
+
+`uv run ia issues` lists open issues in those companies' public code that you could fix before writing
+to them. It only reads GitHub and posts nothing. Check the comments before you start: someone may
+already be on it.
 
 ```powershell
 uv run ia opp list
+uv run ia profile gaps
 uv run ia opp show <id>
 uv run ia opp shortlist <id>
 uv run ia targets
@@ -365,8 +379,8 @@ exist as `ia apply list|show|start|prepare|approve|fill|status`.
 
 **Automatic preparation** is off by default. Set `enabled = true` under `[apply]` in
 `config/settings.toml` to let `ia daily` and `ia apply prepare` also start the best new jobs, up to 3 per
-run: jobs in India, remote jobs, jobs that offer visa sponsorship, and jobs you shortlisted
-([decision 034](docs/decisions/034-fit-evidence-and-automatic-preparation.md)). While it is off:
+run, your shortlist first: jobs in India, remote jobs, and jobs that offer visa sponsorship
+([decision 039](docs/decisions/039-india-first-and-better-targets.md)). While it is off:
 
 - applications you started still move on;
 - `ia apply prepare --new` is the exception for one run, and asks before it starts anything;
@@ -503,8 +517,10 @@ Without `--no-drafts`, importing an email batch also creates Gmail drafts if Gma
 
 ### Sending safeguards (`outreach/send.py`)
 
-- Waits for the undo period (60 seconds) and the send window (09:00–21:00 IST). The CLI skips only
-  the undo period, because the owner has just typed the hash.
+- Waits for the undo period (60 seconds) and the send window (09:00–21:00 IST). Inside the window it
+  also waits for the recipient's morning when the company's place is known, for a day at most
+  ([decision 039](docs/decisions/039-india-first-and-better-targets.md)). The CLI skips the undo period
+  and that last wait, because the owner has just typed the hash.
 - Daily cap: 5 by default, shared by all kinds, set by `outreach.daily_cap`.
 - Re-reads the Gmail draft. Any edit after approval voids it and the email returns to DRAFTED.
 - Rechecks contact status, cool-down, validator errors and claim status.
@@ -624,7 +640,9 @@ After changing an API model, run `npm run gen:api` in `frontend/` to regenerate
 - Free-tier quotas and model names change without notice.
 - The Gmail token must be renewed about weekly while the Google app is in Testing mode.
 - Company text can be thin or marketing-heavy, which weakens domain fit and scores.
-- Workday, SmartRecruiters, SAP and LinkedIn jobs cannot be read automatically: add them by hand.
+- Workday, SmartRecruiters, SAP and LinkedIn jobs cannot be read automatically: add them by hand. An
+  alert email gives only a job's title, company and place, and the alert reader has not been checked on
+  a real alert yet.
 - Calendar events are not built.
 
 [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) has the current list, with evidence.

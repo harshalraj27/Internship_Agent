@@ -1,5 +1,6 @@
 """Fit-first order for speculative companies (owner, 2026-12-10): domain + skills, then contact
-quality, then hiring signals; at equal fit, India/remote before abroad-onsite. No posting or
+quality, then hiring signals; at equal fit, India/remote before abroad-onsite. A founder from
+IIT Roorkee comes before everything else, another IIT breaks ties (decision 039). No posting or
 "hiring" flag is ever required."""
 
 from __future__ import annotations
@@ -12,8 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ia.core.config import Config
-from ia.core.models import Company, CompanyTarget
+from ia.core.models import Company, CompanyTarget, DiscoveredCompany
+from ia.discovery import iit
 
+READ_ORDER = {"INDIA": 0, "ABROAD_ONSITE": 2}  # remote or unknown: 1 (decision 039)
 MAX_SKILLS = 3  # beyond this, more skills only mean more job text (large companies' boards)
 
 
@@ -33,13 +36,14 @@ def abroad_onsite(sig: dict[str, Any]) -> bool:
 
 
 def key(t: CompanyTarget, contact_priority: int | None = None) -> tuple:
-    """Sort key, best first: fit, then India/remote-friendly before abroad-onsite (owner,
-    2026-12-11), then the best contact's priority (lower is better; no contact last), then
-    the hiring-signal score."""
+    """Sort key, best first: a Roorkee founder, then fit, then India/remote-friendly before
+    abroad-onsite (owner, 2026-12-11), then a founder from another IIT, then the best contact's
+    priority (lower is better; no contact last), then the hiring-signal score."""
     sig = signals(t)
     raw = sig.get("_raw_score", {}).get("value")
     domain, skills = points(sig)
-    return (-domain, -skills, abroad_onsite(sig),
+    founder = sig.get("_iit", {}).get("value")
+    return (founder != iit.ROORKEE, -domain, -skills, abroad_onsite(sig), founder is None,
             999 if contact_priority is None else contact_priority,
             -(raw if raw is not None else t.score or 0), t.company_id)  # fmt: skip
 
@@ -62,6 +66,16 @@ def passes_skill_gate(sig: dict[str, Any], min_skills: int) -> bool:
     return n >= min_skills or (n >= 1 and bool(sig.get("_domain", {}).get("target")))
 
 
+def reading_order(session: Session) -> dict[str, tuple[int, int]]:
+    """Sort key per discovered company for reading pages and finding contacts: India first, then
+    best fit first. An unread company has no skills yet, so fit alone left Indian companies
+    behind for weeks."""
+    pos = {cid: i for i, cid in enumerate(order(session))}
+    return {cid: (READ_ORDER.get(bucket or "", 1), pos.get(cid, len(pos))) for cid, bucket in
+            session.execute(select(DiscoveredCompany.company_id,
+                                   DiscoveredCompany.location_bucket))}  # fmt: skip
+
+
 def without_contact(session: Session, cfg: Config, settings: dict[str, Any], *,
                     threshold: float, min_skills: int,
                     ) -> Iterator[tuple[CompanyTarget, Company]]:  # fmt: skip
@@ -77,6 +91,8 @@ def without_contact(session: Session, cfg: Config, settings: dict[str, Any], *,
         CompanyTarget.score.is_not(None))).all()  # fmt: skip
     for t, c in sorted(rows, key=lambda r: key(r[0])):
         if not above_cutoff(t, threshold) or c.id.lower() in done or c.name.lower() in done:
+            continue
+        if abroad_onsite(signals(t)):  # not queued either, so no address is needed
             continue
         if passes_skill_gate(signals(t), min_skills) and not daily.good_contacts(
                 session, cfg, c.id, settings):  # fmt: skip

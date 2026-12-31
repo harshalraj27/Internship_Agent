@@ -621,3 +621,36 @@ def test_a_plus_leaves_the_other_condition_in_place(line):
 def test_a_line_of_dashes_is_no_sentence():
     assert check(f"{GRAD}\n---\nIf you're pursuing a PhD, that's a plus.\n--",
                  "Pune, India")[0] == "eligible"  # fmt: skip
+
+
+# e9: where a remote job is open to, said without a "must"
+@pytest.mark.parametrize(("jd", "ruled_out"), [
+    ("This position is fully remote and can be based anywhere in the U.S.", True),
+    ("Core Platform, Paris / Hybrid / Remote (Europe)", True),
+    ("Remote within Canada.", True),
+    ("You can work remotely from anywhere in the United States.", True),
+    ("Our team is remote across Europe and Asia.", False),
+    ("Remote (Europe or India)", False),
+    ("Work from anywhere in the world, remote in the US or abroad worldwide.", False),
+    ("We are a remote company with an office in the United States.", False),
+    ("Remote (we use Slack in US hours)", False),
+    ("Location: Remote, USA", True),
+    ("Remote - Europe", True),
+    ("Remote (US or Canada)", True),
+    ("Our team is fully remote within Europe.", False),
+    ("Remote (US time zones)", False),
+    ("Remote (US preferred)", False),
+    ("Remote (American company)", False),
+    ("Remote (Bangalore) or remote (US)", False),
+    ("Remote (Europe).\nRemote (India).", False),
+    ("You will work with customers remote in the US.", False),
+])  # fmt: skip
+def test_remote_jobs_open_only_to_another_country(jd, ruled_out):
+    state, rules = check(f"{GRAD}\n{jd}", "Remote")
+    assert ("applicant_location" in rules) == ruled_out, rules
+    assert (state == "ineligible") == ruled_out
+    # the extractor files the country as a location; the posting's own field still says remote
+    assert ("applicant_location" in check(f"{GRAD}\n{jd}", "Remote", locations=["U.S."])[1]
+            ) == ruled_out  # fmt: skip
+    # the same words in a job that is in India say nothing about who may apply
+    assert "applicant_location" not in check(f"{GRAD}\n{jd}", "Pune, India")[1]

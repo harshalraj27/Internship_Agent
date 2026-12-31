@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 
 from ia.core.ai.base import Backend
 from ia.core.ai.schemas import JdExtractOutput, SkillGroup
+from ia.core.db import session_scope
 from ia.core.models import (
     AiCall,
     Claim,
@@ -31,7 +32,9 @@ from ia.opportunities import boards, companies, eligibility, scoring, scout
 
 from .conftest import JD_001, JD_002
 from .profile_env import make_profile_cfg
+from .test_apply import acfg, tcfg  # noqa: F401  (fixtures)
 from .test_free_api import GOOD, GROQ, chat
+from .test_tailor import JOB
 
 COMPANIES = """companies:
   - id: acme
@@ -443,3 +446,34 @@ def test_profile_skills_are_not_a_project(session, ocfg):
     assert a.dims["skill_overlap"]["note"] == "1/1 units"
     assert a.dims["skill_overlap"]["score"] == 0.75  # one matched skill is thin evidence
     assert a.dims["project_relevance"]["score"] == 0.0
+
+
+def test_broader_skills_count_for_jobs_only(acfg):  # noqa: F811
+    """decision 040: confirmed NLI work meets "asks for NLP"; the email gates never see it."""
+    (acfg.config_dir / "implied_skills.yaml").write_text("python: [nlp]\n", encoding="utf-8")
+    with session_scope(acfg) as s:
+        assert "nlp" not in scoring.load_profile(s, acfg).skills
+        assert "nlp" in scoring.load_profile(s, acfg, implied=True).skills
+        assert not s.scalar(select(ClaimSkill).where(ClaimSkill.skill == "nlp"))  # no new fact
+
+
+def test_gaps_lists_what_suitable_open_jobs_miss(acfg):  # noqa: F811
+    with session_scope(acfg) as s:
+        s.get(MatchAssessment, JOB).missing_json = json.dumps(
+            ["algorithms", "go (preferred)", "one of: a, b"])
+        s.get(Opportunity, JOB).location = "Pune, India"
+        assert scoring.gaps(s) == [("algorithms", 1, 1)]
+        s.get(EligibilityResult, JOB).verdict = "INELIGIBLE"
+        assert scoring.gaps(s) == []
+
+
+def test_an_achievement_you_state_is_tagged_but_waits_for_your_confirmation(acfg):  # noqa: F811
+    from ia.profile import claims
+
+    with session_scope(acfg) as s:
+        c = claims.attest(s, acfg, "achievement", "Solved SYNTHETIC problems in Python.")
+        s.flush()
+        assert c.status == "PROPOSED"
+        assert s.scalars(select(ClaimSkill.skill).where(
+            ClaimSkill.claim_id == c.id)).all() == ["python"]  # fmt: skip
+        assert c.id not in scoring.load_profile(s, acfg).claim_text

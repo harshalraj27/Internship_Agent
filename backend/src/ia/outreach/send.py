@@ -328,7 +328,8 @@ def approve(cfg: Config, gm: GmailLike, outreach_id: int, shown_hash: str, *, vi
         except states.InvalidTransition as e:  # skipped or edited while Gmail was read
             raise SendError(str(e)) from None
         o.updated_at = now
-    return window.label(window.eta(cfg, now, now), now)
+        tz = window.zone(s, o.company_id)
+    return window.label(window.eta(cfg, now, now, tz), now)
 
 
 def current_approval(s: Session, oid: int) -> Approval | None:
@@ -363,7 +364,8 @@ def undo(cfg: Config, outreach_id: int, *, now=None) -> None:  # noqa: ANN001
             r.status, r.result = "superseded", "undone on the dashboard; nothing was sent"
 
 
-def hold_reason(cfg: Config, s: Session, approved_at, now) -> str | None:  # noqa: ANN001
+def hold_reason(cfg: Config, s: Session, approved_at, now,  # noqa: ANN001
+                company_id: str | None = None) -> str | None:  # fmt: skip
     """Why an approved email cannot go out yet (None: it can)."""
     if queue.as_utc(now) < queue.as_utc(approved_at) + timedelta(
             seconds=window.undo_seconds(cfg)):  # fmt: skip
@@ -373,6 +375,9 @@ def hold_reason(cfg: Config, s: Session, approved_at, now) -> str | None:  # noq
         return f"held: outside {w0}-{w1} IST; it goes out at {w0}"
     if queue.sent_today(s, cfg, now) >= cfg.outreach.daily_cap:
         return f"held: daily cap reached ({cfg.outreach.daily_cap}); it goes out tomorrow"
+    at = window.eta(cfg, approved_at, now, window.zone(s, company_id))
+    if at > queue.as_utc(now):
+        return f"held for the recipient's morning: {window.label(at, now)}"
     return None
 
 
@@ -404,8 +409,9 @@ def send_due(cfg: Config, gm: GmailLike, *, now=None, only: int | None = None,
              grace: bool = True) -> DueResult:  # noqa: ANN001  # fmt: skip
     """Send every APPROVED email that may go out now, oldest approval first. One that fails its
     checks (draft edited in Gmail, contact blacklisted...) goes back to DRAFTED with the reason,
-    so the owner sees it again. `grace=False` skips the undo period (the CLI, where the owner
-    typed the hash). Emails stuck in SENDING are settled first (not with `only`)."""
+    so the owner sees it again. `grace=False` skips the undo period and the wait for the
+    recipient's morning (the CLI, where the owner typed the hash). Emails stuck in SENDING are
+    settled first (not with `only`)."""
     now = now or utcnow()
     out = DueResult([], {}, [])
     if only is None:
@@ -422,8 +428,9 @@ def send_due(cfg: Config, gm: GmailLike, *, now=None, only: int | None = None,
         order.sort()
     for approved_at, oid, h in order:
         with session_scope(cfg) as s:
+            o = s.get(Outreach, oid)
             why = hold_reason(cfg, s, approved_at if grace else approved_at - timedelta(days=1),
-                              now)  # fmt: skip
+                              now, o.company_id if o else None)  # fmt: skip
         if why:
             out.held[oid] = why
             continue

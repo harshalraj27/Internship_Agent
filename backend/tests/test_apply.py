@@ -30,6 +30,7 @@ from ia.core.models import (
     Outreach,
     ResumeVariant,
 )
+from ia.opportunities import scoring
 from ia.profile import tailor
 
 from .profile_env import SYNTHETIC_RESUME, make_profile_cfg
@@ -358,10 +359,12 @@ def test_picking_and_expiry(acfg):
 
 
 def test_unknowns_that_decide_everything_wait_for_the_owner(acfg):
-    def held(status="NEW", loc="Bengaluru", research=False, matched='["python"]', rules=()):
+    def held(status="NEW", loc="Bengaluru", research=False, matched='["python"]', rules=(),
+             missing="[]", note="1/1 units"):
         with session_scope(acfg) as s:
             o, m, e = (s.get(t, JOB) for t in (Opportunity, MatchAssessment, EligibilityResult))
             o.status, o.location, m.score, m.matched_json = status, loc, 90, matched
+            m.missing_json, m.dims_json = missing, json.dumps({"skill_overlap": {"note": note}})
             unsure = [{"rule": r, "verdict": "UNCERTAIN"} for r in rules]
             e.is_research, e.reasons_json = research, json.dumps(unsure)
             s.flush()
@@ -372,13 +375,19 @@ def test_unknowns_that_decide_everything_wait_for_the_owner(acfg):
     assert held() is None and held(loc="Remote") is None
     assert "outside India" in held(loc="New York")
     assert held(loc="New York", rules=["visa_offered"]) is None
-    assert held(status="SHORTLISTED", loc="New York") is None  # the owner chose it
+    assert "outside India" in held(status="SHORTLISTED", loc="New York")  # decision 039
+    assert held(status="SHORTLISTED", loc="New York", rules=["visa_offered"]) is None
+    assert held(status="SHORTLISTED", research=True, matched="[]") is None  # the owner chose it
     assert "condition" in held(status="SHORTLISTED", rules=["graduation_window"])
     assert "condition" in held(rules=["enrolment"])
     assert "research" in held(research=True)
-    assert "no skill" in held(matched="[]")
     acfg.apply.abroad = True
-    assert held(loc="New York") is None
+    assert held(loc="New York") is None and held(status="SHORTLISTED", loc="New York") is None
+    assert "no skill" in held(loc="New York", matched="[]")
+    acfg.apply.abroad = False
+    assert held(matched="[]") is None  # it asks for nothing, so nothing is missing
+    assert "no skill" in held(matched="[]", missing='["kubernetes"]')
+    assert "not been read" in held(matched="[]", note=scoring.NOT_READ)
 
 
 def test_owner_answers_are_reused_but_never_for_sensitive_questions(acfg):

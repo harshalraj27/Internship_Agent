@@ -211,6 +211,11 @@ def _preparation(cfg: Config, opp: Opportunity, m: MatchAssessment | None, el: E
             add(rule, "Your minimum score", why, either)
         elif rule == "research":
             add(rule, "Role type", why, either, [opp.title])
+        elif rule == "not_read":
+            add(rule, "Skills you have", why,
+                "The daily run reads it when the free AI limit allows, India and remote first.",
+                state="unknown")  # fmt: skip
+            out[-1].evidence_note = "Nothing has been read from the posting yet."
         elif rule == "no_skills":
             add(rule, "Skills you have", why, either and f"Read the posting. {either}",
                 state="unknown")  # fmt: skip

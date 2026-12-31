@@ -116,6 +116,19 @@ def test_fraud_terms_also_match_the_page_address(dcfg, session):
     assert ca.off_topic("Careers: a@b.co", st) is None
 
 
+def test_mixed_shared_inboxes_are_excluded_but_people_are_not(dcfg, session):
+    st = dsettings.load(dcfg)
+    cid = company(session, dcfg, "Mix")
+    for local in ("help-events", "billing-support", "customer.care", "partner_support"):
+        c = contact(session, cid, f"{local}@mix.example")
+        assert ca.low_reason(session, c, st) == f"excluded inbox ({local}@)"
+    person = contact(session, cid, "dev.patel@mix.example")  # dev@ alone is excluded
+    assert [c.id for c in daily.good_contacts(session, dcfg, cid, st)] == [person.id]
+    page(session, cid, "https://mix.example/about", "Write to order-support@mix.example")
+    assert "order-support@mix.example: excluded (order-support@)" in ca.propose(
+        session, dcfg, cid, st)["skipped"]
+
+
 def test_generic_inboxes_are_low_unless_on_a_careers_page(dcfg, session):
     st = dsettings.load(dcfg)
     cid = company(session, dcfg, "Gen")
@@ -150,6 +163,21 @@ def test_skill_gate_two_skills_or_one_with_domain_or_careers_page(dcfg, session)
         "career": "1+ skill and a careers-page address"}  # fmt: skip
     assert r["no_skill_match"] == 1
     assert sorted(x.split(":")[0] for x in r["one_skill_only"]) == ["one", "unknown"]
+
+
+def test_on_site_abroad_is_never_queued_or_searched_by_itself(dcfg, session):
+    """Decision 039. It stays in the lists, and the owner can still queue it by hand."""
+    st = dsettings.load(dcfg)
+    for name, bucket in (("Here", "INDIA"), ("Far", "ABROAD_ONSITE")):
+        for suffix in ("", "2"):  # "2": no address known yet
+            t = session.get(CompanyTarget, company(session, dcfg, name + suffix, ("python", "llm")))
+            t.signals_json = json.dumps({**json.loads(t.signals_json), "_discovery": {"items": [
+                {"name": "location", "value": 0, "note": bucket}]}})  # fmt: skip
+        contact(session, name.lower(), f"jobs@{name.lower()}.example")
+    r = daily.queue_targets(session, dcfg, 55, min_skills=2, settings=st, dry_run=True)
+    assert [c["company"] for c in r["candidates"]] == ["here"] and r["abroad_onsite"] == 2
+    todo = fit.without_contact(session, dcfg, st, threshold=55, min_skills=2)
+    assert [c.id for _, c in todo] == ["here2"]
 
 
 # ---------------------------------------------------------------- domain classification

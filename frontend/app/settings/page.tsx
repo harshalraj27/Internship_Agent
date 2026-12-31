@@ -57,7 +57,7 @@ export default function SettingsPage() {
             ))}
             {t.setup.gmail_client && <Row label="Renew Gmail access" hint="Google ends test access after 7 days"><ReconnectGmail /></Row>}
             <Row label="Daily limit"><span>{t.daily_cap} emails</span></Row>
-            <Row label="Sending window" hint="Approved emails wait for it"><span>{t.send_window.join(" to ")} IST</span></Row>
+            <Row label="Sending window" hint="Approved emails wait for it, and for the recipient's morning if we know it"><span>{t.send_window.join(" to ")} IST</span></Row>
           </div>
         )}
       </Section>

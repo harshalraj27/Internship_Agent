@@ -13,7 +13,9 @@ Explanations are templates over these numbers; no AI.
 
 from __future__ import annotations
 
+import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -25,9 +27,19 @@ from sqlalchemy.orm import Session
 from ia.core.ai.schemas import JdExtractOutput
 from ia.core.config import Config
 from ia.core.hashing import hash_json
-from ia.core.models import BulletClaim, Claim, ClaimCaveat, ClaimSkill, VariantBullet
+from ia.core.models import (
+    BulletClaim,
+    Claim,
+    ClaimCaveat,
+    ClaimSkill,
+    EligibilityResult,
+    MatchAssessment,
+    Opportunity,
+    VariantBullet,
+)
 from ia.opportunities import roles
 
+NOT_READ = "JD not extracted yet"  # skill_overlap note while no reader has seen the text
 DIMENSIONS = ("skill_overlap", "project_relevance", "role_alignment", "experience", "preference")
 _YEARS = re.compile(r"\b(\d{1,2})\+?\s*(?:years?|yrs)\b[^.\n]{0,40}\bexperience\b", re.I)
 
@@ -75,7 +87,9 @@ class Profile:
         return low
 
 
-def load_profile(session: Session, cfg: Config) -> Profile:
+def load_profile(session: Session, cfg: Config, *, implied: bool = False) -> Profile:
+    """`implied`: also count the broader skills of config/implied_skills.yaml. For jobs only: the
+    gates that pick companies to email go by the confirmed skills themselves."""
     from ia.profile import variants as variants_mod  # profile package imports are heavier
 
     caveats = set(session.scalars(select(ClaimCaveat.caveat_id)))
@@ -89,6 +103,11 @@ def load_profile(session: Session, cfg: Config) -> Profile:
     for cs in session.scalars(select(ClaimSkill)):
         if cs.claim_id in ids:
             skills[cs.claim_id].add(cs.skill)
+    broader_path = cfg.config_dir / "implied_skills.yaml"
+    if implied and broader_path.exists():
+        broader = yaml.safe_load(broader_path.read_text(encoding="utf-8")) or {}
+        for sk in skills.values():
+            sk |= {b for name in sk for b in broader.get(name, [])}
     try:
         entries = variants_mod.load_variants(cfg)
     except Exception:  # no variants.yaml yet: no variant pick
@@ -110,6 +129,24 @@ def load_profile(session: Session, cfg: Config) -> Profile:
         variants=vlist,
         taxonomy={str(k): [str(a) for a in v] for k, v in (taxonomy or {}).items()},
     )
+
+
+def gaps(session: Session) -> list[tuple[str, int, int]]:
+    """(required skill, open jobs you may take that miss it, of those in India or remote)."""
+    every: Counter[str] = Counter()
+    home: Counter[str] = Counter()
+    for o, missing in session.execute(select(Opportunity, MatchAssessment.missing_json).join(
+            MatchAssessment, MatchAssessment.opportunity_id == Opportunity.id).join(
+            EligibilityResult, EligibilityResult.opportunity_id == Opportunity.id).where(
+            Opportunity.status.in_(("NEW", "SHORTLISTED")),
+            EligibilityResult.verdict != "INELIGIBLE")):  # fmt: skip
+        if not roles.is_target(o.role_family):
+            continue
+        names = {x for x in json.loads(missing) if "(preferred)" not in x and "one of:" not in x}
+        every.update(names)
+        if roles.is_india(o.location) or roles.is_remote_unspecified(o.location):
+            home.update(names)
+    return sorted(((k, n, home[k]) for k, n in every.items()), key=lambda x: (-x[1], -x[2], x[0]))
 
 
 # ------------------------------------------------------------------------------- scoring
@@ -193,7 +230,7 @@ def assess(
             dims["skill_overlap"] = {"score": 0.5, "note": "no skills extracted"}
     else:
         units = []
-        dims["skill_overlap"] = {"score": 0.5, "note": "JD not extracted yet"}
+        dims["skill_overlap"] = {"score": 0.5, "note": NOT_READ}
 
     # project relevance + top claims
     proj = prof.project_skills()

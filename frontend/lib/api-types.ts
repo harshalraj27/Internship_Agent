@@ -2133,6 +2133,12 @@ export interface components {
             interviews: components["schemas"]["JobLine"][];
             /** New Jobs */
             new_jobs: components["schemas"]["JobLine"][];
+            /** Next Up */
+            next_up: components["schemas"]["JobLine"][];
+            /** Applied Today */
+            applied_today: number;
+            /** Daily Target */
+            daily_target: number;
             /** Deadlines */
             deadlines: components["schemas"]["JobLine"][];
             /** Mail */
@@ -2414,6 +2420,7 @@ export interface components {
             rungs: components["schemas"]["RungOut"][];
             /** Zone */
             zone: string;
+            iit: components["schemas"]["IitFounder"] | null;
             /** Alumni */
             alumni: boolean;
             /** Alumni Note */
@@ -2545,6 +2552,15 @@ export interface components {
             hidden: boolean;
             /** Reason */
             reason: string;
+        };
+        /** IitFounder */
+        IitFounder: {
+            /** Value */
+            value: string;
+            /** Quote */
+            quote: string;
+            /** Url */
+            url: string;
         };
         /** ImportOut */
         ImportOut: {

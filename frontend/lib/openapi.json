@@ -5887,6 +5887,21 @@
             "type": "array",
             "title": "New Jobs"
           },
+          "next_up": {
+            "items": {
+              "$ref": "#/components/schemas/JobLine"
+            },
+            "type": "array",
+            "title": "Next Up"
+          },
+          "applied_today": {
+            "type": "integer",
+            "title": "Applied Today"
+          },
+          "daily_target": {
+            "type": "integer",
+            "title": "Daily Target"
+          },
           "deadlines": {
             "items": {
               "$ref": "#/components/schemas/JobLine"
@@ -5959,6 +5974,9 @@
           "to_submit",
           "interviews",
           "new_jobs",
+          "next_up",
+          "applied_today",
+          "daily_target",
           "deadlines",
           "mail",
           "unlinked",
@@ -6813,6 +6831,16 @@
             "type": "string",
             "title": "Zone"
           },
+          "iit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IitFounder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "alumni": {
             "type": "boolean",
             "title": "Alumni"
@@ -6872,6 +6900,7 @@
           "reach_label",
           "rungs",
           "zone",
+          "iit",
           "alumni",
           "alumni_note",
           "snoozed_until",
@@ -7276,6 +7305,29 @@
           "reason"
         ],
         "title": "HideIn"
+      },
+      "IitFounder": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "quote",
+          "url"
+        ],
+        "title": "IitFounder"
       },
       "ImportOut": {
         "properties": {

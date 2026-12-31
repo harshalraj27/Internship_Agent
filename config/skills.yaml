@@ -1,7 +1,7 @@
 # Canonical skill names -> aliases (matched case-insensitively on word boundaries).
 # Starter list for the rules extractor; it grows in Phase 1-2. Keep aliases unambiguous.
 python: [python]
-c++: [c++, cpp]
+c++: [c++, cpp, c/c++]
 java: [java]
 javascript: [javascript, js]
 typescript: [typescript, ts]

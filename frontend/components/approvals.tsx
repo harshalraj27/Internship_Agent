@@ -174,7 +174,7 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
     mutationFn: () => approveBulk(chosen.map((r) => ({ id: r.id, content_hash: r.content_hash! }))),
     onSuccess: (res) => {
       const ok = res.filter((x) => x.ok).length;
-      if (ok) toast.success(`${ok} approved. They go out after a minute, inside the send window. Undo is in the Approved list.`);
+      if (ok) toast.success(`${ok} approved. They go out inside the send window, in the recipient's morning if we know it. Undo is in the Approved list.`);
       res.filter((x) => !x.ok).forEach((x) => toast.error(`#${x.id}: ${x.message}`));
       setSel({});
     },
@@ -350,8 +350,8 @@ export function ApprovalQueue({ rows }: { rows: OutreachRow[] }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Approve {chosen.length} email(s)?</AlertDialogTitle>
             <AlertDialogDescription>
-              Each exact version you opened is approved. They go out after a minute, only inside the send window and under
-              the daily cap. You can undo each one until it is sent.
+              Each exact version you opened is approved. They go out only inside the send window and under the daily cap,
+              in the recipient&apos;s morning if we know it. You can undo each one until it is sent.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="max-h-64 space-y-2 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-[13px]">

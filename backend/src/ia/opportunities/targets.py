@@ -44,7 +44,7 @@ from ia.core.models import (
     Opportunity,
     utcnow,
 )
-from ia.discovery import domains, rank
+from ia.discovery import domains, iit, rank
 from ia.opportunities import boards, profiles, roles, scoring
 
 SIGNALS = ("ft_roles_india", "india_presence", "intern_history", "skill_overlap")
@@ -136,6 +136,7 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
     disc = spec.get("discovery", {})
     year = utcnow().year
     flags: Counter = Counter()
+    founders = iit.by_company(session)
     for c in session.scalars(select(Company).where(Company.removed_at.is_(None))).all():
         verdicts = session.scalars(
             select(EligibilityResult.verdict)
@@ -165,6 +166,8 @@ def compute(session: Session, cfg: Config) -> dict[str, int]:
             dom = json.loads(old.signals_json or "{}").get("_domain")
         if dom is not None and flag == "speculative":
             sig["_domain"] = dom  # daily's skill gate; not part of the score
+        if c.id in founders and flag != "ignored":
+            sig["_iit"] = founders[c.id]  # order only (discovery/fit.py); not part of the score
         sig["_open_relevant_interns"] = {"value": len(verdicts)}
         val = score({k: v for k, v in sig.items() if not k.startswith("_")}, spec["weights"])
         raw = val

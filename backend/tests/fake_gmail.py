@@ -126,6 +126,8 @@ class FakeGmail:
             return [m["id"] for m in self.inbox if "mailer-daemon" in m["headers"]["from"]]
         if q.startswith("-from:me"):  # apply/mail.py
             return [m["id"] for m in self.inbox if "raw" in m][:max_results]
+        if q.startswith("-in:spam"):  # opportunities/alerts.py; Gmail matches senders loosely
+            return [m["id"] for m in self.inbox if "raw" in m][:max_results]
         return []
 
     def receive_mail(self, frm: str, subject: str, body: str, at_ms: int, *, html: bool = False,
