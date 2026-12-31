@@ -34,7 +34,7 @@ from ia.core.models import (
     Opportunity,
     OpportunitySource,
 )
-from ia.opportunities import eligibility
+from ia.opportunities import eligibility, roles
 from ia.opportunities import labels as labels_mod
 from ia.opportunities import pages as pages_mod
 from ia.opportunities import profiles as profiles_mod
@@ -63,6 +63,7 @@ class OpportunityRow(BaseModel):
     verdict: Verdict | None
     eligibility: eligibility.Status | None  # the job page's answer; None = not checked
     is_research: bool
+    place: Literal["near", "visa_offered", "abroad"]  # near = in India, or remote with no country
     score: float | None
     variant_id: str | None
     sources: list[str]
@@ -245,6 +246,9 @@ def make_router(cfg: Config) -> APIRouter:
     def _row(s: Session, o: Opportunity) -> OpportunityRow:
         e = s.get(EligibilityResult, o.id)
         m = s.get(MatchAssessment, o.id)
+        reasons = json.loads(e.reasons_json) if e else []
+        near = roles.is_india(o.location) or roles.is_remote_unspecified(o.location)
+        visa = any(r["rule"] == "visa_offered" for r in reasons)
         srcs = s.scalars(
             select(OpportunitySource.source).where(OpportunitySource.opportunity_id == o.id)
         )
@@ -252,8 +256,9 @@ def make_router(cfg: Config) -> APIRouter:
             id=o.id, title=o.title, company_id=o.company_id, company_name=o.company_name,
             location=o.location, url=o.url, status=o.status, role_family=o.role_family,
             verdict=e.verdict if e else None,
-            eligibility=eligibility.status(e.verdict, json.loads(e.reasons_json)) if e else None,
+            eligibility=eligibility.status(e.verdict, reasons) if e else None,
             is_research=bool(e and e.is_research),
+            place="near" if near else "visa_offered" if visa else "abroad",
             score=m.score if m else None, variant_id=m.variant_id if m else None,
             sources=sorted(set(srcs)), first_seen_at=o.first_seen_at, last_seen_at=o.last_seen_at,
         )  # fmt: skip

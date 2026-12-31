@@ -31,6 +31,10 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "SKIPPED", label: "Skipped" }, { key: "CLOSED", label: "Closed" }, { key: "all", label: "All" },
 ];
 const inTab = (o: OpportunityRow, t: Tab) => t === "all" || (t === "open" ? o.status !== "CLOSED" && o.status !== "SKIPPED" : o.status === t);
+type Place = "near" | "abroad" | "all";
+const PLACES: { key: Place; label: string }[] = [{ key: "near", label: "India and remote" }, { key: "abroad", label: "Abroad" }, { key: "all", label: "Everywhere" }];
+// Your shortlist always shows whole: you chose those roles, wherever they are.
+const inPlace = (o: OpportunityRow, p: Place, t: Tab) => p === "all" || t === "SHORTLISTED" || (o.place === "near") === (p === "near");
 const SORTS: Record<string, { label: string; fn: (a: OpportunityRow, b: OpportunityRow) => number }> = {
   match: { label: "Best match", fn: byMatch },
   newest: { label: "Newest first", fn: (a, b) => b.first_seen_at.localeCompare(a.first_seen_at) || byMatch(a, b) },
@@ -89,6 +93,7 @@ export default function OpportunitiesPage() {
   const router = useRouter();
   const wide = useWide();
   const [tab, setTab] = useState<Tab>("open");
+  const [place, setPlace] = useState<Place>("near");
   const [text, setText] = useState("");
   const [verdict, setVerdict] = useState("possible");
   const [family, setFamily] = useState("all");
@@ -102,7 +107,7 @@ export default function OpportunitiesPage() {
   const search = useRef<HTMLInputElement>(null);
   const move = useMoveRole();
   const all = useMemo(() => q.data ?? [], [q.data]);
-  // Everything except the status tab, so the tab counts match what you would see.
+  // Everything except the status tab and the place, so their counts match what you would see.
   const pool = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter((o) => {
@@ -116,7 +121,8 @@ export default function OpportunitiesPage() {
       );
     });
   }, [all, text, verdict, family, source, research]);
-  const rows = useMemo(() => pool.filter((o) => inTab(o, tab)).sort(SORTS[sort].fn), [pool, tab, sort]);
+  const hiddenResearch = research ? 0 : all.filter((o) => o.is_research && o.verdict !== "INELIGIBLE" && inTab(o, tab) && inPlace(o, place, tab)).length;
+  const rows = useMemo(() => pool.filter((o) => inTab(o, tab) && inPlace(o, place, tab)).sort(SORTS[sort].fn), [pool, tab, place, sort]);
   const now = q.dataUpdatedAt;
   const sel = chosen === null || chosen === added || rows.some((o) => o.id === chosen) ? (chosen ?? null) : (rows[0]?.id ?? null);
   const shown = wide ? sel : null;
@@ -166,9 +172,12 @@ export default function OpportunitiesPage() {
 
   if (q.error) return <LoadError error={q.error} />;
   const uniq = (f: (o: OpportunityRow) => string[]) => [...new Set(all.flatMap(f))].sort();
-  const reset = () => { setText(""); setVerdict("all"); setFamily("all"); setSource("all"); setResearch(true); setTab("all"); };
+  const reset = () => { setText(""); setVerdict("all"); setFamily("all"); setSource("all"); setResearch(true); setPlace("all"); setTab("all"); };
   const row = (o: OpportunityRow) => <Row key={o.id} o={o} on={o.id === shown} now={now} onOpen={() => open(o.id)} stage={stages.get(o.id)} closes={deadlines?.get(o.id)} move={move} />;
-  const groups = sort === "match" ? BANDS.map((b, i) => ({ ...b, rows: rows.filter((o) => (o.score ?? 0) >= b.min && (i === 0 || (o.score ?? 0) < BANDS[i - 1].min)) })).filter((g) => g.rows.length) : null;
+  // Abroad, a posting that offers visa sponsorship comes before any score.
+  const visa = place === "abroad" && tab !== "SHORTLISTED" ? rows.filter((o) => o.place === "visa_offered") : [];
+  const rest = visa.length ? rows.filter((o) => o.place !== "visa_offered") : rows;
+  const groups = sort === "match" ? [{ label: "Offers visa sponsorship", rows: visa }, ...BANDS.map((b, i) => ({ ...b, rows: rest.filter((o) => (o.score ?? 0) >= b.min && (i === 0 || (o.score ?? 0) < BANDS[i - 1].min)) }))].filter((g) => g.rows.length) : null;
   return (
     <main className="flex min-w-0 flex-1 items-start">
       <div className="min-w-0 flex-1 px-4 pt-7 pb-10 sm:px-6 lg:pl-10 xl:pr-4">
@@ -179,7 +188,8 @@ export default function OpportunitiesPage() {
         {q.isLoading ? <Skeleton className="mt-6 h-24" /> : rows.length > 1 && <MatchField rows={rows} sel={shown} onPick={open} className="mt-6 max-sm:hidden" />}
         <div className="z-20 -mx-3 mt-4 space-y-2.5 rounded-b-xl bg-background/80 px-3 py-3 backdrop-blur-xl lg:sticky lg:top-14">
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented label="Status" value={tab} onChange={setTab} items={TABS.map((t) => ({ ...t, count: q.data ? pool.filter((o) => inTab(o, t.key)).length : undefined }))} />
+            <Segmented label="Status" value={tab} onChange={setTab} items={TABS.map((t) => ({ ...t, count: q.data ? pool.filter((o) => inTab(o, t.key) && inPlace(o, place, t.key)).length : undefined }))} />
+            {tab !== "SHORTLISTED" && <Segmented label="Place" value={place} onChange={setPlace} items={PLACES.map((p) => ({ ...p, count: q.data ? pool.filter((o) => inTab(o, tab) && inPlace(o, p.key, tab)).length : undefined }))} />}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SearchField inputRef={search} value={text} onChange={setText} placeholder="Search role, company or place" className="min-w-40 flex-1" />
@@ -198,7 +208,7 @@ export default function OpportunitiesPage() {
             <Select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)}>
               <option value="all">All sources</option>{uniq((o) => o.sources).map((s) => <option key={s}>{s}</option>)}
             </Select>
-            <CheckField checked={research} onChange={setResearch}>Research roles</CheckField>
+            <CheckField checked={research} onChange={setResearch}>Research roles{hiddenResearch > 0 && ` (${hiddenResearch} hidden)`}</CheckField>
           </div>
         </div>
         {q.isLoading ? (

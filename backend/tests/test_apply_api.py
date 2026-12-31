@@ -22,6 +22,7 @@ from ia.core.models import (
     ApplicationEvent,
     Batch,
     EligibilityResult,
+    MatchAssessment,
     Opportunity,
 )
 from ia.outreach import queue
@@ -202,6 +203,11 @@ def test_a_job_the_owner_chose_is_prepared_with_the_setting_off(acfg, monkeypatc
                       ).exit_code == 1  # fmt: skip
 
 
+def test_one_job_abroad_after_every_three_nearby():
+    assert pipeline.mix([1, 2, 3, 4], ["a", "b", "c"]) == [1, 2, 3, "a", 4, "b", "c"]
+    assert pipeline.mix([], ["a", "b"]) == ["a", "b"]
+
+
 def test_apply_next_ranks_and_counts(acfg):  # noqa: F811
     with session_scope(acfg) as s:
         o = s.get(Opportunity, JOB)
@@ -210,11 +216,18 @@ def test_apply_next_ranks_and_counts(acfg):  # noqa: F811
         assert [x.opportunity_id for x in d.next_up] == [JOB]
         assert (d.applied_today, d.daily_target) == (0, 2)
         assert "Apply to these next (0 of 2 today)" in digest.text(d, acfg)[1]
-        o.location = "Berlin"  # abroad: only when the owner shortlisted it
+        o.location = "Berlin"  # abroad: a strong match or the owner's shortlist
+        m, el = s.get(MatchAssessment, JOB), s.get(EligibilityResult, JOB)
+        el.reasons_json = json.dumps([{"rule": "location", "verdict": "UNCERTAIN",
+                                       "reason": "x", "quote": None}])  # fmt: skip
+        m.score = pipeline.STRONG - 1
+        assert pipeline.next_up(s, acfg) == []
+        m.score = pipeline.STRONG
+        assert "abroad, says nothing about visas" in pipeline.next_up(s, acfg)[0][2]
+        el.reasons_json = el.reasons_json.replace("location", "export_control")
         assert pipeline.next_up(s, acfg) == []
         o.status = "SHORTLISTED"
         assert "abroad" in pipeline.next_up(s, acfg)[0][2]
-        el = s.get(EligibilityResult, JOB)
         el.reasons_json = json.dumps([{"rule": "work_authorization", "verdict": "UNCERTAIN",
                                        "reason": "x", "quote": None}])  # fmt: skip
         assert pipeline.next_up(s, acfg) == []  # probably ruled out

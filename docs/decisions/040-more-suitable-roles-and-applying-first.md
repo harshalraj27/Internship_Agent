@@ -28,7 +28,8 @@ suitable ones were in India or remote.
   refuses all of them, also inside another site's page.
 - **"Apply to these next"** on the dashboard and in the digest email: up to five roles, India and remote
   first, then the shortlist, close deadlines and score, with the number of applications submitted today
-  against `[apply] daily_target` (2). Roles abroad appear only when shortlisted. Research internships are
+  against `[apply] daily_target` (2). Roles abroad appear only when shortlisted
+  (replaced by decision 041). Research internships are
   labelled, and come after the others. It changes no shortlist decision and starts nothing.
 
 **Why not.** "Solves problems" does not imply "algorithms", and "uses PyTorch" does not imply "deep

@@ -25,6 +25,8 @@ def test_lists_detail_and_owner_actions(tcfg):  # noqa: F811
     acme = by["acme"]
     assert acme["verdict"] == "ELIGIBLE" and acme["sources"] == ["greenhouse"]
 
+    assert acme["place"] == "near" and by["beta"]["place"] == "abroad"
+
     d = c.get(f"/opportunities/{acme['id']}").json()
     assert "Bengaluru" in d["jd_text"] and d["extraction"]["provisional"] is True
     assert {r["rule"] for r in d["reasons"]} >= {"location", "graduation_year"}
