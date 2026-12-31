@@ -2832,6 +2832,11 @@ export interface components {
             eligibility: ("eligible" | "ineligible" | "likely_ineligible" | "permission_unconfirmed" | "unknown") | null;
             /** Is Research */
             is_research: boolean;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "near" | "visa_offered" | "abroad";
             /** Score */
             score: number | null;
             /** Variant Id */
@@ -2898,6 +2903,11 @@ export interface components {
             eligibility: ("eligible" | "ineligible" | "likely_ineligible" | "permission_unconfirmed" | "unknown") | null;
             /** Is Research */
             is_research: boolean;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "near" | "visa_offered" | "abroad";
             /** Score */
             score: number | null;
             /** Variant Id */

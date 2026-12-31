@@ -8159,6 +8159,15 @@
             "type": "boolean",
             "title": "Is Research"
           },
+          "place": {
+            "type": "string",
+            "enum": [
+              "near",
+              "visa_offered",
+              "abroad"
+            ],
+            "title": "Place"
+          },
           "score": {
             "anyOf": [
               {
@@ -8314,6 +8323,7 @@
           "verdict",
           "eligibility",
           "is_research",
+          "place",
           "score",
           "variant_id",
           "sources",
@@ -8421,6 +8431,15 @@
             "type": "boolean",
             "title": "Is Research"
           },
+          "place": {
+            "type": "string",
+            "enum": [
+              "near",
+              "visa_offered",
+              "abroad"
+            ],
+            "title": "Place"
+          },
           "score": {
             "anyOf": [
               {
@@ -8474,6 +8493,7 @@
           "verdict",
           "eligibility",
           "is_research",
+          "place",
           "score",
           "variant_id",
           "sources",
