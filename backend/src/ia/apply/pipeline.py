@@ -73,6 +73,9 @@ CONDITIONS = ("enrolment", "graduation_window", "graduation_inferred", "branch_o
               "degree_level", "education_unclear")  # fmt: skip
 
 
+STRONG = 75  # the dashboard's "Strong matches"
+
+
 def holds(cfg: Config, o: Opportunity, m: MatchAssessment, el: EligibilityResult) -> list[
         tuple[str, str]]:  # fmt: skip
     """Every (rule, reason) that keeps a job from being prepared without the owner asking: an
@@ -130,11 +133,21 @@ def candidates(session: Session, cfg: Config) -> list[Opportunity]:
     return [o for _, o in sorted(keyed, key=lambda x: x[0])]
 
 
+def mix(near: list, abroad: list) -> list:
+    """One job abroad after every three nearby; whichever is left over fills the rest."""
+    out = []
+    while near or abroad:
+        out += near[:3] + abroad[:1]
+        near, abroad = near[3:], abroad[1:]
+    return out
+
+
 def next_up(session: Session, cfg: Config) -> list[tuple[Opportunity, float, str]]:
     """(job, score, what to know) of every open job worth the owner's own application, best first:
-    India or remote before abroad, then the shortlist, close deadlines and fit. Wider than
-    `candidates`: a low score or an unread description is said, not hidden. Jobs abroad count
-    only when shortlisted, and none may be ruled out, even probably."""
+    the shortlist, close deadlines and fit, with one job abroad after every three in India or
+    remote (decision 041). Wider than `candidates`: a low score or an unread description is said,
+    not hidden. A job abroad counts when shortlisted or a strong match, whether or not it speaks
+    of visas. None may be ruled out, even probably."""
     today = queue.local_day_start(cfg).date()
     keyed = []
     for o, m, el in session.execute(select(Opportunity, MatchAssessment, EligibilityResult).join(
@@ -144,23 +157,29 @@ def next_up(session: Session, cfg: Config) -> list[tuple[Opportunity, float, str
             EligibilityResult.verdict != "INELIGIBLE",
             Opportunity.id.not_in(select(Application.opportunity_id)))):  # fmt: skip
         why = dict(holds(cfg, o, m, el))
+        unsure = {r["rule"] for r in json.loads(el.reasons_json) if r["verdict"] == "UNCERTAIN"}
         home = roles.is_india(o.location) or roles.is_remote_unspecified(o.location)
         if not roles.is_target(o.role_family) or (o.deadline and o.deadline < today) or (
                 why.keys() & {"condition", "no_skills"}) or eligibility.status(
                 el.verdict, json.loads(el.reasons_json)) == "likely_ineligible" or not (
-                home or o.status == "SHORTLISTED"):  # fmt: skip
+                home or o.status == "SHORTLISTED" or (m.score >= STRONG and not el.is_research
+                                                      and "export_control" not in unsure)):
             continue
         close = o.deadline is not None and (o.deadline - today).days <= 10
         said = [text for on, text in (
             (utcnow() - queue.as_utc(o.first_seen_at) < timedelta(days=3), "newly found"),
             (roles.is_india(o.location), "in India"),
-            ("abroad" in why, "abroad, visa not promised"),
+            (not home, "abroad, " + (
+                "offers visa help, check it covers you" if "visa_offered" in unsure
+                else "says nothing about visas" if "location" in unsure
+                else "check what it says about visas")),
             ("research" in why, "research, which you usually skip"),
             (not stored_text(o), "description not read, open the posting")) if on]  # fmt: skip
         keyed.append(((not home, "research" in why, o.status != "SHORTLISTED", not close,
                        -m.score, o.id),
                       (o, m.score, "; ".join(said))))  # fmt: skip
-    return [x for _, x in sorted(keyed, key=lambda k: k[0])]
+    ranked = sorted(keyed, key=lambda k: k[0])
+    return mix(*([x for k, x in ranked if k[0] is away] for away in (False, True)))
 
 
 def start(session: Session, opp_id: int, *, actor: str) -> Application:
