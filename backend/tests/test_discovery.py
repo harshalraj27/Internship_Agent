@@ -237,6 +237,28 @@ def test_enrich_limit_and_no_daily_retry_of_failed_pages(cfg, session):
         r3 = enrich.enrich(session, cfg, http, st, limit=5)
     assert route.call_count == n and "left" not in r3  # failed pages wait 30 days
 
+@respx.mock
+def test_enrich_reads_only_the_company_it_was_asked_for(cfg, session):
+    from ia.discovery import enrich
+
+    st = _settings(cfg)
+    st["probe"]["enabled"] = False
+    registry.add(session, cfg, [registry.Found(name=n, source="yc_oss",
+                                               website=f"https://{n.lower()}.example")
+                                for n in ("Lamco", "Muco")])  # fmt: skip
+    respx.get(url__regex=r"https://.*\.example.*").mock(return_value=httpx.Response(404))
+    with httpx.Client() as http:
+        enrich.enrich(session, cfg, http, st, only=["muco"], limit=1)
+    assert respx.calls and {x.request.url.host for x in respx.calls} == {"muco.example"}
+
+
+def test_a_board_link_we_cannot_scan_is_skipped(cfg, session):
+    registry.add(session, cfg, [registry.Found(name="Muco", source="yc_oss",
+                                               website="https://muco.example")])  # fmt: skip
+    assert not registry.set_board(cfg, "muco", "ashby", "Muco%20AI")
+    assert registry.set_board(cfg, "muco", "ashby", "muco")
+
+
 def test_rank_abroad_lower_never_dropped_with_reason(cfg, session):
     from ia.core.models import CompanyPage, CompanyTarget, utcnow
     from ia.opportunities import targets
