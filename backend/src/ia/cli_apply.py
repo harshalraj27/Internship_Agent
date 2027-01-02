@@ -99,7 +99,8 @@ def prepare(
                       markup=False)  # fmt: skip
         typer.confirm(f"Start up to {cfg.apply.per_day} new applications in this run anyway?",
                       abort=True)  # fmt: skip
-    rep = pipeline.advance(cfg, start_new=new, only=only)
+    with httpx.Client(timeout=30) as http:  # without it the real form is never read
+        rep = pipeline.advance(cfg, http, start_new=new, only=only)
     console.print_json(json.dumps(rep.__dict__, default=str))
 
 

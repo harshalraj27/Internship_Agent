@@ -429,3 +429,85 @@ def test_no_network_is_used_without_a_client(acfg):
     with session_scope(acfg) as s:
         assert {b.task_type for b in s.scalars(select(Batch))} == {
             "resume_tailor", "application_answers"}  # fmt: skip
+
+
+ABROAD = [  # real labels, 2027-01-02 -> the answer of someone who may work only in India
+    ("Are you authorized to work in the country for which you applied? ", "No"),
+    ("Are you legally authorized to work in the country in which you are applying for a position?",
+     "No"),
+    ("Do you currently have the right to work in the UK?", "No"),
+    ("Do you have permission to work in Portugal? (eg. European Union citizen)", "No"),
+    ("Will you now or in the future require employer sponsorship or other employer assistance to "
+     "obtain, extend, or maintain authorization to work in the country in which you are applying "
+     "for a position?", "Yes"),
+    ("Do you now or will you in the future require immigration sponsorship to work at Acme?",
+     "Yes"),
+    # worded so that yes and no could be swapped, or about something else: the owner's
+    ("Are you authorized to work in the US without sponsorship?", None),
+    ("Are you authorized to work in the country where you currently reside?", None),
+    ("Are you authorized to work in India?", None),
+    ("Are you legally authorized to work in the US and will you require sponsorship?", None),
+    ("If you do require sponsorship, please list the type of support you may require.", None),
+    ("Are you currently located in the European Union?", None),
+    ("I certify that the information provided is true", None),
+]
+
+
+@pytest.mark.parametrize(("label", "want"), ABROAD)
+def test_work_authorization_abroad_follows_the_owners_statement(label, want):
+    q = answers.Question(label, options=["Yes", "No"])
+    assert answers.decide(q, F())[1] is None  # not without the owner's statement
+    f = F()
+    f.no_permit = True
+    assert answers.decide(q, f)[1] == want
+    if want:
+        q.options = ["Yes, as a citizen", "Yes, on a visa", "No"]
+        assert answers.decide(q, f)[1] is None
+
+
+def test_the_statement_counts_only_for_jobs_abroad(acfg):
+    def no_permit(location):
+        return answers.facts(acfg, "main", location).no_permit
+
+    assert not no_permit("London, UK")
+    (acfg.candidate_dir / "application.toml").write_text("authorized_only_in_india = true\n")
+    assert no_permit("London, UK") and no_permit("US - Remote")
+    assert not any(no_permit(x) for x in ("Bengaluru, India", "Remote", ""))
+
+
+def test_a_form_that_was_not_read_is_read_later(acfg, monkeypatch):
+    fake_build(monkeypatch)
+    pipeline.advance(acfg, http(status=500))
+    for _ in range(2):
+        claude_run.run(acfg, call=fake_claude)
+        pipeline.advance(acfg, http(status=500))
+    with session_scope(acfg) as s:
+        assert app_of(s).status == "READY"
+    rep = pipeline.advance(acfg, http())  # now the form can be read
+    assert rep.errors == [] and len(rep.batches) == 1
+    with session_scope(acfg) as s:
+        assert app_of(s).status == "PREPARING"
+    claude_run.run(acfg, call=fake_claude)
+    assert pipeline.advance(acfg, http()).ready == ["Acme, Intern"]
+    assert pipeline.advance(acfg, http()).batches == []  # asked once
+    with session_scope(acfg) as s:
+        rows = {a.question: a.answer for a in s.scalars(select(ApplicationAnswer))}
+        assert rows["Why Acme?"] and "Favourite editor?" in rows
+        assert "Why are you interested in this role?" not in rows  # the form asks its own
+
+
+def test_an_answer_that_sounds_like_an_ai_is_sent_back(acfg):
+    def ai(prompt, schema):
+        out = fake_claude(prompt, schema)
+        if "answers" in out:
+            assert "like a student typing" in prompt
+            out["answers"][0]["sentences"].append({
+                "text": "It is not just a job, but a place to learn, build, and grow.",
+                "kind": "connective"})  # fmt: skip
+        return out
+
+    pipeline.advance(acfg, http())
+    claude_run.run(acfg, call=ai)
+    with session_scope(acfg) as s:
+        rows = {a.question: a.answer for a in s.scalars(select(ApplicationAnswer))}
+    assert rows["Why Acme?"] is None

@@ -661,13 +661,35 @@ Sentence kinds:
   and skill name in the sentence is in that quote.
 - `company_fact`: about the company. `page_id` and `page_quote`, an EXACT substring of that page.
 - `connective`: glue or motivation. No numbers, no skill names, nothing the candidate did.
+  Any sentence with "I built", "I've worked", "my project" or another thing already done is a
+  `candidate_fact` with its claim. Only wishes ("I'd like to learn...") are connectives.
+  A wish may not contain "built", "shipped", "designed", "fixed", "improved" or a similar past
+  form, even about others ("how tools get built"): the validator reads it as a claim.
 
 Rules:
-- Answer what is asked, plainly and specifically, like a student wrote it. 40-100 words unless
-  the question asks for less; never more than `word_limit`.
+- No sentence over 25 words (the validator rejects more than 30).
+- A person reads these answers and must not think an AI wrote them. Write like a student typing
+  into the form: short, plain sentences, the answer first. 30-70 words unless the question asks
+  for less; never more than `word_limit`.
+  * Don't retell the job posting ("This role lets interns...", "The stack includes..."). At most
+    one detail from it, and only as the reason for what you say next.
+  * One project, told so that a stranger understands it: what it does, and one thing that went
+    wrong or that it still can't do. No list of its parts, tools or test counts.
+  * Not these: "the kind of work I want to do", "real users", "at scale", "production",
+    "orchestrated", "finite state machine", "excited", "passionate", "aligns". No closing line
+    that sums up.
+  * Two questions of one form don't get the same sentences.
+  * "Writing style" and the examples below, when there, are for emails: copy only how they sound.
+    Don't greet, don't ask for an internship, don't mention a resume or a link.
 - Set `needs_owner` (and leave `sentences` empty) when the input cannot answer the question:
   offers and deadlines, plans, preferences, dates, opinions, people they know, personal history.
-  Never guess, and never invent a story, a motive or an experience.
+  Never guess, and never invent a story, a motive or an experience: nothing was "the hardest
+  part", "what I enjoyed most" or "where I spent most of my time" unless a claim says so.
+- "Why us" and "why this role" are always answered, also when the question adds "which product
+  would you work on": one concrete detail from the posting or pages, the project closest to it,
+  and one plain thing the candidate would like to learn or work on there.
+- A question about the candidate's own work that points to another answer on the form ("the area
+  you chose above") is answered with the project closest to the job.
 - Projects with `project_status` "in_progress" are "in progress"; "paused"/"ended": past tense.
 - If a cited claim has `caveats`, use no word from `comparison_terms` in that answer.
 - No phrase from `banned_phrases`, no URLs or email addresses, no greeting or sign-off.

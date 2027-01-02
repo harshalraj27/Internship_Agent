@@ -35,7 +35,7 @@ from sqlalchemy import select
 from ia.apply import answers, pipeline
 from ia.core.config import Config
 from ia.core.db import session_scope
-from ia.core.models import Application, ApplicationAnswer
+from ia.core.models import Application, ApplicationAnswer, Opportunity
 from ia.opportunities import scout, sources
 
 SHARED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable")
@@ -400,9 +400,10 @@ def load_plan(cfg: Config, app_id: int) -> Plan:
             raise pipeline.ApplyError(f"{host} is never automated: open the job there yourself")
         rows = s.scalars(select(ApplicationAnswer).where(
             ApplicationAnswer.application_id == app_id)).all()  # fmt: skip
+        opp = s.get(Opportunity, app.opportunity_id)
         return Plan(url=form_url(app.portal_url, app.portal_kind), portal_kind=app.portal_kind,
                     resume=pdf, resume_name=personal.load(cfg).attachment_name,
-                    facts=answers.facts(cfg, app.variant_id or ""),
+                    facts=answers.facts(cfg, app.variant_id or "", opp.location if opp else ""),
                     known={_key(a.question): (a.kind, a.answer) for a in rows},
                     remembered=answers.remembered(s))  # fmt: skip
 
@@ -535,7 +536,9 @@ def _save(cfg: Config, app_id: int, rep: FillReport, problem: str | None) -> Non
     with session_scope(cfg) as s:
         app = s.get(Application, app_id)
         assert app is not None
-        answers.store(s, app, rep.questions, answers.facts(cfg, app.variant_id or ""))
+        opp = s.get(Opportunity, app.opportunity_id)
+        answers.store(s, app, rep.questions, answers.facts(
+            cfg, app.variant_id or "", opp.location if opp else ""))  # fmt: skip
         n = len(set(rep.yours) | set(rep.sensitive))
         pipeline.note(app, "form", problem or (
             f"form opened: {len(rep.filled)} fields filled, resume "

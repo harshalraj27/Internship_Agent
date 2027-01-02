@@ -3,13 +3,15 @@
   fact       copied from the owner's resume, scoring.yaml or data/candidate/application.toml
   written    free text from confirmed claims (a PERSONAL Claude Code batch, `application_answers`)
   sensitive  work authorisation, visas, demographics, legal statements, pay: never answered,
-             never suggested, never reused. The owner answers on the form itself.
+             never suggested, never reused. The owner answers on the form itself. One exception
+             the owner asked for (decision 043): `authorized_only_in_india`.
   unknown    nothing on file. The owner's answer is reused when the same question comes up again.
 
 application.toml (optional, written by the owner only):
 
     phone = "+91 ..."
     city = "Roorkee"
+    authorized_only_in_india = true   # jobs abroad: not authorized to work, needs sponsorship
     [answers]                      # question text (or a part of it) = your answer
     "How did you hear about" = "Company careers page"
 """
@@ -43,7 +45,8 @@ from ia.core.models import (
     OpportunitySource,
     utcnow,
 )
-from ia.outreach import compose, validate
+from ia.opportunities import roles
+from ia.outreach import compose, style, validate
 from ia.profile import resume_tex, variants
 
 TASK = "application_answers"
@@ -61,6 +64,17 @@ SENSITIVE = re.compile(
     r"compensation|background check|drug|complian|contact your (current|previous)|"
     r"social security|passport|aadhaar|\bpan\b|marital|pregnan|family member|relative",
     re.I)  # fmt: skip
+
+# The two plain yes/no questions `authorized_only_in_india` answers, for a job abroad. Anything
+# worded differently stays with the owner.
+_MAY_WORK = re.compile(
+    r"^(are|do) you (currently |legally |have (the |a )?(valid )?(legal )?)*"
+    r"(authori[sz]ed|eligible|permitted|right|permission) to work (full-time |lawfully |legally )*"
+    r"in\b", re.I)  # fmt: skip
+_NEEDS_VISA = re.compile(r"^(do|will|would) you\b[^?]*\b(require|need)\b[^?]*"
+                         r"\b(sponsor|visa\b|work permit)", re.I)  # fmt: skip
+_TWO_WAYS = re.compile(r"\b(india|not|unless|without|already|other than|reside|live|located|"
+                       r"you are (now|currently)|(and|or) (are|can|do|have)|and will)\b", re.I)
 
 _FACTS: list[tuple[str, re.Pattern[str]]] = [
     (k, re.compile(p, re.I))
@@ -103,6 +117,7 @@ class FactsError(Exception):
 class Facts:
     values: dict[str, tuple[str, str]] = field(default_factory=dict)  # key -> (value, source)
     answers: dict[str, str] = field(default_factory=dict)  # the owner's own question -> answer
+    no_permit: bool = False  # the owner said so, and this job is outside India
 
     def put(self, key: str, value: str | None, source: str) -> None:
         if value and value.strip():
@@ -120,9 +135,9 @@ class Question:
 # ---------------------------------------------------------------------------- owner's facts
 
 
-def facts(cfg: Config, variant_id: str) -> Facts:
+def facts(cfg: Config, variant_id: str, location: str = "") -> Facts:
     """Identity and education exactly as the owner's own resume states them, then the owner's
-    application.toml on top. Anything not found stays missing."""
+    application.toml on top. Anything not found stays missing. `location`: of the job."""
     f = Facts()
     v = variants.get_variant(cfg, variant_id)
     tex = (cfg.resumes_dir / v.file).read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -167,6 +182,8 @@ def facts(cfg: Config, variant_id: str) -> Facts:
         for k, val in raw.items():
             if isinstance(val, str):
                 f.put(k, val, "application.toml")
+        f.no_permit = raw.get("authorized_only_in_india") is True and bool(location) and not (
+            roles.is_india(location) or roles.is_remote_unspecified(location))  # fmt: skip
         f.answers = {str(k): str(val) for k, val in raw.get("answers", {}).items()}
     return f
 
@@ -195,6 +212,12 @@ def decide(q: Question, f: Facts, remembered: dict[str, str] | None = None) -> t
         str, str | None, str | None]:  # fmt: skip
     """(kind, answer, source)."""
     label = " ".join(q.text.split()).strip(" *:")
+    if f.no_permit and not _TWO_WAYS.search(label) and (
+            not q.options or sorted(o.strip().lower() for o in q.options) == ["no", "yes"]):
+        said = "No" if _MAY_WORK.search(label) else "Yes" if _NEEDS_VISA.search(label) else None
+        if said:
+            chosen = next((o for o in q.options if o.strip().lower() == said.lower()), said)
+            return "fact", chosen, "you: authorized to work only in India"
     if SENSITIVE.search(label) or any(SENSITIVE.search(o) for o in q.options):
         return "sensitive", None, None
     if q.kind == "file":
@@ -338,7 +361,8 @@ def build_input(session: Session, cfg: Config, app: Application) -> ApplicationA
 
 
 def check(inp: ApplicationAnswersInput, out: ApplicationAnswersOutput) -> list[str]:
-    """The email validator's sentence rules, for each answer."""
+    """The email validator's sentence rules and the style check, for each answer. Style counts as
+    an error here: an answer that still sounds like an AI after one retry is left to the owner."""
     errors = []
     want = {q.id: q for q in inp.questions}
     if sorted(a.id for a in out.answers) != sorted(want):
@@ -356,6 +380,9 @@ def check(inp: ApplicationAnswersInput, out: ApplicationAnswersOutput) -> list[s
                 errors.append(f"{where} sentences[{i}]: kind {s.kind} is for emails only")
                 continue
             errors += [f"{where} sentences[{i}]: {e}" for e in validate.check_sentence(inp, s)]
+        errors += [f"{where}: style: {w}" for w in style.warnings(
+            "", [s.model_dump() for s in a.sentences], inp.skills_taxonomy, [])
+            if not w.endswith("list of three")]  # people do that too; the rest they rarely do
         text = " ".join(s.text for s in a.sentences)
         if len(text.split()) > want[a.id].word_limit:
             errors.append(f"{where}: more than {want[a.id].word_limit} words")

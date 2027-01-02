@@ -72,8 +72,8 @@ def _new_batch_id(session: Session, cfg: Config, now: datetime) -> str:
 
 
 def _style(cfg: Config, spec: TaskSpec) -> str:
-    """Email batches carry the owner's writing style and examples (decision 024)."""
-    if spec.name != "email_compose":
+    """Emails and form answers carry the owner's writing style and examples (decision 024)."""
+    if spec.name not in ("email_compose", "application_answers"):
         return ""
     from ia.outreach import style
 
