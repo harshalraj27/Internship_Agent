@@ -95,6 +95,34 @@ def test_digest_and_linking_an_email(client, acfg):  # noqa: F811
         assert s.scalar(select(Application)).status == "INTERVIEW"
 
 
+def test_interview_note_waits_for_the_interview(client, acfg):  # noqa: F811
+    client.post("/applications/1/status", json={"status": "SUBMITTED"})
+    url = "/applications/1/interview-note"
+    r = client.post(url, json={"text": " Read their nginx post "})
+    assert [n for n in r.json()["notes"] if n["step"] == "interview"] == [
+        {"step": "interview", "text": "Read their nginx post"}]
+    assert client.post(url, json={"text": "x" * 2001}).status_code == 422
+    assert client.post("/applications/99/interview-note", json={"text": "x"}).status_code == 404
+
+    def news():
+        with session_scope(acfg) as s:
+            return digest.text(digest.build(s, acfg), acfg) or ("", "")
+
+    assert "nginx" not in news()[1]  # applied, no interview yet
+    client.post("/applications/1/status", json={"status": "INTERVIEW"})
+    assert "no time recorded. Read their nginx post" in news()[1]
+    client.post("/applications/1/status",
+                json={"status": "INTERVIEW", "interview_at": "2099-01-10T10:00:00Z"})
+    subject, body = news()
+    assert "1 in interviews" in subject and "/applications/1\n" in body
+    assert "Sat 10 Jan, 15:30. Read their nginx post" in body  # the owner's time zone
+    client.post("/applications/1/status",
+                json={"status": "INTERVIEW", "interview_at": "2020-01-10T10:00:00Z"})
+    assert "Record how it went" in news()[1] and "nginx" not in news()[1]
+    notes = client.post(url, json={"text": " "}).json()["notes"]
+    assert "interview" not in [n["step"] for n in notes]
+
+
 def test_nothing_to_say_means_no_email(tcfg):  # noqa: F811
     with session_scope(tcfg) as s:
         s.expire_on_commit = False

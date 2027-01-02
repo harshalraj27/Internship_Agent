@@ -527,6 +527,15 @@ def approved_resume(app: Application) -> bytes:
     return data
 
 
+def interview_note(session: Session, app_id: int, text: str) -> Application:
+    """What the owner must do before an interview for this job. Empty text removes it. Kept from
+    the day they apply; the digest shows it once the application reaches INTERVIEW."""
+    app = _get(session, app_id)
+    note(app, "interview", text.strip() or None)
+    app.updated_at = utcnow()
+    return app
+
+
 def owner_status(session: Session, app_id: int, status: str) -> Application:
     """The owner records what happened, or skips an application."""
     app = _get(session, app_id)
