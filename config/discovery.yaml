@@ -85,7 +85,10 @@ contacts:
                     partnerships, investors, ir, admin, demo, root, notifications, alerts,
                     # shared inboxes seen on Indian company sites, 2026-12-29
                     partner, marketing, cs, wecare, grievanceofficer, complaints, escalations,
-                    investor, alliances, bulkorders, bookings, export, events, communications]
+                    investor, alliances, bulkorders, bookings, export, events, communications,
+                    # sample people in product screenshots and forms, 2027-01-02
+                    jane.doe, john.doe, jane.smith, john.smith, richard.roe, joe.bloggs,
+                    janedoe, johndoe, janesmith, johnsmith]
   # press@ may be kept (low priority) only when it's the company's only address AND the page
   # invites general contact.
   press_fallback_locals: [press]
@@ -118,7 +121,8 @@ contacts:
                     introduce, intro, insurance claim, insurance claims, claims, billing,
                     pricing, refund, refunds, complaint, complaints, enquiry, enquiries,
                     inquiry, inquiries, book a call, use case, use cases,
-                    "fraud*", "scam*", suspicious, phishing, "impersonat*"]   # * = any ending
+                    "fraud*", "scam*", suspicious, phishing, "impersonat*",   # * = any ending
+                    jane doe, john doe, jane smith, john smith]   # sample people, as in excluded_locals
   # Shared inboxes that are low priority (never auto-queued) unless the address is on one of the
   # company's careers/jobs/join pages (owner, 2026-12-10).
   generic_locals: [contactus, contact, info, hello]
