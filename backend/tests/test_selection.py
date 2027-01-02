@@ -6,11 +6,12 @@ import json
 
 import pytest
 import yaml
+from sqlalchemy import delete
 
 from ia.core.ai.schemas import EmailSelection
 from ia.core.config import REPO_ROOT
 from ia.core.db import session_scope
-from ia.core.models import Claim, DiscoveredCompany, EvidenceSource, Project
+from ia.core.models import Claim, CompanyPage, DiscoveredCompany, EvidenceSource, Project
 from ia.outreach import compose, queue, selection, validate
 from ia.outreach.compose import EmailComposeOutput
 from ia.profile import claims as ledger
@@ -86,8 +87,11 @@ def test_current_project_needs_a_confirmed_claim(world):
     assert not pick(world, claims=["C-NOPE"]).mention_current
 
 
-def task(cfg):
+def task(cfg, pages=False):
+    """Without `pages` the company has no stored page, so it gets the fixed shape (042)."""
     with session_scope(cfg) as s:
+        if not pages:
+            s.execute(delete(CompanyPage).where(CompanyPage.company_id == "delta"))
         c = add_pat(s, "dee@delta.test", "Dee Lee", "delta")
         o = queue.queue(s, cfg, contact_id=c.id, kind="speculative")
         return compose.build_input(s, cfg, o)
@@ -169,3 +173,27 @@ def test_owner_statement_about_a_project(world):
         for kind, pid in (("project", None), ("availability", "second"), ("project", "nope")):
             with pytest.raises(ledger.LedgerError):
                 ledger.attest(s, world, kind, "Text.", project_id=pid)
+
+
+def test_a_company_with_a_page_gets_its_own_email(world):
+    """Decision 042: written from the page, with fixed last lines."""
+    quote = "Every answer links to the paragraph it came from"
+    with session_scope(world) as s:
+        s.add(CompanyPage(company_id="delta", url="https://delta.test", kind="product",
+                          status="generic", text=f"{quote}. " * 10,
+                          content_hash="h"))  # fmt: skip
+    inp = task(world, pages=True)
+    assert inp.shape == [] and [x.text for x in inp.closing] == [
+        "Code's here: github.com/harshalraj27", "Resume attached. Thanks!"]
+    own = [{"text": "You link every answer to its paragraph.", "kind": "company_fact",
+            "page_id": inp.pages[-1].page_id, "page_quote": quote},
+           {"text": "I built a tool that finds documents.", "kind": "candidate_fact",
+            "claim_ids": ["C-2-001"]},
+           {"text": "Would you take an intern?", "kind": "connective"}]  # fmt: skip
+    end = [x.model_dump() for x in inp.closing]
+    raw = {"subject": f"Any opportunities at {inp.company}?", "sentences": own + end}
+    assert check(inp, raw) == []
+    assert any("closing" in e for e in check(inp, raw | {"sentences": own}))
+    assert any("question" in e for e in check(inp, raw | {"sentences": own[:2] + end}))
+    own[0]["page_quote"] = "Something the page never says"
+    assert any("verbatim" in e for e in check(inp, raw | {"sentences": own + end}))

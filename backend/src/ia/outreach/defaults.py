@@ -80,8 +80,10 @@ def variant(session: Session, cfg: Config, company_id: str | None) -> str | None
     return vid if vid and session.get(ResumeVariant, vid) is not None else None
 
 
-def for_input(session: Session, cfg: Config, kind: str, company_id: str | None) -> dict:
-    """Extra EmailComposeInput fields for a first email (empty for other kinds)."""
+def for_input(session: Session, cfg: Config, kind: str, company_id: str | None, *,
+              has_pages: bool = False) -> dict:  # fmt: skip
+    """Extra EmailComposeInput fields for a first email (empty for other kinds). A speculative
+    email is written from the company's pages; without any it is the fixed shape (042)."""
     if kind not in FIRST_KINDS:
         return {}
     s = settings(cfg)
@@ -93,7 +95,9 @@ def for_input(session: Session, cfg: Config, kind: str, company_id: str | None) 
     extra: dict[str, Any] = {}
     if kind == "speculative" and s.get("selection"):
         sel = selection.choose(session, s, company_id)
-        if sel.lead_projects:
+        if has_pages:
+            extra = {"closing": selection.closing(s)}
+        elif sel.lead_projects:
             extra = {"selection": sel, "shape": selection.shape(s, sel)}
     return {
         **extra,

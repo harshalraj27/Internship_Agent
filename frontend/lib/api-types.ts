@@ -2149,6 +2149,8 @@ export interface components {
             replies: string[];
             /** Drafts Waiting */
             drafts_waiting: number;
+            /** Drafts */
+            drafts: string[];
             /** Followups Open */
             followups_open: number;
             /** Batches */
@@ -2587,6 +2589,11 @@ export interface components {
             score: number | null;
             /** Note */
             note: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
         };
         /** JobSourceOut */
         JobSourceOut: {

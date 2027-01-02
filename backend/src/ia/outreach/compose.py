@@ -58,6 +58,7 @@ from ia.outreach import defaults, personal, style, validate
 
 PAGE_CHARS = 6000  # per page; quotes must come from the text given in the task
 MAX_PAGES = 3
+MIN_PAGE_CHARS = 300  # a shorter home page is a menu or an empty shell
 RECENT = 10  # earlier emails a new one must not repeat
 
 
@@ -159,11 +160,16 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
             raise ComposeError(f"outreach {o.id}: no pasted X post for this contact")
         x_post = ComposeXPost(post_id=xp.id, url=xp.url, handle=xp.handle, text=xp.text)
     if o.kind in ("speculative", "x_dm") and o.company_id:
+        # A home or careers page (`generic`) still gives a speculative email something to name.
+        usable = CompanyPage.status == "approved"
+        if o.kind == "speculative":
+            usable |= (CompanyPage.status == "generic") & (
+                func.length(CompanyPage.text) >= MIN_PAGE_CHARS)  # fmt: skip
         rows = session.scalars(
-            select(CompanyPage).where(CompanyPage.company_id == o.company_id,
-                                      CompanyPage.status == "approved")
+            select(CompanyPage).where(CompanyPage.company_id == o.company_id, usable)
             # Posts first (the YC page holds the launch posts), then the newest pages.
-            .order_by(case((CompanyPage.kind.in_(("engineering", "blog")), 0),
+            .order_by(CompanyPage.status,  # approved before generic
+                      case((CompanyPage.kind.in_(("engineering", "blog")), 0),
                            (CompanyPage.url.contains("ycombinator.com/companies/"), 1),
                            else_=2),
                       CompanyPage.fetched_at.desc()).limit(MAX_PAGES)
@@ -186,9 +192,8 @@ def build_input(session: Session, cfg: Config, o: Outreach) -> EmailComposeInput
                 previous_output={"subject": d.subject, "sentences": json.loads(d.sentences_json)},
                 errors=json.loads(d.errors_json),
             )
-    extra = defaults.for_input(session, cfg, o.kind, o.company_id)
-    if extra.get("shape"):
-        pages = []  # the writer gets nothing it could turn into a claim about the company
+    extra = defaults.for_input(session, cfg, o.kind, o.company_id, has_pages=bool(pages))
+    if extra.get("shape") or extra.get("closing"):
         if resolve_attachment(session, cfg, o)[0] is None:
             raise ComposeError(f"outreach {o.id}: the email says the resume is attached, but no "
                                "resume PDF was found")  # fmt: skip

@@ -6,6 +6,12 @@ company's site. Plain, not sophisticated. Not chatty either.
 **Fixed shape** (owner, 2026-12-24): a task with a `shape` is copied exactly. The rest of this
 guide is for the other emails.
 
+**Speculative emails** (owner, 2027-01-02; they win over the rest of this guide)
+- Short, humble and to the point. Follow the examples named `sample_...`, if there are any.
+- Name one concrete thing from their pages and describe the one project of mine that is closest to
+  it. Say plainly what mine can't do or got wrong, when that means something to them.
+- Ask for an internship, modestly: "Would you take an intern?", "Do you take interns?".
+
 **The ask** (owner, 2026-12-24)
 - "Are there any opportunities for me to work with your team?" Open to any kind of work, so don't
   say internship, summer or a duration, and don't list the options.

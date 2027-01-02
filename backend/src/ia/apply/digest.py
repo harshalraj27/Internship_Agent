@@ -24,7 +24,7 @@ from ia.core.models import (
     Outreach,
     utcnow,
 )
-from ia.opportunities import roles, sources
+from ia.opportunities import alerts, roles, sources
 from ia.outreach import gmail, queue
 
 SOON_DAYS = 10
@@ -40,6 +40,7 @@ class JobLine(BaseModel):
     location: str
     score: float | None
     note: str
+    url: str = ""
 
 
 class MailLine(BaseModel):
@@ -66,6 +67,7 @@ class Digest(BaseModel):
     unlinked: list[MailLine]  # emails that need the owner to say which job they are about
     replies: list[str]
     drafts_waiting: int  # outreach emails waiting for approval
+    drafts: list[str]  # who they are to
     followups_open: int
     batches: list[str]  # Claude Code batches nobody has processed yet
     sources: dict[str, int]  # state -> number of places
@@ -76,7 +78,7 @@ class Digest(BaseModel):
 def _line(o: Opportunity, app: Application | None, score: float | None, note: str) -> JobLine:
     return JobLine(opportunity_id=o.id, application_id=app.id if app else None,
                    company=o.company_name, title=o.title, location=o.location, score=score,
-                   note=note)  # fmt: skip
+                   note=note, url=o.url or "")  # fmt: skip
 
 
 def _mail(e: ApplicationEvent) -> MailLine:
@@ -135,9 +137,13 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
         applied_today=applied, daily_target=cfg.apply.daily_target,
         deadlines=[x for _, x in sorted(due, key=lambda d: d[0])],
         mail=[_mail(e) for e in events if e.application_id and queue.as_utc(e.at) >= since],
+        # A job alert that names a known company is not about an application.
         unlinked=[_mail(e) for e in events if e.application_id is None
+                  and not (e.kind == "ambiguous" and alerts.site_of(e.sender or ""))
                   and queue.as_utc(e.at) >= utcnow() - timedelta(days=30)],
         replies=replies, drafts_waiting=count(Outreach.status == "DRAFTED"),
+        drafts=list(session.scalars(select(Outreach.company_name).where(
+            Outreach.status == "DRAFTED").order_by(Outreach.id))),
         followups_open=count(Outreach.kind == "followup", Outreach.status.in_(queue.LIVE)),
         batches=list(session.scalars(select(Batch.id).where(
             Batch.status.in_(("EXPORTED", "PARTIAL"))).order_by(Batch.created_at))),
@@ -157,7 +163,9 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
         score = f"fit {x.score:g}, " if x.score is not None else ""
         return f"{x.company}, {x.title} ({x.location[:60]}): {score}{x.note}"
 
-    section("Ready for your approval", [job(x) for x in d.ready])
+    section("Emails ready for your approval (http://localhost:3000/pipeline)",
+            [", ".join(d.drafts)] if d.drafts else [])  # fmt: skip
+    section("Applications ready for your approval", [job(x) for x in d.ready])
     section("Approved, waiting for you to submit", [job(x) for x in d.to_submit])
     section("Interviews", [job(x) for x in d.interviews])
     section("Emails about your applications",
@@ -173,7 +181,7 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
         rest = parts[:]
         parts.clear()
         section(f"Apply to these next ({d.applied_today} of {d.daily_target} today)",
-                [job(x) for x in d.next_up])  # fmt: skip
+                [f"{job(x)}\n  {x.url}" for x in d.next_up])  # fmt: skip
         parts += rest
     if d.batches and not cfg.apply.run_claude:
         section("Waiting for Claude Code. Type in the Internship_Agent folder",
@@ -181,7 +189,8 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
     section("Warnings", d.warnings)
     parts.append("Open http://localhost:3000/applications/queue\n"
                  "Nothing is submitted or sent until you approve it.")  # fmt: skip
-    bits = [f"{n} {what}" for n, what in ((len(d.ready), "ready to approve"),
+    bits = [f"{n} {what}" for n, what in ((len(d.drafts), "emails to approve"),
+                                          (len(d.ready), "ready to approve"),
                                           (len(d.new_jobs), "new jobs"),
                                           (len(d.deadlines), "deadlines")) if n]  # fmt: skip
     return f"[Internships] {', '.join(bits) or 'news about your applications'}", "\n".join(parts)

@@ -6,7 +6,8 @@ One cycle of `poll` (inside `ia serve` every 3 min, and `ia approvals poll` from
 1. close   open requests whose outreach is no longer DRAFTED, whose stored draft changed, or
            whose Gmail draft was edited -> superseded (a status note says why, unless it was
            already sent, cancelled or edited elsewhere).
-2. request each DRAFTED email with no request for its current hash gets ONE request email to
+2. request (only with `approvals.request_emails`; off, the daily email lists them instead)
+           each DRAFTED email with no request for its current hash gets ONE request email to
            the owner: subject "[Approve?] <recipient> — <subject>", the full email, and the line
            "Reply APPROVE <hash8>, SKIP, or REVISE: <notes>". Header X-IA-Approval: request.
 3. read    new messages in each open request's thread. A message counts only if it carries the
@@ -83,7 +84,8 @@ def settings(cfg: Config) -> dict[str, Any]:
         a = dsettings.load(cfg).get("approvals", {})
     except dsettings.SettingsError:
         a = {}
-    return {"enabled": a.get("enabled", True), "window": a.get("send_window", ["09:00", "21:00"]),
+    return {"enabled": a.get("enabled", True), "request_emails": a.get("request_emails", True),
+            "window": a.get("send_window", ["09:00", "21:00"]),
             "valid_hours": int(a.get("reply_valid_hours", 48)),
             "poll_seconds": int(a.get("poll_seconds", 180))}  # fmt: skip
 
@@ -475,7 +477,8 @@ def poll(cfg: Config, gm: ApprovalGmail, *, now: datetime | None = None) -> Cycl
         return c
     with _lock(cfg):
         _close_stale(cfg, gm, c)
-        _request_new(cfg, gm, now, c)
+        if settings(cfg)["request_emails"]:
+            _request_new(cfg, gm, now, c)
         _read_replies(cfg, gm, now, c)
         _send_held(cfg, gm, now, c)
     return c

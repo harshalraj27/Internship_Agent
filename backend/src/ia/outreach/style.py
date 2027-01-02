@@ -100,7 +100,7 @@ def guide(cfg: Config) -> str:
     if files:
         parts.append(
             "# Write like this\n\n"
-            "Messages the owner really sent. Copy the voice only, never their sentences or "
+            "Messages the owner sent or approved. Copy the voice only, never their sentences or "
             "paragraph order. They are NOT facts: every fact "
             "still comes from the task's own claims and quotes. Where an example breaks a rule "
             "above, the rule wins."

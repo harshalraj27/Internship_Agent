@@ -213,6 +213,7 @@ dashboard:
 
 approvals:
   enabled: true
+  request_emails: false             # true: one "[Approve?]" email per draft (owner, 2027-01-02: too many)
   send_window: ["09:00", "21:00"]   # local; an APPROVE outside it is held
   reply_valid_hours: 48
   undo_seconds: 60                  # an approved email waits this long (Undo) before it can go
