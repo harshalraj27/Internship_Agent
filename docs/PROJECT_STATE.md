@@ -142,6 +142,7 @@ The full list is in [decisions/](decisions/). The ones most likely to be broken 
 | [019](decisions/019-domain-fit-and-queue-gates.md), [020](decisions/020-fit-first-discovery-and-contact-search.md) | gates before the daily run queues an email |
 | [030](decisions/030-reliability-fixes.md) | `transition()` is atomic; a stuck send is checked in Gmail, never resent; no network request while holding the write lock |
 | [024](decisions/024-writing-style.md), [029](decisions/029-emails-without-a-template.md) | style problems cause one rewrite and never block |
+| [043](decisions/043-work-authorization-abroad.md) | jobs abroad: the two work-authorization questions are answered from the owner's statement; an AI-sounding form answer is left to the owner |
 
 Personal data goes only to Claude Code batches. Free APIs receive public text only.
 

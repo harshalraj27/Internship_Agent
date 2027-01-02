@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ia.apply import answers, mail
@@ -313,6 +313,9 @@ def advance(cfg: Config, http: httpx.Client | None = None, *,
                 start(s, o.id, actor="system")
                 rep.started.append(_name(o))
         s.commit()
+        if http is not None:
+            _real_questions(s, cfg, http, only, rep)
+            s.commit()
         q = select(Application.id).where(Application.status == "PREPARING")
         ids = list(s.scalars(q if only is None else q.where(Application.id == only)))
     for app_id in ids:
@@ -332,6 +335,38 @@ def advance(cfg: Config, http: httpx.Client | None = None, *,
         for app_id in ids:
             _finish(s, cfg, app_id, rep)
     return rep
+
+
+def _real_questions(session: Session, cfg: Config, http: httpx.Client, only: int | None,
+                    rep: Report) -> None:  # fmt: skip
+    """Applications that only have the usual questions, because the form could not be read then:
+    read it now. A READY one with new texts to write goes back to PREPARING."""
+    usual = {q.text for q in answers.USUAL}
+    for app in session.scalars(select(Application).where(
+            Application.status.in_(("PREPARING", "READY")))).all():  # fmt: skip
+        have = set(session.scalars(select(ApplicationAnswer.question).where(
+            ApplicationAnswer.application_id == app.id)))  # fmt: skip
+        if have != usual or (only is not None and app.id != only):
+            continue
+        qs, _ = answers.questions_for(session, app, http)
+        if qs is answers.USUAL:
+            continue
+        opp = session.get(Opportunity, app.opportunity_id)
+        assert opp is not None
+        try:
+            answers.store(session, app, qs, answers.facts(cfg, app.variant_id or "", opp.location))
+        except (answers.FactsError, answers.variants.VariantError, OSError) as e:
+            rep.errors.append(f"application {app.id}: {e}")
+            continue
+        # The form asks its own version of these; only what the owner typed is kept.
+        session.execute(delete(ApplicationAnswer).where(
+            ApplicationAnswer.application_id == app.id,
+            ApplicationAnswer.question.in_(usual - {q.text for q in qs}),
+            func.coalesce(ApplicationAnswer.source, "") != answers.OWNER))  # fmt: skip
+        if app.status == "READY" and session.scalar(select(ApplicationAnswer.id).where(
+                ApplicationAnswer.application_id == app.id, ApplicationAnswer.kind == "written",
+                ApplicationAnswer.answer.is_(None)).limit(1)):  # fmt: skip
+            _set(session, app, "PREPARING", "system", reason="the form asks more")
 
 
 def _expire(session: Session, cfg: Config, rep: Report) -> None:
@@ -366,7 +401,7 @@ def _prepare(cfg: Config, app_id: int, http: httpx.Client | None, st: dict[str, 
                 ApplicationAnswer.application_id == app.id).limit(1)) is None:  # fmt: skip
             qs, problem = answers.questions_for(s, app, http)
             try:
-                f = answers.facts(cfg, app.variant_id or "")
+                f = answers.facts(cfg, app.variant_id or "", opp.location)
             except (answers.FactsError, answers.variants.VariantError, OSError) as e:
                 f, problem = answers.Facts(), f"no facts from your resume: {e}"
             answers.store(s, app, qs, f)
@@ -404,9 +439,11 @@ def _export(session: Session, cfg: Config, ids: list[int], rep: Report) -> None:
                                                   app.variant_id))  # fmt: skip
             except tailor.ERRORS as e:
                 note(app, "resume", f"no tailored copy: {str(e).splitlines()[0]}")
-        if _item(session, answers.TASK, "application_id", app.id) is None:
+        item = _item(session, answers.TASK, "application_id", app.id)
+        if item is None or item.status not in ("PENDING", "INVALID"):
             inp = answers.build_input(session, cfg, app)
-            if inp is not None:
+            asked = {q["id"] for q in json.loads(item.input_json)["questions"]} if item else set()
+            if inp is not None and not {q.id for q in inp.questions} <= asked:
                 texts.append(inp)
     for task, inputs in ((tailor.TASK, resumes), (answers.TASK, texts)):
         for i in range(0, len(inputs), cfg.batch.size):

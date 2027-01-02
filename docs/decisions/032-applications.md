@@ -21,7 +21,7 @@ by hand. Checked on 2026-12-23:
 | When jobs are picked (only when enabled) | Fit score at or above `[apply] min_score`, 3 new per run, none while 9 wait. The owner's shortlist goes first | Review time is the scarce resource |
 | Missing information | Listed as unknown in the fit report. It never counts as eligible | Owner's rule |
 | Form answers | Facts are copied from the owner's resume and `data/candidate/application.toml`. Free text is a Claude Code batch checked like emails. A list option is used only if it says exactly the fact | No nearest match, no guess |
-| Sensitive questions | Matched first by wording (visa, work permit, demographics, declarations, pay, relatives, accommodation). No answer is stored, not even one the owner types | Spec section 8 |
+| Sensitive questions | Matched first by wording (visa, work permit, demographics, declarations, pay, relatives, accommodation). No answer is stored, not even one the owner types. One exception: [043](043-work-authorization-abroad.md) | Spec section 8 |
 | Which resume | The tailored PDF if it passes every check of decision 031, else the fixed one with the reason | A failed tailoring must not block an application |
 | Approval | One PDF by SHA-256, now also in the dashboard, which shows that exact file | Same rule as decision 031, less typing |
 | Form filling | A visible installed Edge or Chrome. It types into empty text boxes and plain drop-downs and attaches the approved PDF. It clicks nothing, skips pages with a password box, and works only on the job's own site | The owner reviews, answers the red and orange fields, allows sending in the tool's own tab, and submits |

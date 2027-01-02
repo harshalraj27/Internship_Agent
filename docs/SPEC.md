@@ -349,7 +349,7 @@ Rules carried over: zero cost; free APIs see only public job/company text; never
 
 ### Phase 5 — ATS assist (3–4 days)
 As built: [PHASE_5](phases/PHASE_5.md), decisions 032 and 033. It also covers wider job discovery, automatic preparation, application tracking from Gmail and the daily summary.
-Playwright, **headed**, for Greenhouse/Lever/Ashby: open the verified URL, fill known fields from confirmed profile data, upload the chosen variant, prepare free-text answers (Claude Code batch, same validator), highlight unknown and sensitive questions (work authorization, demographics, legal declarations: always left for the owner), then **stop**. The owner reviews in the visible browser and clicks Submit; the dashboard asks the owner to confirm submission and records it. No CAPTCHA or login automation.
+Playwright, **headed**, for Greenhouse/Lever/Ashby: open the verified URL, fill known fields from confirmed profile data, upload the chosen variant, prepare free-text answers (Claude Code batch, same validator), highlight unknown and sensitive questions (work authorization, demographics, legal declarations: always left for the owner; one exception since 2027-01-02, decision 043), then **stop**. The owner reviews in the visible browser and clicks Submit; the dashboard asks the owner to confirm submission and records it. No CAPTCHA or login automation.
 - [ ] Field mapping tested against saved form HTML for each ATS
 - [ ] Sensitive questions are never filled
 
