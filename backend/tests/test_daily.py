@@ -342,3 +342,28 @@ def test_the_daily_run_starts_applications_only_when_enabled(acfg, monkeypatch):
                         lambda cfg, h, **k: seen.append(k) or pipeline.Report())  # fmt: skip
     step()
     assert seen == [{"start_new": False}]
+
+
+def test_automatic_claude_mails_the_owner_only_when_it_stops(acfg, monkeypatch):  # noqa: F811
+    from ia.core.ai import claude_run
+    from ia.discovery import run as discover_mod
+    from ia.opportunities import scout
+    from ia.outreach import gmail
+
+    from .fake_gmail import FakeGmail
+
+    def signed_out(cfg):
+        raise claude_run.ClaudeError("Claude Code is not signed in")
+
+    monkeypatch.setattr(scout, "scout", lambda *a, **k: type("R", (), {"boards": []})())
+    monkeypatch.setattr(discover_mod, "discover", lambda *a, **k: {"yc": {"sources": {}}})
+    monkeypatch.setattr(claude_run, "ask", signed_out)
+    monkeypatch.setenv("IA_OWNER_ADDRESS", "owner@example.com")
+    box = FakeGmail("owner@example.com")
+    monkeypatch.setattr(gmail, "Gmail", lambda *a, **k: box)
+    acfg.apply.enabled = acfg.apply.run_claude = True  # the job leaves batches waiting
+    with http() as h:
+        daily.run(acfg, gmail_ok=True, limit=0, force=True, http=h)
+    [raw] = [m["raw"] for m in box.sent]
+    assert b"Claude stopped before finishing: Claude Code is not signed in" in raw
+    assert b"process batch" not in raw

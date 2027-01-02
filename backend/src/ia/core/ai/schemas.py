@@ -374,6 +374,7 @@ class EmailComposeInput(Strict):
     restricted_allowed: bool = False  # True: at most one supporting sentence, no numbers
     selection: EmailSelection | None = None  # speculative emails: why these lines
     shape: list[EmailSentence] = Field(default_factory=list)  # non-empty: the whole email
+    closing: list[EmailSentence] = Field(default_factory=list)  # the email's last lines, fixed
     recent_emails: list[str] = Field(default_factory=list)  # the owner's last ones: don't repeat
     revision: Revision | None = None  # second attempt: the first output and its errors
     skills_taxonomy: dict[str, list[str]]
@@ -427,7 +428,7 @@ Hard rules:
 - Kind guidance: `cold` (to someone at the company about a specific job), `referral` (asks
   whether they would consider referring the candidate for that job), `application` (a short
   note to accompany an application), `speculative` (no open posting;
-  see "Fixed shape"), `followup` (one brief, polite nudge
+  see "Speculative" and "Fixed shape"), `followup` (one brief, polite nudge
   about `previous_email`; no new claims needed, no pressure), `x_dm` (a direct message on X
   replying to `x_post`: one post_fact, one or two candidate facts, a question, and ONE
   link at the very end; the app's "Hey <name>, " plus all sentences
@@ -435,6 +436,31 @@ Hard rules:
 - Fixed shape: when `shape` is not empty it IS the email. Copy it unchanged as `sentences`, with
   the subject `subject_prefix` + `company` + `subject_suffix`. Write nothing of your own: no other
   rule below applies, and `selection` only records why these lines were chosen.
+- Speculative, when `shape` is empty. These replace the rules below on the ask, the area phrase
+  and "never say the work matches"; every other rule holds.
+  * One idea per email: a concrete thing on `pages`, ONE project that honestly connects to it,
+    and the question. Two or three short paragraphs of plain sentences.
+  * Each email is written alone, so they come out alike unless the order differs. Take the last
+    digit of the task's id:
+    0, 3, 6, 9: who I am; what I built and one thing it taught me or can't do; then the detail
+      from their page, as the reason for writing to them; the question.
+    1, 4, 7: who I am and the detail from their page in the first paragraph; the project; the
+      question.
+    2, 5, 8: the detail from their page first, in one sentence; who I am and the project; the
+      question.
+  * Write to them as "you", and explain the project so that a stranger sees what it does. The
+    reader must see the link to their detail from the facts: if it needs explaining, pick
+    another detail or project. Never a weakness or mistake of theirs.
+  * Not these lines, they are in every such email: "made me think of", "reminded me of", "much
+    smaller than yours", "tiny next to". Being modest is one honest fact, not a comparison.
+  * Say what went wrong or what the project can't do when a claim states it and it makes sense
+    to someone who doesn't know the project: a score or a test count only with what it
+    measures. Never claim it solves their problem or equals their work. Never invent a gap, a
+    feeling, a habit or a story: no "I've always", "I enjoy", "the part I find hardest".
+  * Ask once, plainly and modestly, whether they would take an intern. You may add when the
+    candidate can start, citing an `availability` claim.
+  * If `pages` hold nothing concrete, leave the company out: who I am, the project, the question.
+  * The last sentences are `closing`, copied unchanged.
 - The ask (`cold`, `speculative`, `followup`, `x_dm`): "Are there any opportunities for me to
   work with your team?", as a `connective`, in these words or very close to them. It is open to
   any kind of work: don't narrow it to an internship, a season or a duration, even if

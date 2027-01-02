@@ -317,6 +317,21 @@ def test_contacts_verbatim_own_domain_excluded_and_named(cfg, session):
     assert ca.propose(session, cfg, "omco", st)["added"] == []  # idempotent
 
 
+def test_sample_people_are_not_contacts(cfg, session):
+    from ia.core.models import Contact
+    from ia.discovery import contacts_auto as ca
+
+    st = _settings(cfg)
+    _omco(session, cfg, {
+        "https://omco.example/": "Assign jane.doe@omco.example\n\nRemind joe.bloggs@omco.example",
+        "https://omco.example/form": "Send a message\n\nJane Smith\n\njane@omco.example",
+    })  # fmt: skip
+    r = ca.propose(session, cfg, "omco", st)
+    assert r["added"] == ["jane@omco.example"]  # kept, but never auto-queued:
+    jane = session.scalar(select(Contact).where(Contact.email == "jane@omco.example"))
+    assert ca.low_reason(session, jane, st) == "mentions 'jane smith'"
+
+
 def test_press_only_as_last_resort(cfg, session):
     from ia.discovery import contacts_auto as ca
 

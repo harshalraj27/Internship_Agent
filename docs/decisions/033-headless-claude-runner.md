@@ -18,6 +18,8 @@ was the last manual step between a new job and a prepared application.
   run and keeps finished work; the next run continues.
 - **Not visible to the app:** paid extra usage at claude.ai. The owner turns it off there.
 - claude.ai and Claude in Chrome are still never automated.
+- **You are told only when it stops.** With it on, the daily email no longer asks for
+  `process batch <id>`; it says why Claude stopped, if it did (2027-01-02).
 
 **Evidence.** On 2026-12-23, on a copy of the live data: 3 resumes and 3 answer sets for real jobs,
 6 of 6 valid at the first attempt, 3 minutes.

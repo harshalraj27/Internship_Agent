@@ -111,6 +111,11 @@ def shape(compose: dict[str, Any], sel: EmailSelection) -> list[EmailSentence]:
     if sel.mention_current:
         lines.append(EmailSentence(text=t["current"], kind="candidate_fact", new_paragraph=True,
                                claim_ids=cfg["current"]["claims"]))  # fmt: skip
-    lines += [EmailSentence(text=t["code"], kind="connective", new_paragraph=True),
-              EmailSentence(text=t["close"], kind="connective", new_paragraph=True)]  # fmt: skip
-    return lines
+    return lines + closing(compose)
+
+
+def closing(compose: dict[str, Any]) -> list[EmailSentence]:
+    """The last lines of every speculative email: where the code is, and the resume."""
+    t = compose["selection"]["lines"]
+    return [EmailSentence(text=t[k], kind="connective", new_paragraph=True)
+            for k in ("code", "close")]  # fmt: skip

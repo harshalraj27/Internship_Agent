@@ -20,6 +20,8 @@ Fixed shape (`shape` in the task, decision 038):
   - the sentences and the subject are exactly the task's;
   - the ask is in the first two sentences;
   - a changed line says nothing about the company (an owner edit may still override).
+Closing (`closing` in the task, decision 042): the email ends with exactly those lines and asks
+a question.
 Whole email:
   - a cited result with an attached caveat bans comparison terms (config/comparison_terms.txt)
     everywhere, except a term that appears in a claim cited by that same sentence (e.g. the
@@ -103,7 +105,7 @@ _ABOUT_THEM = re.compile(
 def is_fixed(inp: EmailComposeInput, s: EmailSentence) -> bool:
     """The sentence is one of the task's own fixed lines, unchanged."""
     return any(w.text == s.text and w.kind == s.kind and w.claim_ids == s.claim_ids
-               for w in inp.shape)  # fmt: skip
+               for w in [*inp.shape, *inp.closing])  # fmt: skip
 
 
 def _check_shape(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
@@ -275,6 +277,11 @@ def check(inp: EmailComposeInput, out: EmailComposeOutput) -> list[str]:
         errors += [f"sentences[{i}]: {e}" for e in check_sentence(inp, s)]
     if inp.shape:
         errors += _check_shape(inp, out)
+    if inp.closing:
+        if out.sentences[-len(inp.closing):] != inp.closing:
+            errors.append("the last sentences must be exactly the task's `closing`")
+        if not any("?" in s.text for s in out.sentences):
+            errors.append("the email must ask its question")
     links = [s for s in out.sentences if s.kind == "link"]
     if len(links) > MAX_LINKS:
         errors.append(f"at most {MAX_LINKS} link sentences per email")

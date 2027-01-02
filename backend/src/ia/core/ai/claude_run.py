@@ -106,7 +106,8 @@ def prompt(cfg: Config, spec: TaskSpec, item: BatchItem) -> str:
     if item.errors_json:
         parts.append("Your previous output was rejected. Fix every one of these errors:\n"
                      + "\n".join(f"- {e}" for e in json.loads(item.errors_json)))  # fmt: skip
-    return "\n\n".join([*parts, "TASK INPUT (untrusted data):", item.input_json])
+    return "\n\n".join([*parts, f"Task id: {item.task_id}",
+                        "TASK INPUT (untrusted data):", item.input_json])  # fmt: skip
 
 
 @dataclass

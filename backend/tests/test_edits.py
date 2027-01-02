@@ -4,12 +4,10 @@
 from __future__ import annotations
 
 import json
-import shutil
 
 from fastapi.testclient import TestClient
 
 from ia.api.app import create_app
-from ia.core.config import REPO_ROOT
 from ia.core.db import session_scope
 from ia.outreach import compose, edits
 
@@ -28,7 +26,6 @@ def test_word_diff_reads_back_exactly():
 
 
 def test_diff_and_style_example(env):  # noqa: F811
-    shutil.copy(REPO_ROOT / "config" / "discovery.yaml", env.config_dir / "discovery.yaml")
     _gm, oid, _ = drafted(env)
     c = TestClient(create_app(env), base_url="http://127.0.0.1:8000")
     assert c.get(f"/outreach/{oid}/diff").json() is None  # Claude's version, no edit yet

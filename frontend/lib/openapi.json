@@ -5934,6 +5934,13 @@
             "type": "integer",
             "title": "Drafts Waiting"
           },
+          "drafts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Drafts"
+          },
           "followups_open": {
             "type": "integer",
             "title": "Followups Open"
@@ -5982,6 +5989,7 @@
           "unlinked",
           "replies",
           "drafts_waiting",
+          "drafts",
           "followups_open",
           "batches",
           "sources",
@@ -7404,6 +7412,11 @@
           "note": {
             "type": "string",
             "title": "Note"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "default": ""
           }
         },
         "type": "object",

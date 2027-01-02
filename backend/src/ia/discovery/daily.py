@@ -419,14 +419,20 @@ def run(cfg: Config, *, force: bool = False, limit: int = 40, gmail_ok: bool | N
                 top = []  # the list is repeated only when it changes
             with session_scope(cfg) as s:
                 news = digest.text(digest.build(s, cfg, since), cfg)
-            if not summary.get("batch_id") and not top and not news:
+            batch = None if cfg.apply.run_claude else summary.get("batch_id")
+            did = summary["steps"].get("claude", {})
+            if why := did.get("error") or did.get("run", {}).get("stopped"):
+                subject, body = news or ("[Internships] Claude stopped before finishing", "")
+                news = subject, (f"Claude stopped before finishing: {why}\n"
+                                 f"The next daily run continues.\n\n{body}")
+            if not batch and not top and not news:
                 return {"skipped": "nothing to compose, no new company needing a contact"}
             if not connected:
                 return {"skipped": "Gmail not connected"}
             with httpx.Client(timeout=30) as gh, session_scope(cfg) as s:
                 items = needs_contact.top(s, cfg, st) if top else []
                 sent = batch_mail.notify(s, cfg, gmail.Gmail(cfg, gh),
-                                         summary.get("batch_id"), items, news)  # fmt: skip
+                                         batch, items, news)  # fmt: skip
             return {"message": sent}
 
         step("sync", do_sync)

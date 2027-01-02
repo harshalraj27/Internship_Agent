@@ -244,3 +244,11 @@ def test_opened_is_tracked_per_exact_version(env):  # noqa: F811
         assert send.was_opened(s, o1, h1) and not send.was_opened(s, o1, "other")
     with pytest.raises(send.SendError):
         send.opened(env, o1, "stale-hash")
+
+
+def test_request_emails_can_be_switched_off(env, monkeypatch):  # noqa: F811
+    gm, *_ = drafted(env)
+    on = approvals.settings(env)
+    monkeypatch.setattr(approvals, "settings", lambda cfg: on | {"request_emails": False})
+    assert approvals.poll(env, gm, now=NOON_IST).requested == []
+    assert gm.sent == [] and requests(env) == {}

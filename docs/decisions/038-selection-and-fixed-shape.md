@@ -1,5 +1,7 @@
 # 038: Choose first, then use a fixed template
 
+**Replaced by decision 042** for companies with a stored page.
+
 **Context.** The owner wants first emails tailored per company without looser writing rules
 (2026-12-24): tailoring comes from which projects are shown, never from saying something about
 the company.

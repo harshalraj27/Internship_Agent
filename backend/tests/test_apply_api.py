@@ -241,3 +241,22 @@ def test_apply_next_ranks_and_counts(acfg):  # noqa: F811
             app.submitted_at = (midnight + timedelta(minutes=minutes)).astimezone(UTC)
             s.flush()
             assert digest.build(s, acfg).applied_today == counted
+
+
+def test_drafts_are_listed_and_job_alerts_are_not_unlinked_mail(acfg):  # noqa: F811
+    from ia.core.models import Outreach
+
+    from .test_outreach import add_pat
+
+    with session_scope(acfg) as s:
+        for i, sender in enumerate(("jobalerts-noreply@linkedin.com", "hr@acme.test")):
+            s.add(ApplicationEvent(kind="ambiguous", sender=sender, subject=f"Mail {i}",
+                                   gmail_message_id=f"g{i}", reason="which job?"))
+        pat = add_pat(s, "lee@beta.test", "Lee Ray", "Beta Labs")
+        s.add(Outreach(kind="speculative", status="DRAFTED", company_name="Beta Labs",
+                       contact_id=pat.id))  # fmt: skip
+        s.flush()
+        d = digest.build(s, acfg)
+        assert [m.subject for m in d.unlinked] == ["Mail 1"]
+        subject, body = digest.text(d, acfg)
+        assert "1 emails to approve" in subject and "- Beta Labs" in body

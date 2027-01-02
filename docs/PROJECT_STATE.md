@@ -27,6 +27,7 @@ branch describe 2026-12-19.
 | India first, IIT founders, recipient's morning, open-issue finder (`feature/targeting`, no migration) | built and tested; tried on a copy of the live data | [decision 039](decisions/039-india-first-and-better-targets.md) |
 | Broader skills, remote-country limits, job-alert emails, "Apply to these next" (`feature/targeting`, no migration) | built and tested; the alert reader has not seen a real alert | [decision 040](decisions/040-more-suitable-roles-and-applying-first.md) |
 | India and remote first in the explorer, one strong role abroad for every three nearby in "Apply to these next" (no migration) | built and tested | [decision 041](decisions/041-jobs-abroad-and-visas.md) |
+| Speculative emails written from the company's pages; one daily email instead of one per draft (no migration) | built and tested | [decision 042](decisions/042-speculative-emails-from-pages.md) |
 | Dashboard: Today, review mode, map, results, weekly summary, snooze, search | done | [DASHBOARD](phases/DASHBOARD.md), build and lint |
 | Dashboard redesign: eight sections, applications board, resume studio, automation centre (from `feature/ui-redesign`) | built, checked in a browser on a copy of the database | [decision 036](decisions/036-dashboard-redesign.md), [how it was joined](phases/UI_INTEGRATION.md) |
 | Windows scheduled tasks (daily run, approvals poll, dashboard at logon) | installed on the owner's PC | Task Scheduler, 2026-12-19 |
