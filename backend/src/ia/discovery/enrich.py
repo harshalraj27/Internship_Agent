@@ -31,7 +31,7 @@ def enrich(session: Session, cfg: Config, http: httpx.Client, settings: dict[str
     out: dict[str, Any] = {"pages": {"stored": 0, "failed": []}, "probed": 0, "boards": [],
                            "unverified": []}  # fmt: skip
     entries = companies.load(cfg)
-    want = {e.id for e in entries if e.origin == "discovered"} | set(only or [])
+    want = set(only) if only is not None else {e.id for e in entries if e.origin == "discovered"}
     by_id = {e.id: e for e in entries}
     rows = session.scalars(
         select(DiscoveredCompany).where(DiscoveredCompany.company_id.in_(want))

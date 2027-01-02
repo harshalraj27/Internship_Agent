@@ -170,7 +170,12 @@ def set_boards(cfg: Config, boards: dict[str, tuple[str, str]]) -> list[str]:
 
 def set_board(cfg: Config, cid: str, kind: str, token: str) -> bool:
     """Record a verified board in the discovered file (mode auto). False if the company is
-    not a discovered one (the owner's entries are never written)."""
+    not a discovered one (the owner's entries are never written), or if the token is one we
+    cannot scan ("Protex%20AI"): one bad link must not stop the run for every other company."""
+    try:
+        companies.Ats(kind=kind, token=token)  # type: ignore[arg-type]
+    except ValueError:
+        return False
     entries = read_file(cfg)
     for e in entries:
         if e["id"] == cid:
