@@ -11,6 +11,7 @@ import {
   resumeUrl,
   setApplicationAnswer,
   setApplicationStatus,
+  setInterviewNote,
   type ApplicationAnswer,
   type ApplicationDetail,
   type ApplicationStatusIn,
@@ -117,6 +118,32 @@ function Interview({ d }: { d: ApplicationDetail }) {
   );
 }
 
+function InterviewNote({ d }: { d: ApplicationDetail }) {
+  const qc = useQueryClient();
+  const saved = d.notes.find((n) => n.step === "interview")?.text ?? "";
+  const [text, setText] = useState(saved);
+  const save = useMutation({
+    mutationFn: () => setInterviewNote(d.id, text),
+    onSuccess: (x) => {
+      toast.success("Note saved");
+      qc.setQueryData(["application", d.id], x);
+      qc.invalidateQueries({ queryKey: ["digest"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  return (
+    <Section title="Before the interview">
+      <Label htmlFor="interview-note" className="font-normal text-muted-foreground">
+        What to read or prepare. Once this reaches Interview, it shows on the home page and in the daily email until the interview.
+      </Label>
+      <Textarea id="interview-note" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+      {text.trim() !== saved && (
+        <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>Save note</Button>
+      )}
+    </Section>
+  );
+}
+
 export default function ApplicationView({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
   const qc = useQueryClient();
@@ -151,6 +178,7 @@ export default function ApplicationView({ params }: { params: Promise<{ id: stri
       </Page>
     );
   const sha = d.resume.sha256;
+  const notes = d.notes.filter((n) => n.step !== "interview");
   return (
     <Page>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -185,10 +213,11 @@ export default function ApplicationView({ params }: { params: Promise<{ id: stri
       </header>
 
       {d.status === "INTERVIEW" && <Interview d={d} />}
-      {d.notes.length > 0 && (
+      {["SUBMITTED", "INTERVIEW"].includes(d.status) && <InterviewNote d={d} />}
+      {notes.length > 0 && (
         <Section title="Notes">
           <ul className="space-y-1 text-sm">
-            {d.notes.map((n) => (
+            {notes.map((n) => (
               <li key={n.step}><span className="font-medium">{n.step}:</span> {n.text}</li>
             ))}
           </ul>

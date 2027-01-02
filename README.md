@@ -375,7 +375,8 @@ cancels it. Rules: [SPEC.md](docs/SPEC.md) §4.5; reasons:
 
 Open a job and choose **Prepare application**; the next `ia daily` (or `ia apply prepare`) prepares it.
 Then open **Applications**, approve the resume, and choose **Open and fill the form**. The same steps
-exist as `ia apply list|show|start|prepare|approve|fill|status`.
+exist as `ia apply list|show|start|prepare|approve|fill|status|note`. A note on a submitted application
+(**Before the interview**) appears on the home page and in the daily email once there is an interview.
 
 **Automatic preparation** is off by default. Set `enabled = true` under `[apply]` in
 `config/settings.toml` to let `ia daily` and `ia apply prepare` also start the best new jobs, up to 3 per

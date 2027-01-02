@@ -3668,6 +3668,58 @@
         }
       }
     },
+    "/applications/{app_id}/interview-note": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Set Interview Note",
+        "operationId": "setInterviewNote",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "App Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterviewNoteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/applications/answers/{answer_id}": {
       "patch": {
         "tags": [
@@ -7368,6 +7420,20 @@
           "failed"
         ],
         "title": "ImportOut"
+      },
+      "InterviewNoteIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "InterviewNoteIn"
       },
       "JobLine": {
         "properties": {

@@ -264,6 +264,8 @@ export const approveApplication = (id: number, sha256: string) =>
   send<ApplicationDetail>("POST", `/applications/${id}/approve`, { sha256 });
 export const setApplicationStatus = (id: number, body: ApplicationStatusIn) =>
   send<ApplicationDetail>("POST", `/applications/${id}/status`, body);
+export const setInterviewNote = (id: number, text: string) =>
+  send<ApplicationDetail>("POST", `/applications/${id}/interview-note`, { text });
 export const setApplicationAnswer = (answerId: number, answer: string | null) =>
   send<ApplicationAnswer>("PATCH", `/applications/answers/${answerId}`, { answer });
 export const fillApplication = (id: number) => send<{ pid: number }>("POST", `/applications/${id}/fill`, {});

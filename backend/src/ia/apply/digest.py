@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -81,6 +82,19 @@ def _line(o: Opportunity, app: Application | None, score: float | None, note: st
                    note=note, url=o.url or "")  # fmt: skip
 
 
+def _interview(app: Application, cfg: Config) -> str:
+    """When it is and what the owner wanted to do before it."""
+    if app.interview_at is None:
+        when = "no time recorded"
+    else:
+        at = queue.as_utc(app.interview_at)
+        when = f"{at.astimezone(ZoneInfo(cfg.outreach.timezone)):%a %d %b, %H:%M}"
+        if at < utcnow():
+            return f"was on {when}. Record how it went, or the time of the next round"
+    notes = [n["text"] for n in json.loads(app.notes_json) if n["step"] == "interview"]
+    return ". ".join([when, *notes])
+
+
 def _mail(e: ApplicationEvent) -> MailLine:
     return MailLine(event_id=e.id, application_id=e.application_id, kind=e.kind,
                     sender=e.sender or "", subject=e.subject or "", reason=e.reason or "",
@@ -100,7 +114,8 @@ def build(session: Session, cfg: Config, since: datetime | None = None) -> Diges
     new, due = [], []
     for o, app, score, verdict in rows:
         if app is not None and app.status in by:
-            by[app.status].append(_line(o, app, score, urgency(o, today)[1]))
+            by[app.status].append(_line(o, app, score, _interview(app, cfg)
+                                        if app.status == "INTERVIEW" else urgency(o, today)[1]))
         live = o.status in ("NEW", "SHORTLISTED") and verdict != "INELIGIBLE"
         good = (score or 0) >= cfg.apply.min_score or o.status == "SHORTLISTED" or app is not None
         if live and good and roles.is_target(o.role_family):
@@ -167,7 +182,10 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
             [", ".join(d.drafts)] if d.drafts else [])  # fmt: skip
     section("Applications ready for your approval", [job(x) for x in d.ready])
     section("Approved, waiting for you to submit", [job(x) for x in d.to_submit])
-    section("Interviews", [job(x) for x in d.interviews])
+    section("Interviews: before you go in",
+            [f"{x.company}, {x.title}: {x.note}\n  Reread your answers: "
+             f"http://localhost:3000/applications/{x.application_id}"
+             for x in d.interviews])  # fmt: skip
     section("Emails about your applications",
             [f"{m.kind.replace('_', ' ')}: {m.subject}" for m in d.mail])  # fmt: skip
     section("Replies to your emails", d.replies)
@@ -191,6 +209,7 @@ def text(d: Digest, cfg: Config) -> tuple[str, str] | None:
                  "Nothing is submitted or sent until you approve it.")  # fmt: skip
     bits = [f"{n} {what}" for n, what in ((len(d.drafts), "emails to approve"),
                                           (len(d.ready), "ready to approve"),
+                                          (len(d.interviews), "in interviews"),
                                           (len(d.new_jobs), "new jobs"),
                                           (len(d.deadlines), "deadlines")) if n]  # fmt: skip
     return f"[Internships] {', '.join(bits) or 'news about your applications'}", "\n".join(parts)

@@ -29,7 +29,7 @@ and sends emails the owner has approved. Do not stop it, restart it or assume th
 | `ia profile confirm`, `reject`, `edit`, `attest`, `caveat`, `retag --apply`, `conflict-*` | owner decisions about facts |
 | `ia resume approve`, `ia apply approve` | the owner approves one exact PDF |
 | `ia apply fill` | types the owner's details into a real job site and attaches the resume |
-| `ia apply status`, `answer`, `mail` | change or read the owner's applications and Gmail |
+| `ia apply status`, `answer`, `note`, `mail` | change or read the owner's applications and Gmail |
 | `ia batch run` | uses the owner's Claude plan |
 | `ia schedule install`, `remove` | change Windows Task Scheduler |
 | `alembic upgrade`, `alembic downgrade` | change the live schema |

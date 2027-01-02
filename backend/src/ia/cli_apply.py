@@ -156,6 +156,17 @@ def status(app_id: int, new_status: str) -> None:
         _fail(e)
 
 
+@apply_app.command("note")
+def note_cmd(app_id: int, text: str) -> None:
+    """What to do before an interview for this job; shown once there is one. "" removes it."""
+    try:
+        with session_scope(get_config()) as s:
+            pipeline.interview_note(s, app_id, text)
+            console.print(f"application {app_id}: note {'saved' if text.strip() else 'removed'}")
+    except pipeline.ApplyError as e:
+        _fail(e)
+
+
 @apply_app.command()
 def answer(answer_id: int, text: str) -> None:
     """Your own answer to a question (ids in `ia apply show`). Reused for the same question."""

@@ -99,6 +99,7 @@ uv run ia favicons [--limit N] [--company C]   # icons from each company's own s
 uv run ia company snooze <id> --until YYYY-MM-DD --reason R [--pause-followups] | --wake   # skip a company until then
 uv run ia apply list|show <id>|start <job>|prepare|digest   # applications: prepare (never submits), what needs you
 uv run ia apply approve <id> | fill <id> | status <id> S | answer <qid> "T" | mail   # owner: approve the PDF, open the form, record
+uv run ia apply note <id> "text"        # what to do before an interview; shown (home, daily email) once there is one
 uv run ia issues [--limit N] [--company C]   # open issues in target startups' public code; read-only, posts nothing
 uv run ia sources [--state unavailable]  # where jobs come from and which places are not read
 uv run ia batch run [<id>...]           # process batches with `claude -p` (owner's plan; decision 033)

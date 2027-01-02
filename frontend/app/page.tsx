@@ -124,9 +124,16 @@ function ApplicationsStrip() {
   ] as const).filter(([k]) => k);
   if (!bits.length) return null;
   return (
-    <p className="text-sm text-muted-foreground">
-      <Link href="/applications/queue" className="font-medium text-foreground underline decoration-signal underline-offset-4 hover:text-signal">Applications</Link>: {bits.map(([k, t]) => `${k} ${t}`).join(", ")}.
-    </p>
+    <div className="space-y-1.5 text-sm text-muted-foreground">
+      <p>
+        <Link href="/applications/queue" className="font-medium text-foreground underline decoration-signal underline-offset-4 hover:text-signal">Applications</Link>: {bits.map(([k, t]) => `${k} ${t}`).join(", ")}.
+      </p>
+      {d.interviews.map((x) => (
+        <p key={x.opportunity_id}>
+          <Link href={`/applications/${x.application_id}`} className="font-medium text-foreground underline decoration-signal underline-offset-4 hover:text-signal">Interview with {x.company}</Link>: {x.note}
+        </p>
+      ))}
+    </div>
   );
 }
 

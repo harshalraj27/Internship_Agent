@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -94,6 +94,10 @@ class ApproveIn(BaseModel):
 class ApplicationStatusIn(BaseModel):
     status: OwnerStatus
     interview_at: datetime | None = None
+
+
+class InterviewNoteIn(BaseModel):
+    text: str = Field(max_length=2000)
 
 
 class AnswerIn(BaseModel):
@@ -256,6 +260,14 @@ def make_router(cfg: Config) -> APIRouter:
             if body.status != "INTERVIEW":
                 raise HTTPException(422, "an interview time needs the status INTERVIEW")
             app.interview_at = body.interview_at
+        s.flush()
+        return detail(s, app_id)
+
+    @router.post("/applications/{app_id}/interview-note", response_model=ApplicationDetail,
+                 dependencies=owner, operation_id="setInterviewNote")  # fmt: skip
+    def set_interview_note(app_id: int, body: InterviewNoteIn, s: DB) -> ApplicationDetail:
+        found(s, app_id)
+        pipeline.interview_note(s, app_id, body.text)
         s.flush()
         return detail(s, app_id)
 
